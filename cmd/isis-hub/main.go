@@ -37,8 +37,8 @@ import (
 	"isishub/internal/cas"
 	"isishub/internal/crous"
 	"isishub/internal/feedback"
-	"isishub/internal/site"
 	"isishub/internal/salaires"
+	"isishub/internal/site"
 	"isishub/internal/stages"
 	"isishub/internal/tcg"
 	"isishub/internal/wisp"
@@ -151,9 +151,19 @@ func serve() error {
 		return fmt.Errorf("contenu : %w", err)
 	}
 	// VAULT_PEPPER : secret du serveur, gardé hors du dossier de données (voir feedback/vault.go).
-	vaultStore, err := feedback.OpenVaultStore(env("DATA_DIR", "data"), os.Getenv("VAULT_PEPPER"))
+	// Depuis la 3.1.1, les sauvegardes vivent dans « vault2 », sous une clé de compte donnée après
+	// un ticket CAS (feedback/vaultkey.go) ; « vault » ne sert plus qu'à reprendre les anciennes.
+	vaultStore, err := feedback.OpenVaultStoreNamed(env("DATA_DIR", "data"), "vault2", os.Getenv("VAULT_PEPPER"))
 	if err != nil {
 		return fmt.Errorf("coffre : %w", err)
+	}
+	vaultLegacy, err := feedback.OpenVaultStore(env("DATA_DIR", "data"), os.Getenv("VAULT_PEPPER"))
+	if err != nil {
+		return fmt.Errorf("coffre (anciennes sauvegardes) : %w", err)
+	}
+	vaultKey, err := feedback.VaultAccountKey(env("DATA_DIR", "data"), os.Getenv("VAULT_PEPPER"))
+	if err != nil {
+		return fmt.Errorf("clé des sauvegardes : %w", err)
 	}
 	if n := envInt("VAULT_MAX_BYTES", 0); n > 0 {
 		vaultStore.MaxBytes = int64(n)
@@ -182,6 +192,8 @@ func serve() error {
 		Content:        content,
 		Stats:          stats,
 		Vault:          vaultStore,
+		VaultLegacy:    vaultLegacy,
+		VaultKey:       vaultKey,
 		Exams:          exams,
 		AdminUsers:     admins,
 		CASValidate:    feedback.CASValidator(env("CAS_URL", "https://auth.univ-jfc.fr"), feedback.ENTService),

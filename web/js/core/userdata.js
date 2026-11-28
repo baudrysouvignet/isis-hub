@@ -123,8 +123,12 @@ async function pushNow() {
   return pushing;
 }
 
-/** Branche la sauvegarde avec le secret de l'appareil ; `previous` : ancien secret (mot de passe changé). */
-export async function connect(secret, previous = null) {
+/**
+ * Branche la sauvegarde avec le secret de l'appareil ; `previous` : ancien secret (mot de passe
+ * changé) ; `legacy` : [{ bits, mig }] anciennes sauvegardes d'avant la clé de compte, reprises une
+ * fois (jeton de reprise) puis effacées.
+ */
+export async function connect(secret, previous = null, legacy = []) {
   cred = await sync.credentials(secret);
   visitKey = await sync.visitKey(secret).catch(() => null);
   examKey = await sync.examKey(secret).catch(() => null);
@@ -142,13 +146,25 @@ export async function connect(secret, previous = null) {
         }
       }
     }
+    let resumed = false;
+    for (const l of legacy) {
+      const old = await sync.credentials(l.bits, { mig: l.mig }).catch(() => null);
+      const prev = old && (await sync.pull(old).catch(() => null));
+      if (prev) {
+        merge(sanitizeLocal(prev.value));
+        resumed = true;
+        // Effacée seulement une fois reprise dans la nouvelle sauvegarde (plus bas).
+        l.erase = () => sync.erase(old).catch(() => {});
+      }
+    }
     remoteV = remote?.v ?? 0;
     const touched = merge(sanitizeLocal(remote?.value));
     pulled = true;
     persist();
     if (touched.length) listeners.forEach((fn) => fn(touched));
-    if (!remote || needsPush(sanitizeLocal(remote.value)) || previous) await pushNow();
+    if (!remote || needsPush(sanitizeLocal(remote.value)) || previous || resumed) await pushNow();
     else setStatus('ok');
+    for (const l of legacy) await l.erase?.();
   } catch (err) {
     setStatus('error');
     throw err;

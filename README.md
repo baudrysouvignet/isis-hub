@@ -153,9 +153,17 @@ code servi. D'où les moyens de vérification ci-dessous.
   retirées, `retired`, même pour les notes enregistrées avant leur description).
 - **Sauvegarde anonyme et chiffrée** des données créées dans le Hub (notes, séances marquées
   examen, étiquettes et règles de mails, notes de cours, « déjà vu ») : retrouvées sur tous les appareils. À la connexion, la
-  page tire du mot de passe (PBKDF2-SHA-256, 600 000 tours) un identifiant, une preuve et une clé
-  AES-GCM ; le serveur (`/api/vault`) ne reçoit que l'identifiant, l'empreinte de la preuve et des
-  octets chiffrés : il ne peut ni lire les données ni savoir à qui elles sont. Transparence détaille
+  page tire du mot de passe (PBKDF2-SHA-256, 600 000 tours) un secret, qu'elle mêle (HKDF) à une
+  **clé de compte** : le serveur ne la donne (`/api/vault/key`) qu'après avoir fait valider un ticket
+  CAS par l'université, pour l'identifiant que l'université renvoie, 20 fois par jour au plus. Du
+  résultat viennent un identifiant, une preuve et une clé AES-GCM ; le serveur (`/api/vault`) ne
+  reçoit que l'identifiant, l'empreinte de la preuve et des octets chiffrés : il ne peut ni lire les
+  données ni savoir à qui elles sont. Sans se connecter au CAS avec le bon mot de passe, personne ne
+  peut calculer l'emplacement d'une sauvegarde : la route ne permet plus d'essayer des mots de passe.
+  Les sauvegardes d'avant la 3.1.1 (dossier `vault`) ne s'écrivent plus et ne répondent plus « existe
+  / n'existe pas » : la page les reprend une fois (jeton de reprise lié à l'emplacement, deux par
+  compte et par jour) puis les efface. Les nouvelles sont dans `vault2`. La clé du serveur est tirée
+  de `VAULT_PEPPER` (sinon d'un fichier `vault-account.key` du dossier de données). Transparence détaille
   ce qui n'est pas gardé, ce qui l'est anonymement et ce qui est relié à quelqu'un, et permet de
   tout effacer.
 - **Messagerie plein écran** (maquette v7) : sur ordinateur, liste à gauche et lecture à droite

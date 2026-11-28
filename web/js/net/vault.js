@@ -140,15 +140,19 @@ export async function openVault() {
     saveUserData: (data) => write(USERDATA_KEY, data, device),
     // Secret de la sauvegarde anonyme, dérivé à la connexion : rangé comme la session, mais gardé
     // quand la session universitaire expire.
+    // { bits, scheme } : scheme 2 = avec la clé de compte (3.1.1) ; 1 = secret d'avant, à faire
+    // passer au schéma 2 dès qu'un ticket CAS est possible.
     loadSync: async () => {
       const v = (await read(SYNC_KEY, device)) ?? (await read(SYNC_KEY, tab));
-      return Array.isArray(v) && v.length === 96 ? Uint8Array.from(v) : null;
+      if (Array.isArray(v) && v.length === 96) return { bits: Uint8Array.from(v), scheme: 1 };
+      if (v?.s === 2 && Array.isArray(v.b) && v.b.length === 96) return { bits: Uint8Array.from(v.b), scheme: 2 };
+      return null;
     },
-    saveSync: (bits) => {
+    saveSync: (bits, scheme = 2) => {
       try {
         (where === device ? tab : device)?.removeItem(SYNC_KEY);
       } catch {}
-      return write(SYNC_KEY, Array.from(bits));
+      return write(SYNC_KEY, scheme === 2 ? { s: 2, b: Array.from(bits) } : Array.from(bits));
     },
     // Connexion infinie : la copie déjà chiffrée par la passkey (net/passkey.js), chiffrée une
     // seconde fois ici, sur l'appareil seulement ; jamais dans l'onglet, jamais sur le serveur.

@@ -29,7 +29,14 @@ func vaultAPI(t *testing.T) (*Service, string) {
 	return New(Config{Vault: v}), dir
 }
 
+// vaultCall : appel du coffre courant (« s »: 2), sauf si le test précise « s » lui-même (nil :
+// ancienne sauvegarde, sans le champ).
 func vaultCall(s *Service, body map[string]any) (int, map[string]any) {
+	if v, ok := body["s"]; !ok {
+		body["s"] = 2
+	} else if v == nil {
+		delete(body, "s")
+	}
 	raw, _ := json.Marshal(body)
 	req := httptest.NewRequest(http.MethodPost, "http://hub.test/api/vault", strings.NewReader(string(raw)))
 	req.Header.Set("Content-Type", "application/json")

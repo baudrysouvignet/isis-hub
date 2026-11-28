@@ -68,9 +68,15 @@ type VaultStore struct {
 	now      func() time.Time
 }
 
-// OpenVaultStore ouvre le coffre. `pepper` : secret du serveur (VAULT_PEPPER), vide = sans poivre.
+// OpenVaultStore ouvre le coffre d'avant la 3.1.1 (dossier « vault »). `pepper` : secret du
+// serveur (VAULT_PEPPER), vide = sans poivre.
 func OpenVaultStore(dir string, pepper ...string) (*VaultStore, error) {
-	dir = filepath.Join(dir, "vault")
+	return OpenVaultStoreNamed(dir, "vault", pepper...)
+}
+
+// OpenVaultStoreNamed ouvre un coffre dans dir/name (« vault2 » : sauvegardes avec clé de compte).
+func OpenVaultStoreNamed(dir, name string, pepper ...string) (*VaultStore, error) {
+	dir = filepath.Join(dir, name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -325,8 +331,34 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 		Auth string `json:"auth"`
 		V    int64  `json:"v"`
 		Data string `json:"data"`
+		S    int    `json:"s"`   // 2 : sauvegarde avec clé de compte ; absent : ancienne (reprise)
+		Mig  string `json:"mig"` // jeton de reprise d'une ancienne sauvegarde (vaultkey.go)
 	}
 	if !s.readJSON(w, r, vaultMaxData+1024, &in) {
+		return
+	}
+	store := s.cfg.Vault
+	legacy := in.S != 2
+	if in.S != 0 && in.S != 2 {
+		fail(w, http.StatusBadRequest, "version inconnue")
+		return
+	}
+	if legacy {
+		// Ancienne sauvegarde : plus d'écriture ; lecture et effacement seulement avec un jeton de
+		// reprise lié à cet emplacement. Sans jeton valable, la même réponse qu'une absence : plus
+		// rien ne dit si une sauvegarde existe ni si un mot de passe est le bon.
+		store = s.cfg.VaultLegacy
+		if in.Op == "write" {
+			fail(w, http.StatusGone, "mise à jour nécessaire : recharge la page")
+			return
+		}
+		if store == nil || s.keys == nil || !vaultIDRE.MatchString(in.ID) || !s.keys.allowLegacy(in.Mig, in.ID, false) {
+			fail(w, http.StatusNotFound, "aucune sauvegarde")
+			return
+		}
+	}
+	if store == nil {
+		fail(w, http.StatusNotFound, "inconnu")
 		return
 	}
 	if !vaultIDRE.MatchString(in.ID) || !vaultAuthRE.MatchString(in.Auth) {
@@ -351,7 +383,7 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch in.Op {
 	case "read":
-		rec, err = s.cfg.Vault.Read(in.ID, in.Auth)
+		rec, err = store.Read(in.ID, in.Auth)
 	case "write":
 		if len(in.Data) == 0 || len(in.Data) > vaultMaxData || in.V < 0 {
 			fail(w, http.StatusBadRequest, "données invalides")
@@ -361,10 +393,13 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusBadRequest, "données invalides")
 			return
 		}
-		rec, err = s.cfg.Vault.Write(in.ID, in.Auth, in.V, in.Data)
+		rec, err = store.Write(in.ID, in.Auth, in.V, in.Data)
 	case "delete":
-		err = s.cfg.Vault.Delete(in.ID, in.Auth)
+		err = store.Delete(in.ID, in.Auth)
 		if err == nil {
+			if legacy {
+				s.keys.allowLegacy(in.Mig, in.ID, true) // reprise terminée : le jeton ne sert plus
+			}
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -376,7 +411,7 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errConflict):
 		reply(w, http.StatusConflict, map[string]any{"v": rec.V, "data": rec.Data})
-	case errors.Is(err, errVaultNotFound):
+	case errors.Is(err, errVaultNotFound), legacy && errors.Is(err, errVaultDenied):
 		fail(w, http.StatusNotFound, "aucune sauvegarde")
 	case errors.Is(err, errVaultDenied):
 		fail(w, http.StatusForbidden, "refusé")

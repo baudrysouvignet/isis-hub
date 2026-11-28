@@ -8,6 +8,12 @@
 // Le serveur ne voit jamais l'identifiant, le mot de passe ni la clé : il ne peut ni lire les
 // données ni savoir à qui elles appartiennent. Le secret dérivé est gardé chiffré sur l'appareil
 // (coffre local) pour les ouvertures suivantes ; le mot de passe, lui, n'est jamais gardé.
+//
+// Clé de compte (depuis la 3.1.1, internal/feedback/vaultkey.go) : le secret tiré du mot de passe
+// est mêlé (HKDF) à une clé que le serveur ne donne qu'après avoir fait valider un ticket CAS par
+// l'université. Sans se connecter au CAS avec le bon mot de passe, personne ne peut calculer
+// l'emplacement d'une sauvegarde : plus moyen d'essayer des mots de passe contre la sauvegarde.
+// Le serveur connaît la clé de compte, pas le mot de passe : il ne peut toujours rien relier.
 
 const ITERATIONS = 600_000;
 const enc = new TextEncoder();
@@ -31,13 +37,42 @@ export async function deriveSecret(username, password, iterations = ITERATIONS) 
   return new Uint8Array(bits);
 }
 
-/** Identifiants publics et clé non exportable tirés du secret. */
-export async function credentials(secret) {
+const unb64url = (t) => unb64(t.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(t.length / 4) * 4, '='));
+
+/** Secret de la sauvegarde : le secret tiré du mot de passe, mêlé à la clé de compte du serveur. */
+export async function upgradeSecret(secret, k) {
+  const base = await crypto.subtle.importKey('raw', new Uint8Array(secret), 'HKDF', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: unb64url(k), info: enc.encode('isis-hub/sync/v2') }, base, 768);
+  return new Uint8Array(bits);
+}
+
+/**
+ * Clé de compte : donnée par le serveur contre un ticket CAS que l'université valide. `legacy` :
+ * anciens emplacements à reprendre (deux au plus) ; rend { k, mig : emplacement → jeton de reprise }.
+ */
+export async function accountKey(ticket, legacy = []) {
+  const res = await fetch('api/vault/key', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ticket, legacy }),
+    credentials: 'omit',
+    cache: 'no-store',
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || typeof body?.k !== 'string') throw new Error(body?.error || `HTTP ${res.status}`);
+  return { k: body.k, mig: body.mig ?? {} };
+}
+
+/**
+ * Identifiants publics et clé non exportable tirés du secret. `mig` : jeton de reprise d'une
+ * ancienne sauvegarde (secret d'avant la clé de compte), lue une fois puis effacée.
+ */
+export async function credentials(secret, { mig = null } = {}) {
   const s = new Uint8Array(secret);
   const id = hex(await crypto.subtle.digest('SHA-256', s.slice(0, 32)));
   const auth = b64url(s.slice(32, 64));
   const key = await crypto.subtle.importKey('raw', s.slice(64, 96), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
-  return { id, auth, key };
+  return { id, auth, key, mig };
 }
 
 /**
@@ -103,7 +138,7 @@ async function call(cred, op, extra = {}) {
   const res = await fetch('api/vault', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op, id: cred.id, auth: cred.auth, ...extra }),
+    body: JSON.stringify({ op, id: cred.id, auth: cred.auth, ...(cred.mig ? { mig: cred.mig } : { s: 2 }), ...extra }),
     credentials: 'omit',
     cache: 'no-store',
   });

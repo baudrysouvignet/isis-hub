@@ -33,12 +33,16 @@ func (l *limiter) allow(key string) bool { return l.Allow(key) }
 // ------------------------------------------------------------ service HTTP
 
 type Config struct {
-	Store      *Store
-	Content    *ContentStore
-	Stats      *Stats      // compteurs anonymes de fréquentation (facultatif)
-	Vault      *VaultStore // coffre synchronisé, anonyme et chiffré (facultatif)
-	Exams      *ExamStore  // examens signalés par les classes, votes anonymes (facultatif)
-	AdminUsers []string    // identifiants universitaires autorisés (ADMIN_USERS) ; vide = pas d'administration
+	Store   *Store
+	Content *ContentStore
+	Stats   *Stats      // compteurs anonymes de fréquentation (facultatif)
+	Vault   *VaultStore // coffre synchronisé, anonyme et chiffré (facultatif)
+	// VaultLegacy : sauvegardes d'avant la 3.1.1 (reprise seulement) ; VaultKey : clé du serveur
+	// pour les clés de compte (voir vaultkey.go).
+	VaultLegacy *VaultStore
+	VaultKey    []byte
+	Exams       *ExamStore // examens signalés par les classes, votes anonymes (facultatif)
+	AdminUsers  []string   // identifiants universitaires autorisés (ADMIN_USERS) ; vide = pas d'administration
 	// CASValidate fait valider un ticket de service par le CAS et rend l'identifiant (voir cas.go).
 	CASValidate    func(ctx context.Context, ticket string) (string, error)
 	AllowedOrigins []string // vide = même hôte que la requête
@@ -57,6 +61,9 @@ type Service struct {
 	vaultReads   *limiter
 	vaultWrites  *limiter
 	vaultCreates *limiter // nouvelles sauvegardes, par adresse et par jour
+	vaultKeyIP   *limiter // clés de compte, par adresse
+	vaultKeyAll  *limiter // clés de compte, au total (protège le CAS)
+	keys         *accountKeys
 	examReads    *limiter // signaux d'examen lus, par visiteur
 	examVotes    *limiter // votes envoyés, par visiteur
 	examNew      *limiter // nouveaux votants comptés, par visiteur et par jour
@@ -83,6 +90,10 @@ func New(cfg Config) *Service {
 		// masse, pas une personne décidée : d'où un signal présenté comme non vérifié.
 		examReads: newLimiter(300, 10*time.Minute), examVotes: newLimiter(120, 10*time.Minute),
 		examNew: newLimiter(150, 24*time.Hour), examPerEvent: newLimiter(6, 24*time.Hour),
+		vaultKeyIP: newLimiter(60, 15*time.Minute), vaultKeyAll: newLimiter(3000, 15*time.Minute),
+	}
+	if len(cfg.VaultKey) > 0 {
+		s.keys = newAccountKeys(cfg.VaultKey)
 	}
 	for _, o := range cfg.AllowedOrigins {
 		s.origins[strings.TrimRight(o, "/")] = true
@@ -169,6 +180,8 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleGrades(w, r)
 	case p == "/api/vault":
 		s.handleVault(w, r)
+	case p == "/api/vault/key":
+		s.handleVaultKey(w, r)
 	case p == "/api/ping":
 		s.handlePing(w, r)
 	case p == "/api/exams":
