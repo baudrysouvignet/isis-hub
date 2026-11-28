@@ -37,12 +37,10 @@ type Config struct {
 	Content *ContentStore
 	Stats   *Stats      // compteurs anonymes de fréquentation (facultatif)
 	Vault   *VaultStore // coffre synchronisé, anonyme et chiffré (facultatif)
-	// VaultLegacy : sauvegardes d'avant la 3.1.1 (reprise seulement) ; VaultKey : clé du serveur
-	// pour les clés de compte (voir vaultkey.go).
-	VaultLegacy *VaultStore
-	VaultKey    []byte
-	Exams       *ExamStore // examens signalés par les classes, votes anonymes (facultatif)
-	AdminUsers  []string   // identifiants universitaires autorisés (ADMIN_USERS) ; vide = pas d'administration
+	// VaultKey : clé du serveur pour les clés de compte (voir vaultkey.go).
+	VaultKey   []byte
+	Exams      *ExamStore // examens signalés par les classes, votes anonymes (facultatif)
+	AdminUsers []string   // identifiants universitaires autorisés (ADMIN_USERS) ; vide = pas d'administration
 	// CASValidate fait valider un ticket de service par le CAS et rend l'identifiant (voir cas.go).
 	CASValidate    func(ctx context.Context, ticket string) (string, error)
 	AllowedOrigins []string // vide = même hôte que la requête

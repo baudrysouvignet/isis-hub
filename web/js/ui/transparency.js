@@ -114,7 +114,7 @@ export function setupTransparency({ sessionPlace, syncId = () => null, infinite 
     const id = syncId();
     const idEl = $('[data-keep-id]', dialog);
     idEl.hidden = !id;
-    // L'identifiant n'est plus affiché : tiré du mot de passe, il pourrait servir à en tester.
+    // L'identifiant de la sauvegarde n'est pas affiché : il n'apporte rien à l'étudiant.
     if (id) idEl.textContent = 'Ta sauvegarde est rangée sous un identifiant anonyme et chiffré : ni ton nom, ni ton identifiant universitaire, ni ton mot de passe n’y figurent.';
     const place = sessionPlace();
     $('[data-fact-session]', dialog).textContent =

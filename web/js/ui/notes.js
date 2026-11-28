@@ -141,7 +141,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   }
   const GATE = {
     out: ['lock', 'Connecte-toi pour suivre tes notes', 'Elles sont sauvegardées sur le serveur, chiffrées : tu les retrouves sur tous tes appareils, et personne d’autre ne peut les lire.', 'Se connecter'],
-    nosync: ['lock', 'Reconnecte-toi une fois', 'Ta session date d’avant la sauvegarde des notes : reconnecte-toi avec ton mot de passe pour la créer et retrouver tes notes partout.', 'Me reconnecter'],
+    nosync: ['lock', 'Reconnecte-toi une fois', 'Ta sauvegarde n’a pas pu être branchée : reconnecte-toi une fois pour la retrouver, avec tes notes, sur tous tes appareils.', 'Me reconnecter'],
     loading: ['cloud', 'Récupération de tes notes…', 'Lecture de ta sauvegarde chiffrée sur le serveur.', ''],
     error: ['alert', 'Sauvegarde injoignable', 'Tes notes n’ont pas pu être lues sur le serveur. Vérifie ta connexion puis réessaie.', 'Réessayer'],
   };

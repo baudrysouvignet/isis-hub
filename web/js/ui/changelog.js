@@ -22,7 +22,9 @@ export function setupChangelog({ onLaunch, canLaunch = () => true } = {}) {
   const view = (e) => (shown(e.only) ? e : e.closed ? { ...e, ...e.closed, only: undefined, launch: undefined, onlyDetails: e.closed.onlyDetails } : null);
   // Dernière version que ce compte peut voir : c'est elle qu'on marque vue. Une version qui présente
   // une fonction encore fermée (3.0.0 tant que Stages l'est) n'est pas marquée : son écran viendra.
-  const latestShown = () => CHANGELOG.find((e) => shown(e.only) && (!e.launch?.requires || canLaunch(e.launch.requires)))?.version ?? LATEST;
+  // Une version discrète (quiet, sans pop-up) n'est jamais celle qu'on marque vue : plus récente
+  // qu'une présentation en attente (3.1.0 tant que le simulateur est fermé), elle la ferait sauter.
+  const latestShown = () => CHANGELOG.find((e) => !e.quiet && shown(e.only) && (!e.launch?.requires || canLaunch(e.launch.requires)))?.version ?? LATEST;
   const detailsOf = (e) => [...e.details, ...Object.entries(e.onlyDetails ?? {}).flatMap(([k, lines]) => (shown(k) ? lines : []))];
   let go = null; // destination du bouton « Accéder », suivie une fois la fenêtre fermée
   let current = null;

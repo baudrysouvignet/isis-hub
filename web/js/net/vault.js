@@ -140,19 +140,18 @@ export async function openVault() {
     saveUserData: (data) => write(USERDATA_KEY, data, device),
     // Secret de la sauvegarde anonyme, dérivé à la connexion : rangé comme la session, mais gardé
     // quand la session universitaire expire.
-    // { bits, scheme } : scheme 2 = avec la clé de compte (3.1.1) ; 1 = secret d'avant, à faire
-    // passer au schéma 2 dès qu'un ticket CAS est possible.
+    // { bits, scheme } : scheme 3 = tiré de la clé de compte (3.1.2). Tout autre format date d'avant
+    // et dérivait du mot de passe : « old », que la page efface aussitôt (main.js).
     loadSync: async () => {
       const v = (await read(SYNC_KEY, device)) ?? (await read(SYNC_KEY, tab));
-      if (Array.isArray(v) && v.length === 96) return { bits: Uint8Array.from(v), scheme: 1 };
-      if (v?.s === 2 && Array.isArray(v.b) && v.b.length === 96) return { bits: Uint8Array.from(v.b), scheme: 2 };
-      return null;
+      if (v?.s === 3 && Array.isArray(v.b) && v.b.length === 96) return { bits: Uint8Array.from(v.b), scheme: 3 };
+      return v ? { bits: null, scheme: 'old' } : null;
     },
-    saveSync: (bits, scheme = 2) => {
+    saveSync: (bits) => {
       try {
         (where === device ? tab : device)?.removeItem(SYNC_KEY);
       } catch {}
-      return write(SYNC_KEY, scheme === 2 ? { s: 2, b: Array.from(bits) } : Array.from(bits));
+      return write(SYNC_KEY, { s: 3, b: Array.from(bits) });
     },
     // Connexion infinie : la copie déjà chiffrée par la passkey (net/passkey.js), chiffrée une
     // seconde fois ici, sur l'appareil seulement ; jamais dans l'onglet, jamais sur le serveur.

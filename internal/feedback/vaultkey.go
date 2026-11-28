@@ -1,26 +1,26 @@
 package feedback
 
-// Clé de compte de la sauvegarde anonyme (depuis la 3.1.1).
+// Clé de compte de la sauvegarde anonyme (depuis la 3.1.2) : rien n'est tiré du mot de passe.
 //
-// Jusqu'à la 3.1.0, l'emplacement et la preuve d'une sauvegarde ne dépendaient que de l'identifiant
-// et du mot de passe : n'importe qui pouvait refaire le calcul pour un mot de passe candidat et
-// demander au serveur si la sauvegarde existait. La route servait d'oracle de mot de passe, hors du
-// CAS (pas de verrouillage, aucune trace à l'université).
+// Règle n° 1 d'ISIS Hub : aucune clé, aucun emplacement, aucune preuve, aucun jeton n'est construit
+// à partir du mot de passe universitaire, ni sur le serveur ni sur l'appareil. Même un serveur
+// entièrement piraté (disque, poivre, mémoire) ne détient rien qui permette d'essayer un mot de passe.
 //
-// Désormais la page mêle au secret tiré du mot de passe une **clé de compte** :
-//   k = HMAC-SHA-256(clé du serveur, « isis-hub/vault-k/v2: » + identifiant)
-// que le serveur ne donne qu'après avoir fait valider un ticket CAS par l'université, et seulement
-// pour l'identifiant que l'université renvoie. Sans se connecter au CAS avec le bon mot de passe,
-// impossible d'obtenir k, donc de calculer l'emplacement d'une sauvegarde : il n'y a plus rien à
-// essayer. Le serveur connaît k mais pas le mot de passe : il ne peut toujours ni lire une sauvegarde
-// ni savoir à qui elle appartient. Rien n'est écrit : ni l'identifiant, ni k, ni l'heure. En mémoire
-// seulement, sous une empreinte de l'identifiant : le nombre de clés données aujourd'hui.
+// La clé vient de deux choses :
+//   - le poivre du serveur (VAULT_PEPPER, gardé hors du dossier de données) ;
+//   - l'identité prouvée par l'INUC : un ticket CAS que l'université valide elle-même.
+//   k = HMAC-SHA-256(clé du serveur, « isis-hub/vault-k/v3: » + identifiant)
+// Le serveur ne la donne qu'après avoir fait valider un ticket CAS, et seulement pour l'identifiant
+// que l'université renvoie. La page en tire (HKDF) l'emplacement de la sauvegarde, sa preuve, la clé
+// AES-GCM des données, le jeton du jour et les jetons de vote. Rien n'est écrit : ni l'identifiant, ni
+// k. En mémoire seulement, sous une empreinte de l'identifiant : le nombre de clés données aujourd'hui.
 //
-// Anciennes sauvegardes (dossier « vault ») : plus d'écriture, et plus aucune réponse ne dit si une
-// sauvegarde existe. Une page qui en garde une la reprend une fois (lecture puis effacement) avec un
-// jeton de reprise donné avec k, lié à l'emplacement annoncé : deux emplacements au plus par compte
-// et par jour. Un compte ne peut donc tester que deux mots de passe par jour, et seulement pour son
-// propre usage (le jeton ne s'obtient qu'avec un ticket CAS, l'emplacement ne se devine pas).
+// Ce que ça change : sans la clé du serveur, le dossier de données ne dit ni à qui est une sauvegarde
+// ni ce qu'elle contient. Avec elle (serveur entièrement pris), on pourrait relier et lire les données
+// (notes, règles, classe), mais jamais rien apprendre d'un mot de passe : aucun fichier n'en dépend.
+//
+// Jusqu'à la 3.1.1, sauvegardes (« vault », « vault2 »), jetons du jour et jetons de vote dérivaient
+// du mot de passe : ils sont effacés au démarrage (PurgePasswordDerived), une fois pour toutes.
 
 import (
 	"crypto/hmac"
@@ -38,10 +38,8 @@ import (
 )
 
 const (
-	vaultKeysPerDay   = 20               // clés de compte données par compte et par jour
-	vaultLegacyPerDay = 2                // anciens emplacements repris par compte et par jour
-	vaultMigTTL       = 15 * time.Minute // validité d'un jeton de reprise
-	vaultMigUses      = 3                // lecture, nouvelle lecture éventuelle, effacement
+	vaultKeysPerDay = 20       // clés de compte données par compte et par jour
+	VaultDir        = "vault3" // sauvegardes avec la clé de compte
 )
 
 // VaultAccountKey rend la clé du serveur pour les clés de compte : tirée de VAULT_PEPPER (gardé
@@ -72,29 +70,33 @@ func VaultAccountKey(dir, pepper string) ([]byte, error) {
 	return b, nil
 }
 
-type migToken struct {
-	id   string // ancien emplacement annoncé
-	exp  time.Time
-	uses int
+// PurgePasswordDerived efface les sauvegardes d'avant la 3.1.2, dont l'emplacement, la preuve et le
+// contenu chiffré dépendaient du mot de passe (une seule suffisait pour en essayer). Les données
+// restent sur les appareils des étudiants et repartent dans « vault3 » à leur prochaine visite.
+func PurgePasswordDerived(dir string) error {
+	for _, name := range []string{"vault", "vault2"} {
+		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// accountKeys : clés de compte, quotas en mémoire seulement.
+type accountKeys struct {
+	mu    sync.Mutex
+	key   []byte
+	quota map[string]*accountQuota // empreinte de l'identifiant → clés données aujourd'hui
+	now   func() time.Time
 }
 
 type accountQuota struct {
-	day    string
-	keys   int
-	legacy map[string]bool
-}
-
-// accountKeys : clés de compte et jetons de reprise, en mémoire seulement.
-type accountKeys struct {
-	mu     sync.Mutex
-	key    []byte
-	quota  map[string]*accountQuota // empreinte de l'identifiant → quota du jour
-	tokens map[string]*migToken     // empreinte du jeton → reprise permise
-	now    func() time.Time
+	day  string
+	keys int
 }
 
 func newAccountKeys(key []byte) *accountKeys {
-	return &accountKeys{key: key, quota: map[string]*accountQuota{}, tokens: map[string]*migToken{}, now: time.Now}
+	return &accountKeys{key: key, quota: map[string]*accountQuota{}, now: time.Now}
 }
 
 func (a *accountKeys) mac(label, v string) []byte {
@@ -105,19 +107,12 @@ func (a *accountKeys) mac(label, v string) []byte {
 
 var errVaultQuota = errors.New("quota")
 
-// issue rend k pour l'identifiant validé par le CAS, et un jeton de reprise par ancien emplacement
-// annoncé (dans la limite du jour).
-func (a *accountKeys) issue(user string, legacy []string) (string, map[string]string, error) {
+// issue rend k pour l'identifiant validé par le CAS.
+func (a *accountKeys) issue(user string) (string, error) {
 	user = strings.ToLower(strings.TrimSpace(user))
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	now := a.now()
-	day := now.In(paris).Format("2006-01-02")
-	for t, m := range a.tokens {
-		if now.After(m.exp) {
-			delete(a.tokens, t)
-		}
-	}
+	day := a.now().In(paris).Format("2006-01-02")
 	for u, q := range a.quota {
 		if q.day != day {
 			delete(a.quota, u)
@@ -126,65 +121,29 @@ func (a *accountKeys) issue(user string, legacy []string) (string, map[string]st
 	uh := hex.EncodeToString(a.mac("isis-hub/vault-quota:", user))
 	q := a.quota[uh]
 	if q == nil {
-		q = &accountQuota{day: day, legacy: map[string]bool{}}
+		q = &accountQuota{day: day}
 		a.quota[uh] = q
 	}
 	if q.keys >= vaultKeysPerDay {
-		return "", nil, errVaultQuota
+		return "", errVaultQuota
 	}
 	q.keys++
-	k := base64.RawURLEncoding.EncodeToString(a.mac("isis-hub/vault-k/v2:", user))
-	mig := map[string]string{}
-	for _, id := range legacy {
-		if !vaultIDRE.MatchString(id) || (!q.legacy[id] && len(q.legacy) >= vaultLegacyPerDay) {
-			continue
-		}
-		q.legacy[id] = true
-		b := make([]byte, 32)
-		rand.Read(b)
-		tok := base64.RawURLEncoding.EncodeToString(b)
-		sum := sha256.Sum256([]byte(tok))
-		a.tokens[hex.EncodeToString(sum[:])] = &migToken{id: id, exp: now.Add(vaultMigTTL)}
-		mig[id] = tok
-	}
-	return k, mig, nil
+	return base64.RawURLEncoding.EncodeToString(a.mac("isis-hub/vault-k/v3:", user)), nil
 }
 
-// allowLegacy : le jeton permet-il d'agir sur cet ancien emplacement ? Chaque usage est compté ;
-// done (effacement réussi) clôt le jeton.
-func (a *accountKeys) allowLegacy(tok, id string, done bool) bool {
-	if tok == "" || len(tok) > 64 {
-		return false
-	}
-	sum := sha256.Sum256([]byte(tok))
-	h := hex.EncodeToString(sum[:])
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	m := a.tokens[h]
-	if m == nil || m.id != id || a.now().After(m.exp) || m.uses >= vaultMigUses {
-		return false
-	}
-	m.uses++
-	if done {
-		delete(a.tokens, h)
-	}
-	return true
-}
-
-// handleVaultKey : POST /api/vault/key { ticket, legacy: [anciens emplacements] } → { k, mig }.
+// handleVaultKey : POST /api/vault/key { ticket } → { k }.
 func (s *Service) handleVaultKey(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Vault == nil || s.keys == nil || s.cfg.CASValidate == nil {
 		fail(w, http.StatusNotFound, "inconnu")
 		return
 	}
 	var in struct {
-		Ticket string   `json:"ticket"`
-		Legacy []string `json:"legacy"`
+		Ticket string `json:"ticket"`
 	}
-	if !s.readJSON(w, r, 4<<10, &in) {
+	if !s.readJSON(w, r, 2<<10, &in) {
 		return
 	}
-	if !ticketRE.MatchString(in.Ticket) || len(in.Legacy) > vaultLegacyPerDay {
+	if !ticketRE.MatchString(in.Ticket) {
 		fail(w, http.StatusBadRequest, "requête invalide")
 		return
 	}
@@ -197,10 +156,10 @@ func (s *Service) handleVaultKey(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "identité non confirmée par l’université")
 		return
 	}
-	k, mig, err := s.keys.issue(user, in.Legacy)
+	k, err := s.keys.issue(user)
 	if err != nil {
 		fail(w, http.StatusTooManyRequests, "trop de demandes aujourd’hui pour ce compte")
 		return
 	}
-	reply(w, http.StatusOK, map[string]any{"k": k, "mig": mig})
+	reply(w, http.StatusOK, map[string]string{"k": k})
 }

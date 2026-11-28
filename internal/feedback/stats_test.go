@@ -203,7 +203,8 @@ func TestStatsModules(t *testing.T) {
 	}
 }
 
-// Les compteurs Stages de la 3.0.1 sont versés dans les rubriques.
+// Les compteurs Stages de la 3.0.1 sont versés dans les rubriques. Les jetons du jour de l'époque
+// (tirés du mot de passe) sont oubliés : un compte déjà venu ce jour-là peut être recompté une fois.
 func TestStatsReadsStagesOf301(t *testing.T) {
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "stats.json"), []byte(`{"days":{"2026-11-28":{"unique":4,"visits":9,"accounts":3,"stages":5,"stagesAccounts":2}},"tokenDay":"2026-11-28","tokens":["AAAAAAAAAAAAAAAAAAAAAA"],"tokensStages":["AAAAAAAAAAAAAAAAAAAAAA"]}`), 0o600)
@@ -214,7 +215,7 @@ func TestStatsReadsStagesOf301(t *testing.T) {
 	st.now = func() time.Time { return time.Date(2026, 11, 28, 15, 0, 0, 0, paris) }
 	st.Record(Visit{Page: "stages", Token: "AAAAAAAAAAAAAAAAAAAAAA"})
 	d := st.Summary().Today
-	if m := d.Mods["stages"]; m.Opens != 6 || m.Accounts != 2 || d.Stages != 0 {
+	if m := d.Mods["stages"]; m.Opens != 6 || m.Accounts != 3 || d.Stages != 0 {
 		t.Fatalf("reprise : %+v", d)
 	}
 }

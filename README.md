@@ -152,18 +152,20 @@ code servi. D'où les moyens de vérification ci-dessous.
   maquette retire reste, en note personnelle de la même matière (la maquette garde ses évaluations
   retirées, `retired`, même pour les notes enregistrées avant leur description).
 - **Sauvegarde anonyme et chiffrée** des données créées dans le Hub (notes, séances marquées
-  examen, étiquettes et règles de mails, notes de cours, « déjà vu ») : retrouvées sur tous les appareils. À la connexion, la
-  page tire du mot de passe (PBKDF2-SHA-256, 600 000 tours) un secret, qu'elle mêle (HKDF) à une
-  **clé de compte** : le serveur ne la donne (`/api/vault/key`) qu'après avoir fait valider un ticket
-  CAS par l'université, pour l'identifiant que l'université renvoie, 20 fois par jour au plus. Du
-  résultat viennent un identifiant, une preuve et une clé AES-GCM ; le serveur (`/api/vault`) ne
-  reçoit que l'identifiant, l'empreinte de la preuve et des octets chiffrés : il ne peut ni lire les
-  données ni savoir à qui elles sont. Sans se connecter au CAS avec le bon mot de passe, personne ne
-  peut calculer l'emplacement d'une sauvegarde : la route ne permet plus d'essayer des mots de passe.
-  Les sauvegardes d'avant la 3.1.1 (dossier `vault`) ne s'écrivent plus et ne répondent plus « existe
-  / n'existe pas » : la page les reprend une fois (jeton de reprise lié à l'emplacement, deux par
-  compte et par jour) puis les efface. Les nouvelles sont dans `vault2`. La clé du serveur est tirée
-  de `VAULT_PEPPER` (sinon d'un fichier `vault-account.key` du dossier de données). Transparence détaille
+  examen, étiquettes et règles de mails, notes de cours, « déjà vu ») : retrouvées sur tous les appareils.
+  **Rien n'est tiré du mot de passe** (règle n° 1, `internal/feedback/vaultkey.go`) : après la
+  connexion, la page obtient un ticket CAS ; le serveur le fait valider par l'université et rend une
+  **clé de compte**, tirée de `VAULT_PEPPER` et de l'identifiant confirmé par l'université (20 fois par
+  jour au plus). La page en tire (HKDF) un identifiant, une preuve et une clé AES-GCM, et aussi le
+  jeton du jour et les jetons de vote. Le serveur (`/api/vault`) ne reçoit que l'identifiant,
+  l'empreinte de la preuve et des octets chiffrés, rangés sous `HMAC(poivre, …)`. Sans le poivre, le
+  dossier de données ne dit ni à qui est une sauvegarde ni ce qu'elle contient ; avec lui (serveur
+  entièrement pris), on pourrait lire et relier ces données, mais **jamais rien apprendre d'un mot de
+  passe** : aucun fichier n'en dépend. Un changement de mot de passe ne change rien à la sauvegarde.
+  Jusqu'à la 3.1.1, sauvegardes, jetons du jour et jetons de vote dérivaient du mot de passe : la
+  3.1.2 les efface au démarrage (dossiers `vault`, `vault2`, jetons de `stats.json` et
+  `exams.json`) ; les données gardées sur les appareils repartent dans `vault3` à la visite suivante.
+  Transparence détaille
   ce qui n'est pas gardé, ce qui l'est anonymement et ce qui est relié à quelqu'un, et permet de
   tout effacer.
 - **Messagerie plein écran** (maquette v7) : sur ordinateur, liste à gauche et lecture à droite

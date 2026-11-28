@@ -85,6 +85,9 @@ type statsFile struct {
 	Days     map[string]Day   `json:"days"`
 	TokenDay string           `json:"tokenDay,omitempty"`
 	Masks    map[string]uint8 `json:"masks,omitempty"` // jetons du jour en cours → rubriques ouvertes, oubliés le lendemain
+	// Scheme 3 (3.1.2) : jetons tirés de la clé de compte. Avant, ils dérivaient du mot de passe :
+	// ceux du jour sont oubliés à la première ouverture (vaultkey.go).
+	Scheme int `json:"scheme,omitempty"`
 	// Jusqu'à la 3.0.1 : jetons du jour du Hub, et de la rubrique Stages.
 	TokensDay []string `json:"tokens,omitempty"`
 	TokensStg []string `json:"tokensStages,omitempty"`
@@ -146,14 +149,12 @@ func OpenStats(dir string) (*Stats, error) {
 	var f statsFile
 	if err := json.Unmarshal(raw, &f); err == nil && f.Days != nil {
 		s.days, s.tokDay = f.Days, f.TokenDay
-		for t, m := range f.Masks {
-			s.masks[t] = m
-		}
-		for _, t := range f.TokensDay {
-			s.masks[t] |= modBit("hub")
-		}
-		for _, t := range f.TokensStg {
-			s.masks[t] |= modBit("stages")
+		if f.Scheme >= 3 {
+			for t, m := range f.Masks {
+				s.masks[t] = m
+			}
+		} else {
+			s.dirty = true // jetons tirés du mot de passe : oubliés, réécrits sans eux
 		}
 		// Rubrique Stages de la 3.0.1 : versée dans Mods.
 		for k, d := range s.days {
@@ -298,7 +299,7 @@ func (s *Stats) Flush() error {
 			delete(s.days, k)
 		}
 	}
-	f := statsFile{Days: s.days}
+	f := statsFile{Days: s.days, Scheme: 3}
 	if s.tokDay == s.today() {
 		f.TokenDay, f.Masks = s.tokDay, s.masks
 	}

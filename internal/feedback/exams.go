@@ -64,6 +64,9 @@ type ExamStore struct {
 
 type examFile struct {
 	Classes map[string]map[string]examRecord `json:"classes"`
+	// Scheme 3 (3.1.2) : jetons de vote tirés de la clé de compte. Avant, ils dérivaient du mot de
+	// passe : ils sont oubliés à la première ouverture (voir vaultkey.go).
+	Scheme int `json:"scheme,omitempty"`
 }
 
 type examRecord struct {
@@ -85,6 +88,9 @@ func OpenExams(dir string) (*ExamStore, error) {
 		var f examFile
 		if err := json.Unmarshal(raw, &f); err != nil {
 			return nil, err
+		}
+		if f.Scheme < 3 {
+			f.Classes, e.dirty = nil, true // jetons tirés du mot de passe : votes oubliés
 		}
 		for class, events := range f.Classes {
 			if !classKeyRE.MatchString(class) {
@@ -236,7 +242,7 @@ func (e *ExamStore) Flush() error {
 	if !e.dirty {
 		return nil
 	}
-	f := examFile{Classes: map[string]map[string]examRecord{}}
+	f := examFile{Classes: map[string]map[string]examRecord{}, Scheme: 3}
 	for class, events := range e.classes {
 		out := map[string]examRecord{}
 		for uid, v := range events {

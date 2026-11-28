@@ -150,16 +150,15 @@ func serve() error {
 	if err != nil {
 		return fmt.Errorf("contenu : %w", err)
 	}
-	// VAULT_PEPPER : secret du serveur, gardé hors du dossier de données (voir feedback/vault.go).
-	// Depuis la 3.1.1, les sauvegardes vivent dans « vault2 », sous une clé de compte donnée après
-	// un ticket CAS (feedback/vaultkey.go) ; « vault » ne sert plus qu'à reprendre les anciennes.
-	vaultStore, err := feedback.OpenVaultStoreNamed(env("DATA_DIR", "data"), "vault2", os.Getenv("VAULT_PEPPER"))
+	// VAULT_PEPPER : secret du serveur, gardé hors du dossier de données. Sauvegardes anonymes sous
+	// une clé de compte tirée du poivre et de l'identité CAS, jamais du mot de passe (voir
+	// feedback/vaultkey.go). Ce qui dérivait du mot de passe jusqu'à la 3.1.1 est effacé ici.
+	if err := feedback.PurgePasswordDerived(env("DATA_DIR", "data")); err != nil {
+		return fmt.Errorf("coffre (effacement des anciennes sauvegardes) : %w", err)
+	}
+	vaultStore, err := feedback.OpenVaultStore(env("DATA_DIR", "data"), os.Getenv("VAULT_PEPPER"))
 	if err != nil {
 		return fmt.Errorf("coffre : %w", err)
-	}
-	vaultLegacy, err := feedback.OpenVaultStore(env("DATA_DIR", "data"), os.Getenv("VAULT_PEPPER"))
-	if err != nil {
-		return fmt.Errorf("coffre (anciennes sauvegardes) : %w", err)
 	}
 	vaultKey, err := feedback.VaultAccountKey(env("DATA_DIR", "data"), os.Getenv("VAULT_PEPPER"))
 	if err != nil {
@@ -192,7 +191,6 @@ func serve() error {
 		Content:        content,
 		Stats:          stats,
 		Vault:          vaultStore,
-		VaultLegacy:    vaultLegacy,
 		VaultKey:       vaultKey,
 		Exams:          exams,
 		AdminUsers:     admins,

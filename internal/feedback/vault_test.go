@@ -29,11 +29,11 @@ func vaultAPI(t *testing.T) (*Service, string) {
 	return New(Config{Vault: v}), dir
 }
 
-// vaultCall : appel du coffre courant (« s »: 2), sauf si le test précise « s » lui-même (nil :
-// ancienne sauvegarde, sans le champ).
+// vaultCall : appel du coffre courant (« s »: 3), sauf si le test précise « s » lui-même (nil :
+// page d'avant la 3.1.2, sans le champ).
 func vaultCall(s *Service, body map[string]any) (int, map[string]any) {
 	if v, ok := body["s"]; !ok {
-		body["s"] = 2
+		body["s"] = 3
 	} else if v == nil {
 		delete(body, "s")
 	}
@@ -76,7 +76,7 @@ func TestVaultLifecycle(t *testing.T) {
 	}
 
 	// Sur le disque : aucune preuve en clair, aucune date précise, rien qui désigne quelqu'un.
-	raw, err := os.ReadFile(filepath.Join(dir, "vault", vID[:2], vID+".json"))
+	raw, err := os.ReadFile(filepath.Join(dir, VaultDir, vID[:2], vID+".json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,11 +261,11 @@ func TestVaultPepperAndMigration(t *testing.T) {
 	if err != nil || rec.Data != data {
 		t.Fatalf("conversion : %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "vault", vID[:2], vID+".json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, VaultDir, vID[:2], vID+".json")); !os.IsNotExist(err) {
 		t.Fatal("l'ancien fichier, nommé d'après l'id, doit disparaître")
 	}
 	var found []string
-	filepath.WalkDir(filepath.Join(dir, "vault"), func(p string, d os.DirEntry, _ error) error {
+	filepath.WalkDir(filepath.Join(dir, VaultDir), func(p string, d os.DirEntry, _ error) error {
 		if !d.IsDir() {
 			raw, _ := os.ReadFile(p)
 			found = append(found, filepath.Base(p)+string(raw))

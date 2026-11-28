@@ -18,6 +18,14 @@
 
 export const CHANGELOG = [
   {
+    version: '3.1.2',
+    date: '2026-11-28',
+    title: 'Amélioration de la sécurité',
+    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
+    short: ['Amélioration de la sécurité.'],
+    details: ['Amélioration de la sécurité.'],
+  },
+  {
     version: '3.1.0',
     date: '2026-11-28',
     title: 'Le simulateur de salaire',

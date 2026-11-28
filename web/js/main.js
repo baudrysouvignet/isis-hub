@@ -37,7 +37,7 @@ import { initMailPrefs, resetMailPrefs } from './core/mailprefs.js';
 import * as UD from './core/userdata.js';
 import { isEval, loadSignals, onSignals, withdrawVotes } from './core/evals.js';
 import { onMemosChange } from './core/memos.js';
-import { deriveSecret, credentials as syncCredentials, accountKey, upgradeSecret } from './net/sync.js';
+import { accountKey, accountSecret } from './net/sync.js';
 import { createNotes } from './ui/notes.js';
 import { setupFeedback } from './ui/feedback.js';
 import { fetchContent, renderLinks } from './ui/content.js';
@@ -98,48 +98,39 @@ document.addEventListener('visibilitychange', () => document.visibilityState ===
 const sameBits = (a, b) => Boolean(a && b) && a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
- * Secret de la sauvegarde (schéma 2) : le secret tiré du mot de passe, mêlé à la clé de compte que
- * le serveur ne donne qu'après un ticket CAS (feedback/vaultkey.go). `legacy` : secrets d'avant la
- * clé de compte dont la sauvegarde est à reprendre ; rend aussi leurs jetons de reprise.
+ * Sauvegarde anonyme : son secret vient de la clé de compte, que le serveur ne donne qu'après avoir
+ * fait valider un ticket CAS par l'université (feedback/vaultkey.go). Rien n'est tiré du mot de passe.
  */
-async function accountSecret(bits, legacy = []) {
-  const ids = await Promise.all(legacy.map(async (b) => (await syncCredentials(b)).id));
-  const { k, mig } = await accountKey(await adminTicket(), ids);
-  return { bits: await upgradeSecret(bits, k), legacy: legacy.map((b, i) => ({ bits: b, mig: mig[ids[i]] })).filter((l) => l.mig) };
-}
+const fetchSecret = async () => accountSecret(await accountKey(await adminTicket()));
 
 /** Ouverture de la page : branche la sauvegarde avec le secret gardé sur l'appareil. */
 async function connectSaved() {
   const saved = await vault.loadSync();
-  if (!saved) return;
-  if (saved.scheme === 2) return UD.connect(saved.bits);
-  // Secret d'avant la 3.1.1 : il passe au schéma 2 dès qu'un ticket CAS est possible (connecté),
-  // et l'ancienne sauvegarde est reprise une fois puis effacée. Sinon, rien ne part au serveur.
-  if (!state.signedIn) return;
-  const next = await accountSecret(saved.bits, [saved.bits]);
-  await vault.saveSync(next.bits, 2);
-  return UD.connect(next.bits, null, next.legacy);
+  // Connecté sans sauvegarde branchée : la clé de compte suffit, pas besoin du mot de passe.
+  if (!saved) return state.signedIn ? startSync() : undefined;
+  if (saved.scheme === 3) return UD.connect(saved.bits);
+  // Secret d'avant la 3.1.2 : il dérivait du mot de passe, il est effacé tout de suite. Connecté au
+  // CAS, la page prend le secret de la clé de compte et renvoie ses données (gardées sur l'appareil).
+  vault.forgetSync();
+  if (state.signedIn) return startSync({ sameAccount: true });
 }
 
-/** Après une connexion par mot de passe : secret de la sauvegarde anonyme, puis lecture du serveur. */
-async function startSync(username, password) {
+/**
+ * Après une connexion : secret de la sauvegarde, puis lecture du serveur. Les données de l'appareil
+ * ne sont reprises que si elles sont à ce compte (un autre étudiant connecté avant sur cet appareil
+ * ne les voit pas fusionnées dans sa sauvegarde).
+ */
+async function startSync({ sameAccount = false } = {}) {
   try {
-    const previous = await vault.loadSync();
-    const base = await deriveSecret(username, password);
-    // Anciennes sauvegardes à reprendre : seulement si l'appareil n'a pas encore de secret au
-    // schéma 2 (celle du mot de passe, et celle d'un ancien mot de passe gardé sur l'appareil).
-    const legacy = previous?.scheme === 2 ? [] : [base, ...(previous && !sameBits(previous.bits, base) ? [previous.bits] : [])];
-    let next;
-    try {
-      next = await accountSecret(base, legacy);
-    } catch {
-      // Pas de ticket ni de clé pour l'instant : le secret est gardé, la sauvegarde attendra.
-      await vault.saveSync(base, 1);
-      return;
-    }
-    await vault.saveSync(next.bits, 2);
-    const changed = previous?.scheme === 2 && !sameBits(previous.bits, next.bits) ? previous.bits : null;
-    await UD.connect(next.bits, changed, next.legacy);
+    const saved = await vault.loadSync();
+    const bits = await fetchSecret();
+    const known = prefs.get('student')?.u;
+    const other =
+      (saved?.scheme === 3 && !sameBits(saved.bits, bits)) ||
+      (!sameAccount && saved?.scheme !== 3 && known && known.toLowerCase() !== (state.username || '').toLowerCase());
+    if (other) UD.disconnect({ wipeLocal: true });
+    await vault.saveSync(bits);
+    await UD.connect(bits);
   } catch {
     // sauvegarde injoignable : la tuile Notes le dit et propose de réessayer
   }
@@ -186,7 +177,7 @@ async function completeLogin(username, password) {
   state.username = username;
   // Sauvegarde du serveur lue avant d'entrer : classe et notes suivent l'étudiant d'un appareil à l'autre.
   login.step('Récupération de tes données…');
-  await Promise.race([startSync(username, password), new Promise((r) => setTimeout(r, 15_000))]);
+  await Promise.race([startSync(), new Promise((r) => setTimeout(r, 15_000))]);
   const changed = applyProfile();
   if (!changed && state.promo) saveProfile(); // première connexion avec cette version : la classe part sur le serveur
   if (wantsAdmin) return openAdmin();

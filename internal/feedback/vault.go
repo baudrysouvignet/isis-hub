@@ -2,22 +2,18 @@ package feedback
 
 // Coffre synchronisé, anonyme et chiffré : ce que l'étudiant crée dans ISIS Hub (notes saisies,
 // examens marqués, étiquettes et règles de mails) est retrouvé sur tous ses appareils, sans que
-// le serveur puisse le lire NI savoir à qui il appartient.
+// le serveur le lise ni le relie à quelqu'un.
 //
-// Tout est préparé dans la page, à la connexion :
-//   secret = PBKDF2-SHA-256(mot de passe, sel = « isis-hub/sync/v1: » + identifiant, 600 000 tours)
+// Rien n'est tiré du mot de passe (règle n° 1, voir vaultkey.go). La page reçoit, contre un ticket
+// CAS validé par l'université, une clé de compte k, et en tire :
 //   - id   = SHA-256(secret[0:32])  → nom de l'enregistrement (64 caractères hexadécimaux)
 //   - auth = secret[32:64]          → preuve pour lire / écrire (le serveur n'en garde que l'empreinte)
 //   - clé  = secret[64:96]          → AES-GCM, ne quitte jamais l'appareil
-// Le serveur ne reçoit que id, auth et des octets chiffrés. Il ne voit jamais l'identifiant ni le
-// mot de passe : ni la base, ni son administrateur ne peuvent relier un enregistrement à quelqu'un.
+// avec secret = HKDF(k). Le serveur ne reçoit que id, auth et des octets chiffrés.
 //
-// Poivre (VAULT_PEPPER, secret gardé HORS du dossier de données) : id et auth dépendent du mot de
-// passe ; écrits tels quels, une copie du dossier permettrait de tester des mots de passe hors
-// ligne (un identifiant connu + un mot de passe candidat → l'id existe-t-il ?). Avec le poivre, le
-// fichier est rangé sous HMAC(poivre, id) et la preuve gardée sous HMAC(poivre, auth) : sans le
-// poivre, le dossier ne permet plus aucun essai. Les anciens fichiers sont convertis à leur
-// première utilisation.
+// Poivre (VAULT_PEPPER, secret gardé HORS du dossier de données) : le fichier est rangé sous
+// HMAC(poivre, id) et la preuve gardée sous HMAC(poivre, auth). Sans le poivre, le dossier ne dit
+// ni à qui est un enregistrement ni ce qu'il contient.
 //
 // Quotas : taille par enregistrement, nombre et volume total, créations par adresse et par jour ;
 // un enregistrement sans écriture ni lecture depuis 18 mois est effacé.
@@ -68,13 +64,13 @@ type VaultStore struct {
 	now      func() time.Time
 }
 
-// OpenVaultStore ouvre le coffre d'avant la 3.1.1 (dossier « vault »). `pepper` : secret du
-// serveur (VAULT_PEPPER), vide = sans poivre.
+// OpenVaultStore ouvre le coffre (dossier VaultDir). `pepper` : secret du serveur (VAULT_PEPPER),
+// vide = sans poivre.
 func OpenVaultStore(dir string, pepper ...string) (*VaultStore, error) {
-	return OpenVaultStoreNamed(dir, "vault", pepper...)
+	return OpenVaultStoreNamed(dir, VaultDir, pepper...)
 }
 
-// OpenVaultStoreNamed ouvre un coffre dans dir/name (« vault2 » : sauvegardes avec clé de compte).
+// OpenVaultStoreNamed ouvre un coffre dans dir/name.
 func OpenVaultStoreNamed(dir, name string, pepper ...string) (*VaultStore, error) {
 	dir = filepath.Join(dir, name)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -331,36 +327,17 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 		Auth string `json:"auth"`
 		V    int64  `json:"v"`
 		Data string `json:"data"`
-		S    int    `json:"s"`   // 2 : sauvegarde avec clé de compte ; absent : ancienne (reprise)
-		Mig  string `json:"mig"` // jeton de reprise d'une ancienne sauvegarde (vaultkey.go)
+		S    int    `json:"s"` // 3 : sauvegarde avec la clé de compte (3.1.2)
 	}
 	if !s.readJSON(w, r, vaultMaxData+1024, &in) {
 		return
 	}
+	// Une page d'avant la 3.1.2 (emplacement tiré du mot de passe) : plus rien ne lui répond.
+	if in.S != 3 {
+		fail(w, http.StatusGone, "mise à jour nécessaire : recharge la page")
+		return
+	}
 	store := s.cfg.Vault
-	legacy := in.S != 2
-	if in.S != 0 && in.S != 2 {
-		fail(w, http.StatusBadRequest, "version inconnue")
-		return
-	}
-	if legacy {
-		// Ancienne sauvegarde : plus d'écriture ; lecture et effacement seulement avec un jeton de
-		// reprise lié à cet emplacement. Sans jeton valable, la même réponse qu'une absence : plus
-		// rien ne dit si une sauvegarde existe ni si un mot de passe est le bon.
-		store = s.cfg.VaultLegacy
-		if in.Op == "write" {
-			fail(w, http.StatusGone, "mise à jour nécessaire : recharge la page")
-			return
-		}
-		if store == nil || s.keys == nil || !vaultIDRE.MatchString(in.ID) || !s.keys.allowLegacy(in.Mig, in.ID, false) {
-			fail(w, http.StatusNotFound, "aucune sauvegarde")
-			return
-		}
-	}
-	if store == nil {
-		fail(w, http.StatusNotFound, "inconnu")
-		return
-	}
 	if !vaultIDRE.MatchString(in.ID) || !vaultAuthRE.MatchString(in.Auth) {
 		fail(w, http.StatusBadRequest, "identifiant invalide")
 		return
@@ -397,9 +374,6 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 	case "delete":
 		err = store.Delete(in.ID, in.Auth)
 		if err == nil {
-			if legacy {
-				s.keys.allowLegacy(in.Mig, in.ID, true) // reprise terminée : le jeton ne sert plus
-			}
 			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -411,7 +385,7 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, errConflict):
 		reply(w, http.StatusConflict, map[string]any{"v": rec.V, "data": rec.Data})
-	case errors.Is(err, errVaultNotFound), legacy && errors.Is(err, errVaultDenied):
+	case errors.Is(err, errVaultNotFound):
 		fail(w, http.StatusNotFound, "aucune sauvegarde")
 	case errors.Is(err, errVaultDenied):
 		fail(w, http.StatusForbidden, "refusé")

@@ -123,48 +123,21 @@ async function pushNow() {
   return pushing;
 }
 
-/**
- * Branche la sauvegarde avec le secret de l'appareil ; `previous` : ancien secret (mot de passe
- * changé) ; `legacy` : [{ bits, mig }] anciennes sauvegardes d'avant la clé de compte, reprises une
- * fois (jeton de reprise) puis effacées.
- */
-export async function connect(secret, previous = null, legacy = []) {
+/** Branche la sauvegarde avec le secret de l'appareil (tiré de la clé de compte). */
+export async function connect(secret) {
   cred = await sync.credentials(secret);
   visitKey = await sync.visitKey(secret).catch(() => null);
   examKey = await sync.examKey(secret).catch(() => null);
   setStatus('syncing');
   try {
-    let remote = await sync.pull(cred);
-    // Mot de passe changé : la sauvegarde de l'ancien secret est reprise puis effacée.
-    if (previous) {
-      const old = await sync.credentials(previous).catch(() => null);
-      if (old && old.id !== cred.id) {
-        const prev = await sync.pull(old).catch(() => null);
-        if (prev) {
-          merge(sanitizeLocal(prev.value));
-          await sync.erase(old).catch(() => {});
-        }
-      }
-    }
-    let resumed = false;
-    for (const l of legacy) {
-      const old = await sync.credentials(l.bits, { mig: l.mig }).catch(() => null);
-      const prev = old && (await sync.pull(old).catch(() => null));
-      if (prev) {
-        merge(sanitizeLocal(prev.value));
-        resumed = true;
-        // Effacée seulement une fois reprise dans la nouvelle sauvegarde (plus bas).
-        l.erase = () => sync.erase(old).catch(() => {});
-      }
-    }
+    const remote = await sync.pull(cred);
     remoteV = remote?.v ?? 0;
     const touched = merge(sanitizeLocal(remote?.value));
     pulled = true;
     persist();
     if (touched.length) listeners.forEach((fn) => fn(touched));
-    if (!remote || needsPush(sanitizeLocal(remote.value)) || previous || resumed) await pushNow();
+    if (!remote || needsPush(sanitizeLocal(remote.value))) await pushNow();
     else setStatus('ok');
-    for (const l of legacy) await l.erase?.();
   } catch (err) {
     setStatus('error');
     throw err;

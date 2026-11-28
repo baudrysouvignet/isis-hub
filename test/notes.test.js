@@ -99,11 +99,16 @@ test('notes : dates et périodes en français', () => {
 
 // ------------------------------------------------------------ sauvegarde anonyme
 
-test('sauvegarde : même identifiant pour la même personne, rien de lisible côté serveur', async () => {
-  const a = await sync.credentials(await sync.deriveSecret('LMartin ', 'mot de passe', 1000));
-  const b = await sync.credentials(await sync.deriveSecret('lmartin', 'mot de passe', 1000));
-  const c = await sync.credentials(await sync.deriveSecret('lmartin', 'autre mot de passe', 1000));
-  assert.equal(a.id, b.id, 'identifiant indépendant de la casse et des espaces');
+// Clés de compte (rendues par le serveur après un ticket CAS) : une par compte, jamais tirée du mot de passe.
+const KA = 'A'.repeat(43);
+const KB = 'B'.repeat(43);
+
+test('sauvegarde : même identifiant pour le même compte, rien de lisible côté serveur, rien du mot de passe', async () => {
+  assert.equal(sync.deriveSecret, undefined, 'plus aucune dérivation à partir du mot de passe');
+  const a = await sync.credentials(await sync.accountSecret(KA));
+  const b = await sync.credentials(await sync.accountSecret(KA));
+  const c = await sync.credentials(await sync.accountSecret(KB));
+  assert.equal(a.id, b.id, 'même clé de compte, même sauvegarde sur tous les appareils');
   assert.notEqual(a.id, c.id);
   assert.match(a.id, /^[0-9a-f]{64}$/);
   assert.match(a.auth, /^[A-Za-z0-9_-]{43}$/);
@@ -134,7 +139,7 @@ test('sauvegarde : fusion entre appareils, la modification la plus récente gagn
     server.delete(id);
     return { status: 204, json: async () => null };
   };
-  const secret = await sync.deriveSecret('lmartin', 'secret', 1000);
+  const secret = await sync.accountSecret(KA);
   const stored = [];
   const vault = { loadUserData: async () => null, saveUserData: (d) => stored.push(d) };
 
@@ -233,7 +238,7 @@ test('sauvegarde : la classe suit l’étudiant, les notes attendent la lecture 
     }
     return { status: 204, json: async () => null };
   };
-  const secret = await sync.deriveSecret('lmartin', 'secret', 1000);
+  const secret = await sync.accountSecret(KA);
   const vault = { loadUserData: async () => null, saveUserData: () => {} };
 
   // Appareil 1 : classe choisie une fois connecté.
@@ -285,8 +290,8 @@ test('import : maquette par parcours (FIE4:ia)', () => {
 });
 
 test('fréquentation : jeton du jour stable pour un compte, différent d’un jour ou d’un compte à l’autre', async () => {
-  const a = await sync.deriveSecret('etudiant', 'mot-de-passe', 1000);
-  const b = await sync.deriveSecret('autre', 'mot-de-passe', 1000);
+  const a = await sync.accountSecret(KA);
+  const b = await sync.accountSecret(KB);
   const ka = await sync.visitKey(a);
   const kb = await sync.visitKey(b);
   const t1 = await sync.visitToken(ka, '2026-11-18');
@@ -299,8 +304,8 @@ test('fréquentation : jeton du jour stable pour un compte, différent d’un jo
 });
 
 test('examens signalés : un jeton par séance, stable sur tous les appareils, sans lien avec le reste', async () => {
-  const a = await sync.deriveSecret('etudiant', 'mot-de-passe', 1000);
-  const b = await sync.deriveSecret('autre', 'mot-de-passe', 1000);
+  const a = await sync.accountSecret(KA);
+  const b = await sync.accountSecret(KB);
   const uid = 'ADE6050524f445f494e555f54435f323032362d323032372d353536382d302d33';
   const t1 = await sync.examToken(await sync.examKey(a), uid);
   assert.match(t1, /^[A-Za-z0-9_-]{22}$/); // format attendu par le serveur (tokenRE)
