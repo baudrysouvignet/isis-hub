@@ -52,8 +52,34 @@ func TestRecoveryCode(t *testing.T) {
 		}
 	}
 
+	// Le code se revoit autant de fois qu'on veut, pour son propre identifiant seulement.
+	for i := 0; i < 3; i++ {
+		if again, at, saved, err := g.MyRecovery(a, "A"); err != nil || again != code || !at.Equal(p.RecoverAt) || saved {
+			t.Fatalf("revoir le code : %q %v %v %v", again, at, saved, err)
+		}
+	}
+	if _, _, _, err := g.MyRecovery(a, "b"); err == nil {
+		t.Fatal("code revu avec l'identifiant d'un autre joueur")
+	}
+	if _, _, _, err := g.MyRecovery(b, "b"); err == nil {
+		t.Fatal("code revu alors qu'il n'y en a pas")
+	}
+	if p.RecoverEnc == "" || strings.Contains(p.RecoverEnc, norm) {
+		t.Fatalf("copie chiffrée : %q", p.RecoverEnc)
+	}
+	// Code de la 3.2.1 (empreinte seulement) : il marche encore, mais ne se réaffiche pas.
+	enc := p.RecoverEnc
+	p.RecoverEnc = ""
+	if _, _, _, err := g.MyRecovery(a, "a"); err == nil || !strings.Contains(err.Error(), "3.2.2") {
+		t.Fatalf("ancien code : %v", err)
+	}
+	p.RecoverEnc = enc
+
 	// Un nouveau code annule l'ancien ; un code ne sert qu'une fois.
 	code2, _ := g.NewRecovery(a, "a")
+	if again, _, _, _ := g.MyRecovery(a, "a"); again != code2 {
+		t.Fatalf("le code revu n'est pas le dernier : %q", again)
+	}
 	if _, err := g.RedeemRecovery(code); err == nil {
 		t.Fatal("l'ancien code sert encore")
 	}
@@ -63,8 +89,8 @@ func TestRecoveryCode(t *testing.T) {
 	if _, err := g.RedeemRecovery(code2); err == nil {
 		t.Fatal("code utilisé deux fois")
 	}
-	if g.st.Players[a].Recover != "" {
-		t.Fatal("empreinte gardée après usage")
+	if g.st.Players[a].Recover != "" || g.st.Players[a].RecoverEnc != "" {
+		t.Fatal("code gardé après usage")
 	}
 
 	// Compteurs de l'administration : b relié à une adresse, a avec un code.
@@ -206,6 +232,10 @@ func TestMoveFreezeHTTP(t *testing.T) {
 		t.Fatalf("inscription pendant la migration : %d", code)
 	}
 	lea.must("GET", "/api/tcg/state", nil, 200)
+	// Revoir son code reste possible : il n'écrit rien (Léa n'en a pas : 404, pas 409).
+	if code, _ := lea.do("POST", "/api/tcg/recover/show", map[string]any{"ticket": "ST-lea-123456789"}); code != 404 {
+		t.Fatalf("revoir son code pendant la migration : %d", code)
+	}
 	lea.must("POST", "/api/tcg/logout", map[string]any{}, 200)
 	admin.must("POST", "/api/tcg/admin/move", map[string]any{"phase": "", "at": at}, 200)
 	nina.must("POST", "/api/tcg/join", map[string]any{"ticket": "ST-nina-123456789", "pseudo": "Nina N."}, 200)
@@ -228,6 +258,12 @@ func TestRecoverHTTP(t *testing.T) {
 	if st := lea.must("GET", "/api/tcg/state", nil, 200); st["me"].(map[string]any)["recoverSaved"] != nil {
 		t.Fatal("code gardé avant de le dire")
 	}
+	shown := lea.must("POST", "/api/tcg/recover/show", map[string]any{"ticket": "ST-lea-555555555"}, 200)
+	if shown["code"] != out["code"] || shown["saved"] != false {
+		t.Fatalf("code revu : %v", shown)
+	}
+	lea.must("POST", "/api/tcg/recover/show", map[string]any{"ticket": "ST-tom-555555555"}, 403)
+	lea.must("POST", "/api/tcg/recover/show", map[string]any{}, 400)
 	lea.must("POST", "/api/tcg/recover/saved", nil, 200)
 	if st := lea.must("GET", "/api/tcg/state", nil, 200); st["me"].(map[string]any)["recoverSaved"] != true {
 		t.Fatal("« J'ai gardé mon code » pas retenu")

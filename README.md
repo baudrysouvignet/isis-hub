@@ -708,8 +708,11 @@ Le jeu partira sur un site à lui. Rien n'y est chiffré en bloc, mais rien n'y 
 compte est rangé sous l'empreinte de l'identifiant et, quand la page du Hub l'a lue dans la
 messagerie, sous celle de l'adresse étudiante (`internal/tcg/move.go`). Le nouveau site retrouvera
 donc un compte par cette adresse, ou par un **code de récupération** (125 bits tirés au hasard),
-créé après validation par le CAS. Le serveur n'en garde que l'empreinte, et rien ne vient du mot de
-passe. L'onglet *Cartes TCG* de l'administration compte les comptes retrouvables (des totaux, jamais
+créé après validation par le CAS. Le serveur garde son empreinte (pour le reconnaître) et une copie
+chiffrée avec la clé du jeu : le joueur le revoit quand il veut (menu de l'avatar › *Code de
+récupération TCG*, toujours après un ticket CAS neuf), et rien ne vient du mot de passe. Sur le
+nouveau site, « Souhaitez-vous lier un compte existant ? » prendra ce code, puis le joueur y choisira
+un identifiant et un mot de passe. L'onglet *Cartes TCG* de l'administration compte les comptes retrouvables (des totaux, jamais
 qui) et choisit la phase :
 
 | Phase | Ce qui se passe |

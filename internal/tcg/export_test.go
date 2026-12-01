@@ -137,7 +137,10 @@ func TestExportImportKeepsAccounts(t *testing.T) {
 	if g2.st.Players[a].MailKey != g2.mailKey("Alice.A@etud.univ-jfc.fr") {
 		t.Fatal("l'empreinte de l'adresse ne retrouve pas le compte")
 	}
-	// Le code de récupération créé dans le Hub rend b.
+	// Le code se revoit aussi sur le nouveau site (même clé), puis il rend b.
+	if again, _, _, err := g2.MyRecovery(b, "b"); err != nil || again != code {
+		t.Fatalf("code revu sur le nouveau site : %q, %v", again, err)
+	}
 	if pid, err := g2.RedeemRecovery(code); err != nil || pid != b {
 		t.Fatalf("code de b sur le nouveau site : %q, %v", pid, err)
 	}

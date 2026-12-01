@@ -2,17 +2,20 @@ package tcg
 
 // Déménagement d'ISIS TCG hors du Hub (préparation, étape 1).
 //
-// Le jeu partira sur son propre site, avec ses données copiées une fois (export.go). Le nouveau site
-// n'aura pas le CAS : il reconnaîtra un joueur à son adresse étudiante (lien envoyé par mail), grâce
-// à l'empreinte de l'adresse que la page du Hub relie déjà au compte (Player.MailKey, LinkMail).
+// Le jeu partira sur son propre site (nouveau conteneur, sous-domaine), avec ses données copiées une
+// fois (export.go). Le nouveau site n'aura pas le CAS. Il demandera « Souhaites-tu lier un compte
+// existant ? » : le joueur entre son code de récupération, retrouve son compte, puis choisit un
+// identifiant et un mot de passe propres au nouveau site. L'empreinte de l'adresse étudiante que la
+// page du Hub relie déjà au compte (Player.MailKey, LinkMail) reste un second moyen de le retrouver.
 //
-// Pour les comptes sans adresse reliée (ou par précaution : une adresse étudiante disparaît après
-// les études), un code de récupération. Le Hub le crée après avoir fait valider un ticket CAS par
-// l'université : c'est elle qui dit à qui est le compte, pas la page. Le code est tiré au hasard
-// (125 bits) : rien ne vient du mot de passe, ni de l'identifiant. Le serveur n'en garde que
-// l'empreinte (HMAC avec la clé du jeu, la même sur le nouveau site) ; le code n'est montré qu'une
-// fois. Un seul code par compte : en refaire un annule l'ancien. Il sert une fois (RedeemRecovery,
-// sur le nouveau site seulement).
+// Le code de récupération : le Hub le crée après avoir fait valider un ticket CAS par l'université
+// (c'est elle qui dit à qui est le compte, pas la page). Il est tiré au hasard (125 bits) : rien ne
+// vient du mot de passe, ni de l'identifiant. Le serveur garde son empreinte (HMAC avec la clé du jeu,
+// la même sur le nouveau site), qui sert à le reconnaître, et une copie chiffrée (AES-GCM, clé tirée
+// de la clé du jeu), pour que le joueur puisse le revoir autant de fois qu'il veut, toujours après un
+// ticket CAS neuf. Une copie du dossier de données seule ne permet ni de le lire ni de le deviner : la
+// clé du jeu vient de VAULT_PEPPER, gardé hors du dossier. Un seul code par compte : en refaire un
+// annule l'ancien. Il sert une fois (RedeemRecovery, sur le nouveau site seulement).
 //
 // L'administration choisit la phase du déménagement (Move.Phase) :
 //
@@ -27,10 +30,14 @@ package tcg
 // En lecture seule, rien de ce qui compte n'est écrit après l'export : l'archive est le jeu.
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -103,11 +110,7 @@ func newRecoveryCode() (shown, norm string) {
 		b[i] = recoverAlphabet[b[i]&31]
 	}
 	norm = string(b)
-	parts := []string{"ISIS"}
-	for i := 0; i < recoverLen; i += 5 {
-		parts = append(parts, norm[i:i+5])
-	}
-	return strings.Join(parts, "-"), norm
+	return showRecovery(norm), norm
 }
 
 // NormalizeRecovery : code tapé (majuscules ou non, tirets, espaces, « ISIS- » ou non) → 25
@@ -161,8 +164,66 @@ func (g *Game) NewRecovery(pid, login string) (string, error) {
 	}
 	shown, norm := newRecoveryCode()
 	p.Recover, p.RecoverAt, p.RecoverSaved = g.recoverKey(norm), g.now(), false
+	p.RecoverEnc = g.sealRecovery(norm)
 	g.dirty = true
 	return shown, nil
+}
+
+// MyRecovery : le code du joueur, à revoir (même identifiant confirmé par le CAS que NewRecovery). Pas
+// d'écriture : permis pendant la migration, quand le joueur en a le plus besoin.
+func (g *Game) MyRecovery(pid, login string) (code string, at time.Time, saved bool, err error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	p := g.st.Players[pid]
+	if p == nil {
+		return "", time.Time{}, false, ErrNotFound
+	}
+	if strings.TrimSpace(login) == "" || g.st.Keys[g.loginKey(login)] != pid {
+		return "", time.Time{}, false, userErr(http.StatusForbidden, "Ce compte du jeu n’est pas celui de ton identifiant universitaire : reconnecte-toi au Hub, puis réessaie.")
+	}
+	if p.Recover == "" {
+		return "", time.Time{}, false, userErr(http.StatusNotFound, "Tu n’as pas encore de code de récupération.")
+	}
+	norm, err := g.openRecovery(p.RecoverEnc)
+	if err != nil || g.recoverKey(norm) != p.Recover {
+		// Code créé en 3.2.1 (empreinte seulement) : il marche toujours, mais ne peut pas être réaffiché.
+		return "", p.RecoverAt, p.RecoverSaved, userErr(http.StatusConflict, "Ce code ne peut pas être réaffiché (créé avant la 3.2.2). Si tu ne l’as plus, crée-en un nouveau.")
+	}
+	return showRecovery(norm), p.RecoverAt, p.RecoverSaved, nil
+}
+
+// showRecovery : forme montrée (« ISIS-XXXXX-… ») d'un code normalisé.
+func showRecovery(norm string) string {
+	parts := []string{"ISIS"}
+	for i := 0; i+5 <= len(norm); i += 5 {
+		parts = append(parts, norm[i:i+5])
+	}
+	return strings.Join(parts, "-")
+}
+
+func (g *Game) recoverAEAD() cipher.AEAD {
+	m := hmac.New(sha256.New, g.key)
+	m.Write([]byte("tcg-recover-chiffrement"))
+	block, _ := aes.NewCipher(m.Sum(nil))
+	aead, _ := cipher.NewGCM(block)
+	return aead
+}
+
+func (g *Game) sealRecovery(norm string) string {
+	a := g.recoverAEAD()
+	nonce := make([]byte, a.NonceSize())
+	rand.Read(nonce)
+	return base64.RawStdEncoding.EncodeToString(a.Seal(nonce, nonce, []byte(norm), []byte("recover")))
+}
+
+func (g *Game) openRecovery(enc string) (string, error) {
+	raw, err := base64.RawStdEncoding.DecodeString(enc)
+	a := g.recoverAEAD()
+	if err != nil || len(raw) < a.NonceSize() {
+		return "", errors.New("code illisible")
+	}
+	out, err := a.Open(nil, raw[:a.NonceSize()], raw[a.NonceSize():], []byte("recover"))
+	return string(out), err
 }
 
 // RecoverySaved : le joueur dit avoir gardé son code (la page ne le lui redemande plus).
@@ -195,7 +256,7 @@ func (g *Game) RedeemRecovery(code string) (string, error) {
 	k := g.recoverKey(norm)
 	for id, p := range g.st.Players {
 		if p.Recover != "" && hmac.Equal([]byte(p.Recover), []byte(k)) {
-			p.Recover, p.RecoverAt, p.RecoverSaved = "", time.Time{}, false
+			p.Recover, p.RecoverAt, p.RecoverSaved, p.RecoverEnc = "", time.Time{}, false, ""
 			g.dirty = true
 			return id, nil
 		}

@@ -30,8 +30,8 @@ type Service struct {
 	TrustProxy     bool
 	SecureCookie   bool
 
-	joins, joinAll, uploads, reads, anonReads, joinsCode, polls, recovers *visitor.Limiter
-	origins                                                               map[string]bool
+	joins, joinAll, uploads, reads, anonReads, joinsCode, polls, recovers, shows *visitor.Limiter
+	origins                                                                      map[string]bool
 }
 
 const cookieName = "hub_tcg"
@@ -53,6 +53,7 @@ func (s *Service) Init() *Service {
 	s.joinsCode = visitor.NewLimiter(40, 10*time.Minute) // codes d'échange essayés, par joueur
 	s.polls = visitor.NewLimiter(1200, 10*time.Minute)   // suivi d'une table d'échange, par joueur
 	s.recovers = visitor.NewLimiter(6, 24*time.Hour)     // codes de récupération créés, par joueur
+	s.shows = visitor.NewLimiter(60, 24*time.Hour)       // codes revus, par joueur
 	s.origins = map[string]bool{}
 	for _, o := range s.AllowedOrigins {
 		s.origins[strings.TrimRight(o, "/")] = true
@@ -217,8 +218,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "rejoins le jeu d’abord")
 		return
 	}
-	// Déménagement (move.go) : plus rien ne s'écrit ici, hormis la déconnexion (plus haut).
-	if r.Method == http.MethodPost && s.Game.Frozen() {
+	// Déménagement (move.go) : plus rien ne s'écrit ici, hormis la déconnexion (plus haut). Revoir son
+	// code de récupération n'écrit rien : c'est justement le moment d'en avoir besoin.
+	if r.Method == http.MethodPost && p != "recover/show" && s.Game.Frozen() {
 		failErr(w, ErrFrozen)
 		return
 	}
@@ -336,6 +338,33 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		reply(w, http.StatusOK, map[string]string{"code": code})
+	case p == "recover/show":
+		// Revoir son code (move.go) : comme pour le créer, un ticket CAS neuf, validé par l'université.
+		var in struct {
+			Ticket string `json:"ticket"`
+		}
+		if !s.readJSON(w, r, 2<<10, &in) {
+			return
+		}
+		if !s.shows.Allow(pid) || !s.joinAll.Allow("*") {
+			fail(w, http.StatusTooManyRequests, "Trop de demandes : réessaie dans un moment.")
+			return
+		}
+		if !ticketRE.MatchString(in.Ticket) || s.CASValidate == nil {
+			fail(w, http.StatusBadRequest, "ticket invalide")
+			return
+		}
+		id, err := s.CASValidate(r.Context(), in.Ticket)
+		if err != nil || id.User == "" {
+			fail(w, http.StatusForbidden, "Identité non confirmée par l’université : reconnecte-toi au Hub.")
+			return
+		}
+		code, at, saved, err := s.Game.MyRecovery(pid, id.User)
+		if err != nil {
+			failErr(w, err)
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"code": code, "at": at, "saved": saved})
 	case p == "recover/saved":
 		if s.guard(w, r) {
 			s.result(w, s.Game.RecoverySaved(pid))

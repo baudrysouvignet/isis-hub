@@ -18,6 +18,14 @@
 
 export const CHANGELOG = [
   {
+    version: '3.2.2',
+    date: '2026-12-01',
+    title: 'Préparation à la migration d’ISIS TCG',
+    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
+    short: ['Préparation à la migration d’ISIS TCG : ton code de récupération se revoit dans le menu de ton avatar.'],
+    details: ['Préparation à la migration d’ISIS TCG : ton code de récupération se revoit quand tu veux, dans le menu de ton avatar (en haut à droite), avec ce qu’il faudra faire sur le nouveau site.'],
+  },
+  {
     version: '3.2.1',
     date: '2026-12-01',
     title: 'Préparation à la migration d’ISIS TCG',

@@ -1866,6 +1866,13 @@ html:not(.tcg-veil) .tju-pod b { transition: filter .35s ease; }
 .tmv-strip .ic { color: #9FD6FF; flex: none; }
 .tmv-strip span { flex: 1 1 200px; }
 .tmv-strip a { color: #FFF; font-weight: 750; }
+.tmv-sheet { text-align: left; }
+.tmv-sheet .tk, .tmv-sheet .twel-h { text-align: center; }
+.tmv-k { margin: 10px 0 0; color: #9FD6FF; font: 800 12px/1.2 var(--font); letter-spacing: .08em; text-transform: uppercase; }
+.tmv-steps { display: grid; gap: 6px; margin: 0; padding-left: 22px; list-style: decimal outside; color: #E4F0F8; font-size: 13.5px; line-height: 1.45; }
+.tmv-steps li::marker { color: #9FD6FF; font-weight: 800; }
+.tmv-redo { justify-self: center; margin: 4px auto 0; padding: 6px 10px; border: 0; background: none; color: #C9D8E6; font: 600 12.5px/1.3 var(--font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.tmv-redo:focus-visible { outline: 2px solid #9FD6FF; outline-offset: 2px; border-radius: 6px; }
 .tmv-big { margin: 4px 0; padding: 14px 12px; border-radius: 14px; background: rgba(0, 0, 0, .28); border: 1px dashed rgba(255, 255, 255, .28); color: #FFF; font: 700 clamp(14px, 4.2vw, 18px)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; text-align: center; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 @media (prefers-reduced-motion: reduce) { .tc-ripple::before, .tc-ripple::after { animation: none; } }
 .op-slot.is-replica { border-style: dashed; border-color: #C9E2E6; box-shadow: none; }

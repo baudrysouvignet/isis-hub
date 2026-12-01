@@ -49,6 +49,8 @@ export function createTCG(o) {
   const link = $('.tcg-go[data-open-tcg]');
   const sep = $('[data-tcg-sep]');
   const menuItem = $('[data-tcg-menu]');
+  const codeItem = $('[data-tcg-code]'); // menu de l'avatar : « Code de récupération TCG » (move.go)
+  codeItem?.addEventListener('click', () => showMyCode());
   const dot = $('[data-tcg-ready]');
   const soonChip = $('[data-tcg-soon]');
 
@@ -284,6 +286,7 @@ export function createTCG(o) {
     const p = phase();
     const on = shown();
     link.hidden = sep.hidden = menuItem.hidden = !on;
+    if (codeItem) codeItem.hidden = !on || !(movePhase() || st?.me?.admin);
     soonChip.hidden = p !== 'soon';
     const lastBallot = st?.jury?.ballots?.[st.jury.ballots.length - 1];
     const juryPending = Boolean(lastBallot && !lastBallot.done);
@@ -958,16 +961,20 @@ export function createTCG(o) {
     const lines = [];
     let title;
     let sub;
+    const again = (primary) => tbtn('Revoir mon code', 'lock', primary ? 'tbtn--primary' : 'tbtn--ghost', () => showMyCode());
     if (ph === 'moved') {
       title = 'ISIS TCG a déménagé';
       sub = 'Le jeu continue sur son propre site, avec ta collection, tes échanges et tes cartes créées. Ici, il reste figé : plus rien ne s’y enregistre.';
-      lines.push(line(true, me.recoverAt ? `Connecte-toi avec ton code de récupération${me.mailLinked ? ', ou avec ton adresse étudiante' : ''}.` : me.mailLinked ? `Connecte-toi avec ton adresse étudiante${email ? ` (${email})` : ''}.` : 'Connecte-toi sur le nouveau site : on t’y aidera à retrouver ton compte.'));
+      lines.push(line(true, me.recoverAt ? 'Sur le nouveau site, réponds oui à « Souhaites-tu lier un compte existant ? » et entre ton code de récupération.' : me.mailLinked ? `Sur le nouveau site, retrouve ton compte avec ton adresse étudiante${email ? ` (${email})` : ''}.` : 'Sur le nouveau site, on t’aidera à retrouver ton compte.'));
       if (mv.url) acts.append(h('a.tbtn.tbtn--primary', { href: mv.url, attrs: { target: '_blank', rel: 'noopener' } }, ic('arrow'), h('span', { text: 'Aller sur le nouveau site' })));
+      if (me.recoverAt) acts.append(again(false));
     } else if (ph === 'frozen') {
       title = 'Déménagement en cours';
       sub = 'Le jeu est en lecture seule le temps de copier toutes les cartes sur le nouveau site. Tes cartes sont en sécurité : rien n’est perdu.';
-      if (me.recoverAt) lines.push(line(true, 'Garde ton code de récupération : il te rendra ton compte sur le nouveau site.'));
-      else if (me.mailLinked) lines.push(line(true, `Sur le nouveau site, connecte-toi avec ton adresse étudiante${email ? ` (${email})` : ''}.`));
+      if (me.recoverAt) {
+        lines.push(line(true, 'Ton code de récupération te rendra ton compte sur le nouveau site : garde-le à portée de main.'));
+        acts.append(again(true));
+      } else if (me.mailLinked) lines.push(line(true, `Sur le nouveau site, retrouve ton compte avec ton adresse étudiante${email ? ` (${email})` : ''}.`));
       else lines.push(line(false, 'Tu n’as pas de code de récupération : écris-nous avec « Une idée ? », on t’aidera à retrouver ton compte.'));
     } else {
       title = at ? `ISIS TCG déménage le ${firstOf(dayLong(at))}` : 'ISIS TCG va déménager';
@@ -975,20 +982,17 @@ export function createTCG(o) {
       if (!me.recoverAt) {
         lines.push(line(false, 'Tu n’as pas encore de code de récupération : c’est lui qui te rendra ton compte sur le nouveau site.'));
         acts.append(tbtn('Créer mon code de récupération', 'lock', 'tbtn--primary', (e) => makeRecovery(e.currentTarget)));
-      } else if (!me.recoverSaved) {
-        lines.push(line(false, `Ton code de récupération a été créé le ${firstOf(dateLong(me.recoverAt))}. Tu l’as bien gardé ?`));
-        acts.append(tbtn('Oui, je l’ai gardé', 'check', 'tbtn--primary', (e) => saveRecovery(e.currentTarget)), tbtn('Refaire mon code', 'lock', 'tbtn--ghost', (e) => makeRecovery(e.currentTarget)));
       } else {
-        lines.push(line(true, `Ton code de récupération est prêt (créé le ${firstOf(dateLong(me.recoverAt))}) : garde-le, il te rendra ton compte sur le nouveau site.`));
-        acts.append(tbtn('Refaire mon code', 'lock', 'tbtn--ghost', (e) => makeRecovery(e.currentTarget)));
+        lines.push(line(me.recoverSaved, me.recoverSaved ? `Ton code de récupération est prêt (créé le ${firstOf(dateLong(me.recoverAt))}) : garde-le, il te rendra ton compte sur le nouveau site.` : `Ton code de récupération a été créé le ${firstOf(dateLong(me.recoverAt))}. Range-le bien, puis dis-nous que c’est fait.`));
+        acts.append(again(!me.recoverSaved));
       }
-      if (me.mailLinked) lines.push(line(true, `Ton compte est aussi relié à ton adresse étudiante${email ? ` (${email})` : ''} : tu pourras te connecter avec elle.`));
+      if (me.mailLinked) lines.push(line(true, `Ton compte est aussi relié à ton adresse étudiante${email ? ` (${email})` : ''}.`));
     }
     const head = h('div.trw-head', {}, h('div', {}, h('p.tk', { text: mv.preview ? 'Déménagement · aperçu administrateur' : 'Déménagement' }), h('h2', { text: title }), h('p', { text: sub })));
     const sec = h('section.trw.tmv', { attrs: { 'aria-label': 'Déménagement du jeu' } }, head, ...lines);
     if (host && ph !== 'moved') sec.append(h('p.trw-note', {}, 'Nouvelle adresse : ', h('b', { text: host })));
     if (acts.children.length) sec.append(acts);
-    if (ph === '' || ph === 'announce') sec.append(h('p.trw-note', { text: 'En refaire un annule l’ancien. Le code sert aussi si tu n’as plus accès à ta messagerie étudiante, après tes études par exemple.' }));
+    if (ph === '' || ph === 'announce') sec.append(h('p.trw-note', { text: 'Le jour venu, le nouveau site te demandera « Souhaites-tu lier un compte existant ? » : entre ton code, tu retrouves tout, puis tu choisis un identifiant et un mot de passe. Ton code se revoit quand tu veux : menu de ton avatar, en haut à droite › Code de récupération TCG.' }));
     if (mv.preview) sec.append(h('p.trw-note', { text: 'Les joueurs ne voient cet encart qu’à partir de la phase « Annonce » (Administration › Cartes TCG › Déménagement du jeu).' }));
     return sec;
   }
@@ -1010,7 +1014,7 @@ export function createTCG(o) {
   }
 
   // Annonce : à la première venue de la page (Hub ou jeu), le code se crée tout seul s'il n'y en a
-  // pas ; sinon, tant que le joueur n'a pas dit l'avoir gardé, la page le lui redemande. Jamais
+  // pas ; sinon, tant que le joueur n'a pas dit l'avoir gardé, la page le lui remontre. Jamais
   // par-dessus une autre fenêtre ou une saisie : ce sera à la venue suivante.
   let autoTried = false;
   function maybeAutoCode() {
@@ -1020,7 +1024,32 @@ export function createTCG(o) {
     if (st.me.recoverAt && st.me.recoverSaved) return;
     autoTried = true;
     if (!st.me.recoverAt) makeRecovery(null, { auto: true });
-    else savedReminder();
+    else showMyCode({ auto: true });
+  }
+
+  // Revoir son code (menu de l'avatar, encart du déménagement) : un ticket CAS neuf, puis le code
+  // déchiffré par le serveur. Sans code : on le crée (sauf pendant la migration, où rien ne s'écrit).
+  async function showMyCode({ auto = false } = {}) {
+    if (!st) await load().catch(() => null);
+    if (!st) {
+      if (!auto) toast('Tu n’as pas de compte ISIS TCG sur ce compte universitaire : il n’y a rien à récupérer.', 'lock');
+      return;
+    }
+    if (!st.me.recoverAt) {
+      if (frozenNow()) {
+        if (!auto) toast('Tu n’as pas de code de récupération. Écris-nous avec « Une idée ? », on t’aidera à retrouver ton compte.', 'alert');
+        return;
+      }
+      return makeRecovery(null, { auto });
+    }
+    try {
+      const ticket = await o.getTicket();
+      const res = await api.recoverShow(ticket);
+      codeSheet({ ...res, auto });
+    } catch (err) {
+      if (err.status === 409 && !frozenNow()) oldCodeSheet();
+      else if (!auto) toast(err.message, 'alert');
+    }
   }
 
   async function makeRecovery(btn, { auto = false } = {}) {
@@ -1031,7 +1060,7 @@ export function createTCG(o) {
       const { code } = await api.recover(ticket);
       await loadState().catch(() => null);
       if (open && !ctx.editing) render();
-      recoverySheet(code, { auto });
+      codeSheet({ code, at: new Date().toISOString(), saved: false, auto });
     } catch (err) {
       if (!auto) toast(err.message, 'alert');
       if (btn) btn.disabled = false;
@@ -1045,16 +1074,18 @@ export function createTCG(o) {
       await loadState().catch(() => null);
       s?.close();
       if (open && !ctx.editing && !sheetOpen()) render();
-      toast('Parfait : garde-le précieusement jusqu’au déménagement.', 'check');
+      toast('Parfait : tu pourras le revoir dans le menu de ton avatar.', 'check');
     } catch (err) {
       toast(err.message, 'alert');
       if (btn) btn.disabled = false;
     }
   }
 
-  function recoverySheet(code, { auto = false } = {}) {
-    const mv = st?.move;
+  // La fenêtre du code : le code, à quoi il sert, et comment s'en servir sur le nouveau site.
+  function codeSheet({ code, at: made, saved = false, auto = false }) {
+    const mv = data()?.move;
     const at = mv?.at ? new Date(mv.at) : null;
+    const host = mv?.url ? mv.url.replace(/^https?:\/\//, '') : '';
     const shown = h('p.tmv-big', { text: code });
     const copy = tbtn('Copier le code', 'copy', 'tbtn--primary', async () => {
       try {
@@ -1065,45 +1096,53 @@ export function createTCG(o) {
         toast('Copie impossible ici : le code est sélectionné, recopie-le.', 'alert');
       }
     });
-    const kept = tbtn('J’ai gardé mon code', 'check', 'tbtn--ghost', (e) => saveRecovery(e.currentTarget, s));
-    const intro = auto
-      ? `Une migration d’ISIS TCG est prévue${at ? ` le ${whenText(at)}` : ''} : le jeu part sur son propre site. Garde ce code : il te permettra d’y retrouver ton compte et toutes tes cartes.`
-      : 'Sur le nouveau site d’ISIS TCG, « J’ai un code » te rendra ce compte, avec toute ta collection.';
-    const s = sheet(
-      'ghost',
-      'Code de récupération',
-      h(
-        'div.twel',
-        {},
-        h('p.tk', { text: auto ? 'Migration d’ISIS TCG' : 'Code de récupération' }),
-        h('h2.twel-h', { text: 'Garde ce code' }),
-        h('p.thelp', { text: intro }),
-        shown,
-        h('div.tdet-acts', {}, copy, kept),
-        h('p.trw-note', { text: 'Il n’est montré qu’une fois et ne sert qu’une fois. Le serveur n’en garde qu’une empreinte : personne ne peut le relire, pas même l’administration. Il est tiré au hasard : rien ne vient de ton mot de passe ni de ton identifiant.' }),
-      ),
+    const kept = saved ? null : tbtn('J’ai gardé mon code', 'check', 'tbtn--ghost', (e) => saveRecovery(e.currentTarget, s));
+    const steps = h(
+      'ol.tmv-steps',
+      {},
+      h('li', { text: host ? `Ouvre le nouveau site d’ISIS TCG (${host}).` : 'Ouvre le nouveau site d’ISIS TCG (son adresse sera annoncée ici).' }),
+      h('li', { text: 'À « Souhaites-tu lier un compte existant ? », réponds oui et entre ce code.' }),
+      h('li', { text: 'Tu retrouves tout : ta collection, tes échanges, tes cartes créées.' }),
+      h('li', { text: 'Choisis un identifiant et un mot de passe pour te connecter là-bas (pas celui de l’université).' }),
     );
-  }
-
-  function savedReminder() {
-    const mv = st.move;
-    const at = mv?.at ? new Date(mv.at) : null;
-    const yes = tbtn('Oui, je l’ai gardé', 'check', 'tbtn--primary', (e) => saveRecovery(e.currentTarget, s));
-    const again = tbtn('Non, m’en créer un nouveau', 'lock', 'tbtn--ghost', (e) => {
+    const redo = frozenNow()
+      ? null
+      : h('button.tmv-redo', { type: 'button', text: 'Refaire un code (celui-ci ne marchera plus)' }, );
+    redo?.addEventListener('click', () => {
       s.close();
-      makeRecovery(e.currentTarget);
+      makeRecovery(null);
     });
     const s = sheet(
       'ghost',
-      'Code de récupération',
+      'Code de récupération TCG',
       h(
-        'div.twel',
+        'div.twel.tmv-sheet',
         {},
         h('p.tk', { text: 'Migration d’ISIS TCG' }),
-        h('h2.twel-h', { text: 'Tu as bien gardé ton code ?' }),
-        h('p.thelp', { text: `Ton code de récupération du ${firstOf(dateLong(st.me.recoverAt))} te rendra ton compte sur le nouveau site${at ? `, à partir du ${whenText(at)}` : ''}. Il ne peut plus être affiché : si tu ne l’as plus, crée-en un nouveau (l’ancien ne marchera plus).` }),
-        h('div.tdet-acts', {}, yes, again),
+        h('h2.twel-h', { text: 'Ton code de récupération' }),
+        h('p.thelp', { text: `ISIS TCG part sur son propre site${at ? ` le ${whenText(at)}` : ''}. Ce code relie ton compte d’ici au nouveau site : garde-le, rien ne sera perdu.` }),
+        shown,
+        h('div.tdet-acts', {}, copy, kept),
+        h('p.tmv-k', { text: 'Le jour venu' }),
+        steps,
+        h('p.trw-note', { text: `Créé le ${firstOf(dateLong(made))}. Tu peux le revoir quand tu veux : menu de ton avatar, en haut à droite › Code de récupération TCG. Il ne sert qu’une fois. Le serveur le garde chiffré : une copie de ses données ne permet pas de le lire. Il est tiré au hasard : rien ne vient de ton mot de passe ni de ton identifiant.` }),
+        redo,
       ),
+    );
+    if (auto && !saved) s.box.querySelector('.tmv-big')?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  // Code de la 3.2.1 : il marche toujours, mais n'est pas gardé chiffré, donc ne se réaffiche pas.
+  function oldCodeSheet() {
+    const keep = tbtn('Je l’ai toujours', 'check', 'tbtn--ghost', (e) => saveRecovery(e.currentTarget, s));
+    const fresh = tbtn('Créer un nouveau code', 'lock', 'tbtn--primary', () => {
+      s.close();
+      makeRecovery(null);
+    });
+    const s = sheet(
+      'ghost',
+      'Code de récupération TCG',
+      h('div.twel', {}, h('p.tk', { text: 'Migration d’ISIS TCG' }), h('h2.twel-h', { text: 'Ce code ne peut pas être réaffiché' }), h('p.thelp', { text: `Ton code du ${firstOf(dateLong(st.me.recoverAt))} a été créé avant qu’on puisse le revoir. S’il est bien rangé, il marche toujours. Sinon, crée-en un nouveau : celui-ci pourra se revoir, et l’ancien ne marchera plus.` }), h('div.tdet-acts', {}, fresh, keep)),
     );
   }
 

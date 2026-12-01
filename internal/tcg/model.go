@@ -200,6 +200,7 @@ type Player struct {
 	Recover      string           `json:"recover,omitempty"` // empreinte du code de récupération (move.go), jamais le code
 	RecoverAt    time.Time        `json:"recoverAt,omitzero"`
 	RecoverSaved bool             `json:"recoverSaved,omitempty"` // le joueur dit avoir gardé son code
+	RecoverEnc   string           `json:"recoverEnc,omitempty"`   // le code, chiffré avec la clé du jeu (pour le revoir)
 }
 
 // Wave : une vague de cartes, avec son calendrier.
