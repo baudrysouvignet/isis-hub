@@ -509,8 +509,17 @@ func (g *Game) boostersPerDay(now time.Time) float64 {
 			}
 		}
 	}
-	return max(est, 0.75*boostersPerCycle*float64(active)+float64(bonus)/boosterSize)
+	// Calendrier de l'Avent : les cartes des fenêtres du jour, comme si chaque joueur actif les
+	// ouvrait (advent.go). Sans elles, les cartes numérotées partiraient plus vite que leur rythme.
+	advent := adventPace * float64(active) * float64(g.adventCards(now)) / boosterSize
+	return max(est, 0.75*boostersPerCycle*float64(active)+float64(bonus)/boosterSize+advent)
 }
+
+// adventPace : poids des cartes du calendrier de l'Avent dans le rythme des cartes numérotées, par
+// joueur actif. À 1, elles partaient encore un peu plus vite (rattrapages de fenêtres groupés : 93 %
+// du stock tiré à J14 au lieu de 91 %) ; à 1,3, le rythme est celui d'un mois sans calendrier
+// (advent_sim_test.go).
+var adventPace = 1.3
 
 func (g *Game) addFeed(f FeedItem) {
 	g.st.Feed = append(g.st.Feed, f)

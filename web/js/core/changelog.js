@@ -18,6 +18,30 @@
 
 export const CHANGELOG = [
   {
+    version: '3.2.0',
+    date: '2026-12-01',
+    title: 'Le calendrier de l’Avent du TCG',
+    launch: {
+      art: 'advent',
+      requires: 'tcg', // écran montré seulement quand le TCG est ouvert aux étudiants
+      title: 'Le calendrier de l’Avent',
+      sub: 'Jusqu’au 24 décembre, une fenêtre par jour dans ISIS TCG, en plus de tes boosters.',
+      steps: [
+        ['Une fenêtre par jour', 'Chaque nuit à minuit, une nouvelle fenêtre sur l’accueil du jeu : une carte au hasard, tirée comme dans un booster, de toute rareté.'],
+        ['Des jours de chance', 'Certains jours, deux cartes, ou même un booster entier. Et le 24 : deux boosters.'],
+        ['Rien à rater', 'Une fenêtre oubliée s’ouvre encore 2 jours. Le calendrier est le même pour tout le monde.'],
+      ],
+      privacy: 'Le jeu garde seulement les fenêtres que tu as ouvertes, avec ta collection.',
+      go: { label: 'Ouvrir ma fenêtre', to: 'tcg' },
+    },
+    short: ['TCG : un calendrier de l’Avent, une fenêtre par jour jusqu’au 24 décembre, en plus de tes boosters.'],
+    details: [
+      'Calendrier de l’Avent : du 1er au 24 décembre, une nouvelle fenêtre chaque nuit à minuit (heure de Paris), sur l’accueil du jeu. Elle donne le plus souvent une carte, certains jours deux cartes ou un booster de 4 cartes, et le 24 deux boosters, ouverts l’un après l’autre.',
+      'Chaque fenêtre se tire comme un booster du jour : même chance pour chaque carte, de toute rareté. Le calendrier compte d’avance ces cartes en plus : les cartes numérotées ne partent pas plus vite pour autant.',
+      'Le calendrier est le même pour tout le monde, et le contenu d’une fenêtre se découvre en l’ouvrant. Une fenêtre oubliée s’ouvre encore pendant 2 jours, puis elle est perdue. Le jeu ne garde que les fenêtres que tu as ouvertes.',
+    ],
+  },
+  {
     version: '3.1.4',
     date: '2026-12-01',
     title: 'Corrections',

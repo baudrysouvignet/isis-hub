@@ -388,11 +388,33 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
       checklist,
       statsBox,
       h('details.tad-box', { open: !s.enabled || !first }, h('summary', {}, ic('pen'), 'Réglages de la saison'), season),
+      adventBox(),
       rewardsBox,
       h('div.tad-box', {}, h('h3.tad-sub', { text: 'Vagues' }), waves.length ? wl : h('p.tad-help', { text: 'Aucune vague : crée la vague 1 pour fixer la date de lancement affichée aux étudiants.' }), h('div.tad-row.tad-row--start', {}, add), pv),
     );
     if (printWave) preview(printWave);
     loadRewards();
+  }
+
+  // ---------------------------------------------------------------- calendrier de l'Avent
+  // Du 1er au 24 décembre (3.2.0) : ce que donne chaque fenêtre, le même pour tous, et combien de
+  // joueurs l'ont ouverte (des totaux, jamais qui).
+  function adventBox() {
+    const a = ov?.advent;
+    if (!a?.days?.length || (!a.on && !a.cards)) return null;
+    const gift = (g) => (g.length > 1 ? `${g.length} boosters` : g[0] >= 4 ? '1 booster' : plural(g[0], 'carte'));
+    const late = a.grace > 0 ? `Une fenêtre ratée s’ouvre encore ${plural(a.grace, 'jour')}.` : 'Une fenêtre ne s’ouvre que le jour même.';
+    return h(
+      'div.tad-box.tad-adv',
+      {},
+      h('h3.tad-sub', {}, ic('gift'), h('span', { text: 'Calendrier de l’Avent' })),
+      h('p.tad-help', { text: `Du 1er au 24 décembre, une fenêtre par jour pour chaque joueur, à minuit, tirée au taux d’un booster. ${late} Le contenu est le même pour tous et ne se découvre qu’en ouvrant (sauf le 24). ${plural(a.cards, 'carte donnée', 'cartes données')} jusqu’ici.` }),
+      h(
+        'ol.tad-adv-l',
+        {},
+        ...a.days.map((d) => h(`li${d.day === a.today ? '.is-today' : ''}${d.day > a.today ? '.is-later' : ''}`, {}, h('b', { text: String(d.day) }), h('span', { text: gift(d.gift) }), h('small', { text: d.day > a.today ? '—' : plural(d.opened, 'joueur') }))),
+      ),
+    );
   }
 
   // ---------------------------------------------------------------- récompenses de lancement

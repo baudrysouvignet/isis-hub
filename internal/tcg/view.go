@@ -286,7 +286,8 @@ type View struct {
 	Appear    []AppearView     `json:"appear"`  // cartes où je suis indiqué (accord à donner)
 	Leaders   Leaderboard      `json:"leaders"` // classement des créateurs : podium et ma place
 	Rewards   *RewardsView     `json:"rewards,omitempty"`
-	Tracks    []TrackView      `json:"tracks"` // bibliothèque de musiques (création, lecture des cartes)
+	Advent    *AdventView      `json:"advent,omitempty"` // calendrier de l'Avent, en décembre (advent.go)
+	Tracks    []TrackView      `json:"tracks"`           // bibliothèque de musiques (création, lecture des cartes)
 }
 
 // Initials : deux lettres pour l'avatar (« Léa M. » → LM).
@@ -353,6 +354,7 @@ func (g *Game) PlayerView(pid string) (View, bool) {
 		v.Me.NextBooster = now
 	}
 	v.Rewards = g.rewardsView(p, now)
+	v.Advent = g.adventView(p, now)
 	// Cartes en jeu. Une carte retirée (par l'administration, ou après un accord retiré) est masquée
 	// pour tout le monde : ni dans les collections, ni dans le décompte, ni dans les échanges. Les
 	// exemplaires restent dans les données : « Remettre en jeu » les rend à leurs propriétaires.

@@ -79,6 +79,9 @@ type Game struct {
 	// TopPodium : donner une fois les boosters du podium « Depuis le début » (top.go). Activé par le
 	// serveur seulement.
 	TopPodium bool
+	// Advent : calendrier de l'Avent en décembre (advent.go). Activé par le serveur seulement : les
+	// tests et simulations, souvent datés de décembre, ne le voient pas.
+	Advent bool
 	// Recovered : sauvegarde reprise au démarrage (tcg.json absent ou abîmé), "" sinon.
 	Recovered  string
 	lastBackup string

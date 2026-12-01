@@ -40,6 +40,7 @@ export const api = {
   leave: () => post('leave'),
   booster: () => post('booster'),
   openPack: (pack) => post('booster', { pack }),
+  advent: (day) => post('advent', { day }), // fenêtre du calendrier de l'Avent (0 : celle du jour)
   tryBooster: (kind = '') => call(`booster/try?kind=${encodeURIComponent(kind)}`),
   propose: (form) => call('propose', { method: 'POST', form }),
   withdraw: (id) => post(`proposal/${encodeURIComponent(id)}/withdraw`),

@@ -283,7 +283,7 @@ export function createTCG(o) {
     soonChip.hidden = p !== 'soon';
     const lastBallot = st?.jury?.ballots?.[st.jury.ballots.length - 1];
     const juryPending = Boolean(lastBallot && !lastBallot.done);
-    dot.hidden = !((p === 'live' && (!st || st.me.boosterReady)) || juryPending);
+    dot.hidden = !((p === 'live' && (!st || st.me.boosterReady || st.advent?.left > 0)) || juryPending);
     dot.setAttribute('aria-label', juryPending && p !== 'live' ? 'Duels du jury à jouer' : 'Booster disponible');
     app.classList.toggle('tcg-soon', p === 'soon' || (p === 'live' && !st));
     if (!on && open) setMode(false);
@@ -296,7 +296,7 @@ export function createTCG(o) {
       dockBadges[v].hidden = !n;
       dockBadges[v].textContent = n ? String(n) : '';
     };
-    badge('home', s?.me.boosterReady ? 1 : 0);
+    badge('home', (s?.me.boosterReady ? 1 : 0) + (s?.advent?.left ?? 0));
     const last = s?.jury?.ballots?.[s.jury.ballots.length - 1];
     badge('jury', last && !last.done ? 1 : 0);
     badge('trade', s?.invites?.length ?? 0);
@@ -723,6 +723,8 @@ export function createTCG(o) {
       if (doubles) item('trade', 'trade', `${plural(doubles, 'double')} à échanger`, 'Échange en face à face, avec un QR code', () => go('trade'));
     }
     const below = [];
+    const advent = adventPanel(st.advent);
+    if (advent) below.push(advent);
     const top = topPanel(st.rewards);
     if (top) below.push(top);
     const rw = rewardsPanel(st.rewards);
@@ -874,6 +876,61 @@ export function createTCG(o) {
       h('div.trw-packs', { attrs: { role: 'list' } }, b),
       h('div.trw-acts', {}, tbtn('Ouvrir mon booster du podium', 'gift', 'tbtn--primary', (e) => openPack(pk, e.currentTarget))),
     );
+  }
+  // ---------------------------------------------------------------- calendrier de l'Avent
+  const giftTxt = (gift) => {
+    const n = gift?.length ?? 0;
+    if (!n) return '';
+    if (n > 1) return `${n} boosters`;
+    return gift[0] >= 4 ? 'un booster' : plural(gift[0], 'carte');
+  };
+  // Étiquette courte d'une case (6 cases de front sur un téléphone).
+  const giftTag = (gift) => (gift?.length > 1 ? `×${gift.length}` : gift?.[0] >= 4 ? 'Booster' : gift?.length ? `+${gift[0]}` : '');
+  const dnum = (d) => (d === 1 ? '1er' : String(d));
+  /**
+   * Calendrier de l'Avent (3.2.0) : du 1er au 24 décembre, une fenêtre par jour (minuit, heure de
+   * Paris), en plus des boosters du jour, tirée au même taux. Le même calendrier pour tout le monde ;
+   * une fenêtre ratée s'ouvre encore quelques jours (grace). Le contenu d'une fenêtre se découvre en
+   * l'ouvrant, sauf le 24 : deux boosters.
+   */
+  function adventPanel(av) {
+    if (!av?.days?.length) return null;
+    const open = av.days.filter((d) => d.state === 'open');
+    const next = open.find((d) => d.day === av.today) ?? open[0];
+    const grid = h('div.tadv-grid', { attrs: { role: 'list' } });
+    for (const d of av.days) {
+      const is24 = d.day === 24;
+      const label = d.state === 'opened' ? giftTag(d.gift) : d.state === 'open' ? (d.opened ? 'Encore 1' : 'Ouvrir') : d.state === 'missed' ? 'Ratée' : is24 ? '×2' : '';
+      const cls = `.tadv-win.is-${d.state}${d.day === av.today ? '.is-today' : ''}${is24 ? '.is-24' : ''}`;
+      const what = d.state === 'opened' ? `ouverte : ${giftTxt(d.gift)}` : d.state === 'open' ? 'à ouvrir' : d.state === 'missed' ? 'ratée' : is24 ? 'deux boosters, s’ouvre le 24 décembre' : `s’ouvre le ${d.day} décembre`;
+      const kids = [h('span.tadv-n', { text: String(d.day) }), label ? h('small', { text: label }) : null, d.state === 'opened' ? h('span.tadv-ok', {}, ic('check', 'ic ic--xs')) : null, is24 && d.state === 'locked' ? h('span.tadv-star', {}, ic('spark', 'ic ic--xs')) : null];
+      if (d.state === 'open') {
+        const b = h(`button${cls}`, { type: 'button', attrs: { role: 'listitem', 'aria-label': `${dnum(d.day)} décembre, ${what}` } }, ...kids);
+        b.addEventListener('click', () => openAdvent(d.day, b));
+        grid.append(b);
+      } else grid.append(h(`span${cls}`, { attrs: { role: 'listitem', 'aria-label': `${dnum(d.day)} décembre, ${what}` } }, ...kids));
+    }
+    const title = next ? (next.day === 24 ? (next.opened ? 'Ton second booster du 24' : 'Le 24 : deux boosters') : next.day === av.today ? `La fenêtre du ${dnum(next.day)} décembre` : `Rattrape la fenêtre du ${dnum(next.day)}`) : av.today < 24 ? `Prochaine fenêtre : le ${av.today + 1} décembre, à minuit` : 'Joyeux Noël !';
+    const sub = 'Une surprise par jour jusqu’au 24, en plus de tes boosters : tirée comme un booster, de toute rareté.';
+    const head = h('div.trw-head', {}, h('div', {}, h('p.tk', { text: 'Calendrier de l’Avent' }), h('h2', { text: title }), h('p', { text: sub })), next?.until ? h('span.trw-left', {}, 'Encore ', h('b', { data: { until: next.until }, text: untilText(next.until) })) : null);
+    const sec = h('section.trw.tadv', { attrs: { 'aria-label': 'Calendrier de l’Avent' } }, head, grid);
+    if (next) sec.append(h('div.trw-acts', {}, tbtn(next.opened ? 'Ouvrir le second booster' : av.left > 1 ? `Ouvrir la fenêtre du ${dnum(next.day)} (${av.left} à ouvrir)` : `Ouvrir la fenêtre du ${dnum(next.day)}`, 'gift', 'tbtn--primary', (e) => openAdvent(next.day, e.currentTarget))));
+    const late = av.grace > 0 ? ` Une fenêtre ratée s’ouvre encore ${plural(av.grace, 'jour')}.` : ' Une fenêtre ne s’ouvre que le jour même.';
+    sec.append(h('p.trw-note', { text: `Le même calendrier pour tout le monde, une nouvelle fenêtre chaque nuit à minuit, et deux boosters le 24.${late}` }));
+    return sec;
+  }
+
+  async function openAdvent(day, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api.advent(day);
+      setState(res.state);
+      showOpening(res.pulls, { bonus: true, kicker: `Calendrier de l’Avent · ${dnum(day)} décembre` });
+    } catch (err) {
+      toast(err.message, 'alert');
+      refresh();
+      if (btn) btn.disabled = false;
+    }
   }
   const allPackSizeOf = (rw) => (rw.packs ?? []).find((p) => p.kind === 'all')?.size ?? rw.partSize ?? 2;
 

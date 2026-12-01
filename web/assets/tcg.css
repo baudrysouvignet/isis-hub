@@ -2168,3 +2168,54 @@ html:not(.tcg-veil) .tc-art .tc-vid { transition: filter .35s ease; }
 
 /* Écran de secours d'une page qui n'a pas pu s'afficher : le détail technique, pour un signalement. */
 .tcg-oops-d { margin-top: 18px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; opacity: .62; overflow-wrap: anywhere; }
+
+/* Calendrier de l'Avent (3.2.0) : 24 fenêtres, celle du jour dorée ; le 24 marqué d'une étoile. */
+.tadv { position: relative; overflow: hidden; background: radial-gradient(120% 80% at 100% 0%, rgba(245, 196, 81, .16), transparent 60%), linear-gradient(160deg, rgba(128, 30, 54, .62), rgba(30, 14, 42, .74)); }
+.tadv::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: .55; background-image: radial-gradient(circle at 8% 14%, rgba(255, 255, 255, .7) 0 1px, transparent 1.8px), radial-gradient(circle at 31% 6%, rgba(255, 255, 255, .5) 0 1px, transparent 1.8px), radial-gradient(circle at 56% 11%, rgba(255, 255, 255, .6) 0 1.2px, transparent 2px), radial-gradient(circle at 78% 22%, rgba(255, 255, 255, .45) 0 1px, transparent 1.8px), radial-gradient(circle at 93% 8%, rgba(255, 255, 255, .6) 0 1px, transparent 1.8px), radial-gradient(circle at 18% 34%, rgba(255, 255, 255, .35) 0 1px, transparent 1.8px), radial-gradient(circle at 66% 30%, rgba(255, 255, 255, .35) 0 1px, transparent 1.8px); }
+.tadv > * { position: relative; }
+.tadv .tk { margin: 0 0 4px; color: #FFB8A6; }
+.tadv-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 760px) { .tadv-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; } }
+.tadv-win { position: relative; display: grid; align-content: center; justify-items: center; gap: 3px; aspect-ratio: 1; min-width: 0; padding: 4px 2px; border: 1px solid rgba(255, 243, 207, .14); border-radius: 12px; background: rgba(255, 255, 255, .06); color: #FFF3CF; font: inherit; }
+.tadv-n { font: 850 17px/1 var(--font); font-variant-numeric: tabular-nums; }
+.tadv-win small { max-width: 100%; overflow: hidden; color: #EADFC0; font: 750 10px/1.1 var(--font); text-align: center; white-space: nowrap; text-overflow: ellipsis; }
+.tadv-win.is-locked { background: rgba(0, 0, 0, .18); color: rgba(255, 243, 207, .5); }
+.tadv-win.is-missed { border-style: dashed; opacity: .45; }
+.tadv-win.is-opened { border-color: rgba(245, 196, 81, .32); background: rgba(245, 196, 81, .1); }
+.tadv-win.is-opened small { color: #FFE8A3; }
+.tadv-ok { position: absolute; top: 3px; right: 3px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: #F5C451; color: #2A1630; }
+.tadv-ok .ic { width: 10px; height: 10px; }
+.tadv-star { position: absolute; top: 3px; right: 4px; color: #FFE8A3; }
+.tadv-win.is-24 { border-color: rgba(245, 196, 81, .6); background: linear-gradient(150deg, rgba(245, 196, 81, .24), rgba(170, 40, 62, .32)); color: #FFF3CF; }
+.tadv-win.is-24 small { color: #FFE8A3; }
+button.tadv-win { cursor: pointer; }
+.tadv-win.is-open { border-color: #FFE8A3; background: linear-gradient(150deg, #F8DA7A, #E39B3A); color: #3A1A12; box-shadow: 0 0 0 3px rgba(245, 196, 81, .22), 0 8px 22px rgba(227, 155, 58, .35); }
+.tadv-win.is-open small { color: #5A2A16; }
+.tadv-win.is-open:focus-visible { outline: 2px solid #FFF3CF; outline-offset: 2px; }
+.tadv-win.is-open:active { transform: scale(.96); }
+.tadv-win.is-today.is-open { animation: tav-glow 2.4s ease-in-out infinite; }
+@keyframes tav-glow { 50% { box-shadow: 0 0 0 6px rgba(245, 196, 81, .12), 0 10px 28px rgba(227, 155, 58, .55); } }
+@media (prefers-reduced-motion: reduce) { .tadv-win.is-today.is-open { animation: none; } }
+/* Administration : le calendrier de l'Avent. */
+.tad-adv .tad-sub { display: flex; align-items: center; gap: 8px; }
+.tad-adv-l { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.tad-adv-l li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, rgba(0, 0, 0, .1)); border-radius: 10px; font-size: 12.5px; }
+.tad-adv-l li b { font: 800 15px/1 var(--font); }
+.tad-adv-l li small { opacity: .7; }
+.tad-adv-l li.is-today { border-color: #E39B3A; box-shadow: 0 0 0 2px rgba(227, 155, 58, .2); }
+.tad-adv-l li.is-later { opacity: .6; }
+
+/* Écran de lancement 3.2.0 : un petit calendrier de l'Avent, la fenêtre du jour ouverte, une carte qui en sort. */
+.la-adv { position: absolute; inset: 0; }
+.la-adv-cal {
+  position: absolute; left: 50%; top: 2px; translate: -64% 0; rotate: -3deg; width: 196px; height: calc(100% - 30px); padding: 8px;
+  display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); gap: 5px; border-radius: 14px;
+  background: radial-gradient(circle at 20% 12%, rgba(255, 255, 255, .5) 0 1px, transparent 1.6px), radial-gradient(circle at 70% 8%, rgba(255, 255, 255, .45) 0 1px, transparent 1.6px), linear-gradient(160deg, #9A2645, #3B1231 72%);
+  box-shadow: 0 16px 30px -12px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(255, 232, 163, .32);
+}
+.la-adv-cal i { display: grid; place-items: center; border: 1px solid rgba(255, 232, 163, .24); border-radius: 6px; background: rgba(255, 255, 255, .08); color: #FFE8A3; font: 800 11px/1 var(--font); font-style: normal; }
+.la-adv-cal i.is-on { border-color: #FFE8A3; background: linear-gradient(150deg, #F8DA7A, #E39B3A); color: #3A1A12; box-shadow: 0 0 0 2px rgba(245, 196, 81, .3), 0 0 18px rgba(245, 196, 81, .65); }
+.la-adv-cal i.is-24 { border-color: rgba(245, 196, 81, .7); background: linear-gradient(150deg, rgba(245, 196, 81, .35), rgba(170, 40, 62, .4)); }
+/* Décalée par left (l'animation laFloat anime translate). */
+.la-adv .la-adv-card { left: calc(50% + 66px); width: 58px; top: -2px; translate: 0 0; rotate: 11deg; }
+.la-adv .la-pill { position: absolute; left: 50%; right: auto; bottom: -6px; translate: -50% 0; white-space: nowrap; }

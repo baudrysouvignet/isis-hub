@@ -216,6 +216,7 @@ func serve() error {
 	game.IsAdmin = api.IsAdminUser
 	game.SyncAdmins(admins)
 	game.TopPodium = true // boosters du podium « Depuis le début » : une seule fois (tcg/top.go)
+	game.Advent = true    // calendrier de l'Avent, du 1er au 24 décembre (tcg/advent.go)
 	recovered := ""
 	if game.Recovered != "" {
 		recovered = " · TCG repris de la sauvegarde " + game.Recovered

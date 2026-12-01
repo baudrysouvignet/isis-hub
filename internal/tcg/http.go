@@ -259,6 +259,21 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		v, _ := s.Game.PlayerView(pid)
 		reply(w, http.StatusOK, map[string]any{"pulls": pulls, "state": v})
+	case p == "advent":
+		// Fenêtre du calendrier de l'Avent ({"day": 5} ; 0 ou absent : celle du jour).
+		var in struct {
+			Day int `json:"day"`
+		}
+		if !s.readJSON(w, r, 1<<10, &in) {
+			return
+		}
+		pulls, err := s.Game.OpenAdvent(pid, in.Day)
+		if err != nil {
+			failErr(w, err)
+			return
+		}
+		v, _ := s.Game.PlayerView(pid)
+		reply(w, http.StatusOK, map[string]any{"pulls": pulls, "state": v})
 	case p == "propose":
 		s.handlePropose(w, r, pid)
 	case strings.HasPrefix(p, "proposal/") && strings.HasSuffix(p, "/withdraw"):

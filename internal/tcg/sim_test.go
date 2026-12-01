@@ -115,10 +115,10 @@ func runLaunchSim(t *testing.T, seed int64, capNights int) simResult {
 	rng := rand.New(rand.NewSource(seed))
 	g.rnd = rand.New(rand.NewSource(seed * 7919)).Intn
 	g.st.Season.Enabled = true
-	start := time.Date(2026, 12, 1, 8, 0, 0, 0, Paris) // propositions : 7 jours, jury : 7 jours
+	release := simRelease
+	start := release.Add(-14*24*time.Hour + 2*time.Hour) // propositions : 7 jours, jury : 7 jours
 	clk.t = start
 	juryFrom := start.Add(7 * 24 * time.Hour)
-	release := time.Date(2026, 12, 15, 6, 0, 0, 0, Paris)
 	g.st.Waves = []*Wave{{N: 1, ProposalsUntil: release.Add(-10 * time.Hour), JuryFrom: juryFrom, JuryUntil: release.Add(-10 * time.Hour), ReleaseAt: release, Size: 150}}
 
 	var players []string
@@ -222,9 +222,10 @@ func runLaunchSim(t *testing.T, seed int64, capNights int) simResult {
 	// Jours de jeu. Chaque joueur : 90 % viennent le jour 1 (80 % ensuite), ouvrent leurs boosters
 	// bonus à leur arrivée, puis le second booster 3 h plus tard ou plus (70 %).
 	type ev struct {
-		at   time.Time
-		pid  string
-		pack string // "" : booster du jour
+		at    time.Time
+		pid   string
+		pack  string // "" : booster du jour
+		first bool   // première venue du jour
 	}
 	stats := func(day int) {
 		for _, pid := range players {
@@ -253,29 +254,32 @@ func runLaunchSim(t *testing.T, seed int64, capNights int) simResult {
 			}
 		}
 	}
-	for day := 0; day < 20; day++ {
+	for day := 0; day < simDays; day++ {
 		base := release.Add(time.Duration(day) * 24 * time.Hour)
 		if simDayHook != nil {
 			simDayHook(g, clk, day, base, players)
 		}
 		var evs []ev
-		for _, pid := range players {
+		for pi, pid := range players {
 			come := 0.8
 			if day == 0 {
 				come = 0.9
+			}
+			if simCome != nil {
+				come = simCome(pi, day)
 			}
 			if rng.Float64() > come {
 				continue
 			}
 			first := base.Add(time.Duration(30+rng.Intn(15*60)) * time.Minute) // de 6 h 30 à 21 h 30
-			evs = append(evs, ev{first, pid, ""})
+			evs = append(evs, ev{first, pid, "", true})
 			if day == 0 {
 				for _, pk := range g.st.Players[pid].Packs {
-					evs = append(evs, ev{first.Add(time.Minute), pid, pk.ID})
+					evs = append(evs, ev{first.Add(time.Minute), pid, pk.ID, false})
 				}
 			}
 			if rng.Float64() < 0.7 {
-				evs = append(evs, ev{first.Add(boosterGap + time.Duration(rng.Intn(5*60))*time.Minute), pid, ""})
+				evs = append(evs, ev{first.Add(boosterGap + time.Duration(rng.Intn(5*60))*time.Minute), pid, "", false})
 			}
 		}
 		sort.Slice(evs, func(i, j int) bool { return evs[i].at.Before(evs[j].at) })
@@ -288,6 +292,9 @@ func runLaunchSim(t *testing.T, seed int64, capNights int) simResult {
 				pulls, _ = g.OpenPack(e.pid, e.pack)
 			} else {
 				pulls, _ = g.OpenBooster(e.pid)
+			}
+			if e.first && simVisitHook != nil {
+				simVisitHook(g, e.pid, day)
 			}
 			if day != 0 {
 				continue
@@ -318,10 +325,20 @@ func runLaunchSim(t *testing.T, seed int64, capNights int) simResult {
 		}
 	}
 	if simDayHook != nil {
-		simDayHook(g, clk, 20, release.Add(20*24*time.Hour), players)
+		simDayHook(g, clk, simDays, release.Add(time.Duration(simDays)*24*time.Hour), players)
 	}
 	return res
 }
+
+// Réglages des autres simulations (advent_sim_test.go) : date de sortie de la vague 1, jours de jeu,
+// chance de venir d'un joueur (index, jour ; nil : 80 %, 90 % le premier jour), et ce que fait un
+// joueur à sa première venue du jour.
+var (
+	simRelease   = time.Date(2026, 12, 15, 6, 0, 0, 0, Paris)
+	simDays      = 20
+	simCome      func(i, day int) float64
+	simVisitHook func(g *Game, pid string, day int)
+)
 
 // simDayHook : appelé au début de chaque jour de jeu (et au jour 20, à la fin) ; pour les autres
 // simulations (top_sim_test.go).

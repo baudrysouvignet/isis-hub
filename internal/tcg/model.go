@@ -196,6 +196,7 @@ type Player struct {
 	Seen      time.Time        `json:"seen,omitzero"`     // dernier passage (jour), pour les statistiques
 	MailKey   string           `json:"mailKey,omitempty"` // HMAC de l'adresse de sa messagerie (accords)
 	Admin     bool             `json:"admin,omitempty"`   // identifiant dans ADMIN_USERS (envoi des mails d'accord)
+	Advent    map[string]int   `json:"advent,omitempty"`  // calendrier de l'Avent : jour (« 2026-12-05 ») → tirages ouverts (advent.go)
 }
 
 // Wave : une vague de cartes, avec son calendrier.
@@ -242,6 +243,7 @@ type Activity struct {
 	Packs     int `json:"packs,omitempty"`     // boosters bonus ouverts (hors rythme des raretés)
 	Replicas  int `json:"replicas,omitempty"`  // répliques tirées
 	Opened    int `json:"opened,omitempty"`    // boosters du jour ouverts (statistiques ; le rythme des raretés garde State.Boosters)
+	Advent    int `json:"advent,omitempty"`    // tirages du calendrier de l'Avent ouverts (advent.go)
 }
 
 // Season : réglages du jeu.

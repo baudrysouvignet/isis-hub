@@ -502,6 +502,19 @@ c'est dans le jeu que la personne donne son accord.
    (`TCG_SIM=1 go test ./internal/tcg/ -run TestTopPodiumSimulation -v`, 90 joueurs, 30 tirages) :
    le podium passe de 2 à 3 épiques en moyenne au jour 20, les autres joueurs ne perdent rien de
    mesurable (−0,04 épique), et les 3 épiques garanties prennent moins de 2 % du stock d'épiques.
+   **Calendrier de l'Avent** (3.2.0, `internal/tcg/advent.go`) : du 1er au 24 décembre, une fenêtre
+   par jour à minuit (heure de Paris), sur l'accueil du jeu, en plus des boosters du jour. Le même
+   calendrier pour tous, écrit dans le code : 1 carte la plupart des jours, 2 cartes les 2, 7, 12, 16
+   et 21, un booster de 4 cartes les 9 et 18, deux boosters le 24 (42 cartes sur le mois). Chaque
+   tirage se fait au taux d'un booster (`draw`), et le contenu ne se découvre qu'en ouvrant (sauf le
+   24). Une fenêtre ratée s'ouvre encore 2 jours (`adventGrace`). Seul le serveur l'active
+   (`Game.Advent`) ; le joueur ne garde que ses fenêtres ouvertes (`advent`), l'administration voit
+   combien de joueurs ont ouvert chaque fenêtre. Le rythme des cartes numérotées compte d'avance les
+   cartes du jour (× 1,3 par joueur actif). Simulation
+   (`TCG_SIM=1 go test ./internal/tcg/ -run TestAdventSimulation -v`, 90 joueurs, 20 tirages) :
+   stock numéroté tiré à J7 34,0 % et à J14 92,1 % (33,9 % et 91,1 % sans calendrier) ; sans ce
+   réglage, 40,7 % dès J7. Cartes du calendrier sur le mois : 42 pour qui vient presque tous les
+   jours, 40,3 pour qui vient souvent, 27,5 pour qui vient de temps en temps.
 9. **Vidéo et musique** (`internal/tcg/media.go`), seulement pour les vagues où l'administration
    les ouvre : une **vidéo de 2 s** à la place de la photo (découpée et recadrée dans la page,
    640 × 480, 800 kbit/s, MP4 ou WebM, **sans son** ; environ 170 Ko, la photo de la carte est sa
