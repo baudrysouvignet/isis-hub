@@ -10,7 +10,7 @@ import { $, $$, h, toast, motionOK } from '../core/dom.js';
 import { prefs } from '../core/store.js';
 import { seen, markSeen } from '../core/seen.js';
 import { api, adminApi, TcgError } from './api.js';
-import { cardEl, ic, mark, rchip, RLABEL, CATS, REPLICA, tier, sheet, sheetOpen, tbtn, meter, dayLong, dateShort, hourText, ago, untilText, plural, placeholderArt, pips, trackOf } from './ui.js';
+import { cardEl, ic, mark, rchip, RLABEL, CATS, REPLICA, tier, sheet, sheetOpen, tbtn, meter, dayLong, dateLong, dateShort, hourText, ago, untilText, plural, placeholderArt, pips, trackOf } from './ui.js';
 import { shield } from './shield.js';
 import { openBooster, showRecap, packEl } from './open.js';
 import { renderCreate, createForm, proposalsList } from './create.js';
@@ -87,6 +87,9 @@ export function createTCG(o) {
   // ---------------------------------------------------------------- données
   const phase = () => (st ?? pub)?.phase ?? 'off';
   const data = () => st ?? pub;
+  // Déménagement du jeu (move.go) : phase, et lecture seule (migration, déménagé).
+  const movePhase = () => data()?.move?.phase ?? '';
+  const frozenNow = () => movePhase() === 'frozen' || movePhase() === 'moved';
   // Listes et tables toujours présentes : une seule liste « null » venue du serveur empêchait toute
   // une page de s'afficher (les échanges, 3.1.4).
   const LISTS = ['cards', 'wish', 'proposals', 'feed', 'matches', 'trades', 'invites', 'appear', 'tracks'];
@@ -122,6 +125,7 @@ export function createTCG(o) {
       else throw err;
     }
     linkMail();
+    maybeAutoCode();
     if (st?.me?.admin && !mailing) {
       // Compteurs des mails d'accord, sans rien demander : la session admin peut ne pas être ouverte.
       adminApi.mailing().then((m) => {
@@ -283,7 +287,7 @@ export function createTCG(o) {
     soonChip.hidden = p !== 'soon';
     const lastBallot = st?.jury?.ballots?.[st.jury.ballots.length - 1];
     const juryPending = Boolean(lastBallot && !lastBallot.done);
-    dot.hidden = !((p === 'live' && (!st || st.me.boosterReady || st.advent?.left > 0)) || juryPending);
+    dot.hidden = frozenNow() || !((p === 'live' && (!st || st.me.boosterReady || st.advent?.left > 0)) || juryPending);
     dot.setAttribute('aria-label', juryPending && p !== 'live' ? 'Duels du jury à jouer' : 'Booster disponible');
     app.classList.toggle('tcg-soon', p === 'soon' || (p === 'live' && !st));
     if (!on && open) setMode(false);
@@ -463,7 +467,7 @@ export function createTCG(o) {
       content = h('section.tco-empty.tcg-oops', {}, h('h2.tv-h1', { text: 'Cette page n’a pas pu s’afficher' }), h('p.thelp', { text: 'Réessaie dans un instant. Si ça recommence, dis-le nous avec « Une idée ? » et une capture de cet écran.' }), h('div.tdet-acts', {}, retry, view === 'home' ? null : home), h('p.tcg-oops-d', { text: `Détail : ${String(err?.message ?? err).slice(0, 160)}` }));
     }
     wrap.dataset.v = p === 'soon' ? 'soon' : view;
-    wrap.replaceChildren(content);
+    wrap.replaceChildren(...(st && frozenNow() && view !== 'home' && p !== 'soon' ? [freezeStrip()] : []), content);
     // Formulaire commencé à l'écran : la page reste « en saisie » (pas de rafraîchissement qui
     // déplacerait le champ pendant qu'on tape).
     if (ctx.draftForm && wrap.contains(ctx.draftForm)) ctx.editing = true;
@@ -477,7 +481,7 @@ export function createTCG(o) {
     if (cd) countdown(cd);
     // Booster prêt : seulement une fois le jeu lancé (avant, le formulaire « Propose ta carte » est
     // sur l'accueil), et jamais pendant une saisie ou une feuille ouverte : la page attend.
-    if (phase() === 'live' && st?.me && !st.me.boosterReady && Date.now() >= new Date(st.me.nextBooster).getTime()) {
+    if (phase() === 'live' && !frozenNow() && st?.me && !st.me.boosterReady && Date.now() >= new Date(st.me.nextBooster).getTime()) {
       st.me.boosterReady = true; // le serveur confirmera à l'ouverture
       syncHeader();
       if (view === 'home' && !ctx.editing && !sheetOpen()) render();
@@ -684,6 +688,7 @@ export function createTCG(o) {
   }
 
   function renderHome() {
+    if (frozenNow()) return renderFrozenHome();
     const me = st.me;
     const ready = me.boosterReady;
     const second = (me.cycle || 0) >= 1 && (me.cycle || 0) < (me.perCycle || 2);
@@ -723,6 +728,8 @@ export function createTCG(o) {
       if (doubles) item('trade', 'trade', `${plural(doubles, 'double')} à échanger`, 'Échange en face à face, avec un QR code', () => go('trade'));
     }
     const below = [];
+    const move = movePanel(st.move);
+    if (move) below.push(move);
     const advent = adventPanel(st.advent);
     if (advent) below.push(advent);
     const top = topPanel(st.rewards);
@@ -932,6 +939,174 @@ export function createTCG(o) {
       if (btn) btn.disabled = false;
     }
   }
+  // ---------------------------------------------------------------- déménagement du jeu (move.go)
+  // Phase choisie par l'administration : préparation (aperçu pour l'administrateur seulement),
+  // annonce (un code de récupération est créé et montré à la venue de chacun), migration (lecture
+  // seule), déménagé (figé ici, lien vers le nouveau site).
+  const firstOf = (d) => d.replace(/(^|\s)1 (?=\S)/, '$11er '); // « vendredi 1 janvier » → « 1er janvier »
+  const whenText = (d) => `${firstOf(dayLong(d))} à ${hourText(d)}`;
+
+  function movePanel(mv) {
+    if (!mv) return null;
+    const me = st.me;
+    const ph = mv.phase || '';
+    const at = mv.at ? new Date(mv.at) : null;
+    const host = mv.url ? mv.url.replace(/^https?:\/\//, '') : '';
+    const email = o.userEmail?.() || '';
+    const line = (ok, text) => h(`p.tmv-state.${ok ? 'is-ok' : 'is-warn'}`, {}, ic(ok ? 'check' : 'alert'), h('span', { text }));
+    const acts = h('div.trw-acts');
+    const lines = [];
+    let title;
+    let sub;
+    if (ph === 'moved') {
+      title = 'ISIS TCG a déménagé';
+      sub = 'Le jeu continue sur son propre site, avec ta collection, tes échanges et tes cartes créées. Ici, il reste figé : plus rien ne s’y enregistre.';
+      lines.push(line(true, me.recoverAt ? `Connecte-toi avec ton code de récupération${me.mailLinked ? ', ou avec ton adresse étudiante' : ''}.` : me.mailLinked ? `Connecte-toi avec ton adresse étudiante${email ? ` (${email})` : ''}.` : 'Connecte-toi sur le nouveau site : on t’y aidera à retrouver ton compte.'));
+      if (mv.url) acts.append(h('a.tbtn.tbtn--primary', { href: mv.url, attrs: { target: '_blank', rel: 'noopener' } }, ic('arrow'), h('span', { text: 'Aller sur le nouveau site' })));
+    } else if (ph === 'frozen') {
+      title = 'Déménagement en cours';
+      sub = 'Le jeu est en lecture seule le temps de copier toutes les cartes sur le nouveau site. Tes cartes sont en sécurité : rien n’est perdu.';
+      if (me.recoverAt) lines.push(line(true, 'Garde ton code de récupération : il te rendra ton compte sur le nouveau site.'));
+      else if (me.mailLinked) lines.push(line(true, `Sur le nouveau site, connecte-toi avec ton adresse étudiante${email ? ` (${email})` : ''}.`));
+      else lines.push(line(false, 'Tu n’as pas de code de récupération : écris-nous avec « Une idée ? », on t’aidera à retrouver ton compte.'));
+    } else {
+      title = at ? `ISIS TCG déménage le ${firstOf(dayLong(at))}` : 'ISIS TCG va déménager';
+      sub = `Le jeu part sur son propre site${at ? ` : à partir du ${whenText(at)}, il sera en lecture seule le temps de tout copier` : ''}. Ta collection, tes échanges, tes votes et tes cartes créées partent avec lui : rien n’est perdu.`;
+      if (!me.recoverAt) {
+        lines.push(line(false, 'Tu n’as pas encore de code de récupération : c’est lui qui te rendra ton compte sur le nouveau site.'));
+        acts.append(tbtn('Créer mon code de récupération', 'lock', 'tbtn--primary', (e) => makeRecovery(e.currentTarget)));
+      } else if (!me.recoverSaved) {
+        lines.push(line(false, `Ton code de récupération a été créé le ${firstOf(dateLong(me.recoverAt))}. Tu l’as bien gardé ?`));
+        acts.append(tbtn('Oui, je l’ai gardé', 'check', 'tbtn--primary', (e) => saveRecovery(e.currentTarget)), tbtn('Refaire mon code', 'lock', 'tbtn--ghost', (e) => makeRecovery(e.currentTarget)));
+      } else {
+        lines.push(line(true, `Ton code de récupération est prêt (créé le ${firstOf(dateLong(me.recoverAt))}) : garde-le, il te rendra ton compte sur le nouveau site.`));
+        acts.append(tbtn('Refaire mon code', 'lock', 'tbtn--ghost', (e) => makeRecovery(e.currentTarget)));
+      }
+      if (me.mailLinked) lines.push(line(true, `Ton compte est aussi relié à ton adresse étudiante${email ? ` (${email})` : ''} : tu pourras te connecter avec elle.`));
+    }
+    const head = h('div.trw-head', {}, h('div', {}, h('p.tk', { text: mv.preview ? 'Déménagement · aperçu administrateur' : 'Déménagement' }), h('h2', { text: title }), h('p', { text: sub })));
+    const sec = h('section.trw.tmv', { attrs: { 'aria-label': 'Déménagement du jeu' } }, head, ...lines);
+    if (host && ph !== 'moved') sec.append(h('p.trw-note', {}, 'Nouvelle adresse : ', h('b', { text: host })));
+    if (acts.children.length) sec.append(acts);
+    if (ph === '' || ph === 'announce') sec.append(h('p.trw-note', { text: 'En refaire un annule l’ancien. Le code sert aussi si tu n’as plus accès à ta messagerie étudiante, après tes études par exemple.' }));
+    if (mv.preview) sec.append(h('p.trw-note', { text: 'Les joueurs ne voient cet encart qu’à partir de la phase « Annonce » (Administration › Cartes TCG › Déménagement du jeu).' }));
+    return sec;
+  }
+
+  // Bandeau des autres pages pendant la migration.
+  function freezeStrip() {
+    const moved = movePhase() === 'moved';
+    const url = data()?.move?.url;
+    return h('p.tmv-strip', {}, ic('lock'), h('span', { text: moved ? 'ISIS TCG a déménagé : ici, le jeu est figé.' : 'Déménagement en cours : le jeu est en lecture seule, tes cartes sont en sécurité.' }), moved && url ? h('a', { href: url, text: 'Nouveau site', attrs: { target: '_blank', rel: 'noopener' } }) : null);
+  }
+
+  // Accueil pendant la migration : l'encart, le classement et la collection (rien à ouvrir).
+  function renderFrozenHome() {
+    return h(
+      'section.th.th--simple',
+      {},
+      h('div.th-below', {}, movePanel(st.move), h('div.trw-acts', {}, tbtn('Voir ma collection', 'collection', 'tbtn--ghost', () => go('collection'))), leaderboard(st.leaders, { onCreate: null })),
+    );
+  }
+
+  // Annonce : à la première venue de la page (Hub ou jeu), le code se crée tout seul s'il n'y en a
+  // pas ; sinon, tant que le joueur n'a pas dit l'avoir gardé, la page le lui redemande. Jamais
+  // par-dessus une autre fenêtre ou une saisie : ce sera à la venue suivante.
+  let autoTried = false;
+  function maybeAutoCode() {
+    const mv = st?.move;
+    if (!st || autoTried || mv?.phase !== 'announce' || ctx.editing) return;
+    if (sheetOpen() || document.querySelector('dialog[open]')) return;
+    if (st.me.recoverAt && st.me.recoverSaved) return;
+    autoTried = true;
+    if (!st.me.recoverAt) makeRecovery(null, { auto: true });
+    else savedReminder();
+  }
+
+  async function makeRecovery(btn, { auto = false } = {}) {
+    if (btn) btn.disabled = true;
+    try {
+      // Ticket CAS neuf : c'est l'université qui dit à qui est le compte, pas la session de l'appareil.
+      const ticket = await o.getTicket();
+      const { code } = await api.recover(ticket);
+      await loadState().catch(() => null);
+      if (open && !ctx.editing) render();
+      recoverySheet(code, { auto });
+    } catch (err) {
+      if (!auto) toast(err.message, 'alert');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function saveRecovery(btn, s) {
+    if (btn) btn.disabled = true;
+    try {
+      await api.recoverSaved();
+      await loadState().catch(() => null);
+      s?.close();
+      if (open && !ctx.editing && !sheetOpen()) render();
+      toast('Parfait : garde-le précieusement jusqu’au déménagement.', 'check');
+    } catch (err) {
+      toast(err.message, 'alert');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function recoverySheet(code, { auto = false } = {}) {
+    const mv = st?.move;
+    const at = mv?.at ? new Date(mv.at) : null;
+    const shown = h('p.tmv-big', { text: code });
+    const copy = tbtn('Copier le code', 'copy', 'tbtn--primary', async () => {
+      try {
+        await navigator.clipboard.writeText(code);
+        toast('Code copié : range-le dans un endroit sûr (notes, gestionnaire de mots de passe…).', 'check');
+      } catch {
+        getSelection()?.selectAllChildren(shown);
+        toast('Copie impossible ici : le code est sélectionné, recopie-le.', 'alert');
+      }
+    });
+    const kept = tbtn('J’ai gardé mon code', 'check', 'tbtn--ghost', (e) => saveRecovery(e.currentTarget, s));
+    const intro = auto
+      ? `Une migration d’ISIS TCG est prévue${at ? ` le ${whenText(at)}` : ''} : le jeu part sur son propre site. Garde ce code : il te permettra d’y retrouver ton compte et toutes tes cartes.`
+      : 'Sur le nouveau site d’ISIS TCG, « J’ai un code » te rendra ce compte, avec toute ta collection.';
+    const s = sheet(
+      'ghost',
+      'Code de récupération',
+      h(
+        'div.twel',
+        {},
+        h('p.tk', { text: auto ? 'Migration d’ISIS TCG' : 'Code de récupération' }),
+        h('h2.twel-h', { text: 'Garde ce code' }),
+        h('p.thelp', { text: intro }),
+        shown,
+        h('div.tdet-acts', {}, copy, kept),
+        h('p.trw-note', { text: 'Il n’est montré qu’une fois et ne sert qu’une fois. Le serveur n’en garde qu’une empreinte : personne ne peut le relire, pas même l’administration. Il est tiré au hasard : rien ne vient de ton mot de passe ni de ton identifiant.' }),
+      ),
+    );
+  }
+
+  function savedReminder() {
+    const mv = st.move;
+    const at = mv?.at ? new Date(mv.at) : null;
+    const yes = tbtn('Oui, je l’ai gardé', 'check', 'tbtn--primary', (e) => saveRecovery(e.currentTarget, s));
+    const again = tbtn('Non, m’en créer un nouveau', 'lock', 'tbtn--ghost', (e) => {
+      s.close();
+      makeRecovery(e.currentTarget);
+    });
+    const s = sheet(
+      'ghost',
+      'Code de récupération',
+      h(
+        'div.twel',
+        {},
+        h('p.tk', { text: 'Migration d’ISIS TCG' }),
+        h('h2.twel-h', { text: 'Tu as bien gardé ton code ?' }),
+        h('p.thelp', { text: `Ton code de récupération du ${firstOf(dateLong(st.me.recoverAt))} te rendra ton compte sur le nouveau site${at ? `, à partir du ${whenText(at)}` : ''}. Il ne peut plus être affiché : si tu ne l’as plus, crée-en un nouveau (l’ancien ne marchera plus).` }),
+        h('div.tdet-acts', {}, yes, again),
+      ),
+    );
+  }
+
   const allPackSizeOf = (rw) => (rw.packs ?? []).find((p) => p.kind === 'all')?.size ?? rw.partSize ?? 2;
 
   // ---------------------------------------------------------------- fiche d'une carte
@@ -1149,6 +1324,9 @@ export function createTCG(o) {
     /** Connexion au Hub : reconnexion silencieuse au jeu si l'étudiant y joue déjà. */
     signedIn() {
       if (open) load().then(render);
+      // Annonce du déménagement : le code de récupération se crée dès la connexion au Hub, sans
+      // attendre qu'on ouvre le jeu (session de jeu de cet appareil, ou reconnexion silencieuse).
+      else publicReady.then(() => movePhase() === 'announce' && load()).catch(() => {});
     },
   };
 }

@@ -93,13 +93,28 @@ func Open(dir, pepper string, blobs Blobs) (*Game, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	g := &Game{path: filepath.Join(dir, "tcg.json"), now: time.Now, rnd: cryptoIntn, Blobs: blobs}
-	g.trades = newTrades()
 	key, err := playerKey(dir, pepper)
 	if err != nil {
 		return nil, err
 	}
-	g.key = key
+	return OpenWithKey(dir, key, blobs)
+}
+
+// GameKey : la clé du jeu (32 octets), tirée de VAULT_PEPPER comme dans Open. C'est elle, et non le
+// poivre, que le nouveau site du jeu reçoit (TCG_KEY) : mêmes empreintes, donc mêmes comptes.
+func GameKey(dir, pepper string) ([]byte, error) { return playerKey(dir, pepper) }
+
+// OpenWithKey : Open avec la clé du jeu donnée telle quelle (nouveau site du jeu : TCG_KEY).
+func OpenWithKey(dir string, key []byte, blobs Blobs) (*Game, error) {
+	if len(key) != 32 {
+		return nil, errors.New("clé du jeu : 32 octets attendus")
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	g := &Game{path: filepath.Join(dir, "tcg.json"), now: time.Now, rnd: cryptoIntn, Blobs: blobs}
+	g.trades = newTrades()
+	g.key = append([]byte(nil), key...)
 	raw, err := os.ReadFile(g.path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -335,12 +350,17 @@ func (g *Game) Tick() {
 			g.dirty = true
 		}
 	}
+	// Déménagement : le jeu est figé (rien d'imprimé ni donné), et rien n'est effacé du stockage
+	// d'images, que le nouveau site peut partager (R2).
+	frozen := g.frozen()
 	for _, w := range g.st.Waves {
-		if !w.Printed && !w.ReleaseAt.IsZero() && !now.Before(w.ReleaseAt) {
+		if !frozen && !w.Printed && !w.ReleaseAt.IsZero() && !now.Before(w.ReleaseAt) {
 			g.printWave(w, now)
 		}
 	}
-	g.grantTop(now)
+	if !frozen {
+		g.grantTop(now)
+	}
 	for k, s := range g.st.Sessions {
 		if now.After(s.Expires) {
 			delete(g.st.Sessions, k)
@@ -351,7 +371,7 @@ func (g *Game) Tick() {
 	for _, c := range g.st.Cards {
 		old := (c.Status == StatusBlocked && now.Sub(c.Decided) > blockedPurge) ||
 			(c.Status == StatusRemoved && now.Sub(c.RemovedAt) > removedPurge)
-		if old && !c.Purged {
+		if old && !c.Purged && !frozen {
 			purge = append(purge, c.Img, c.Thumb)
 			if c.Video != "" {
 				purge = append(purge, c.Video)

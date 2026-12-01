@@ -74,6 +74,7 @@ type Public struct {
 	Waves           []WaveView `json:"waves"`
 	Stats           Stats      `json:"stats"`
 	Now             time.Time  `json:"now"`
+	Move            *MoveView  `json:"move,omitempty"` // déménagement du jeu (move.go)
 }
 
 func (g *Game) waveViews() []WaveView {
@@ -113,7 +114,7 @@ func (g *Game) PublicView() Public {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
-	return Public{Phase: g.phase(), Season: g.st.Season.Name, Runs: g.st.Season.Runs, PerDay: g.perDay(now), ProposalsClosed: g.proposalsClosed(now), Waves: g.waveViews(), Stats: g.stats(), Now: now}
+	return Public{Phase: g.phase(), Season: g.st.Season.Name, Runs: g.st.Season.Runs, PerDay: g.perDay(now), ProposalsClosed: g.proposalsClosed(now), Waves: g.waveViews(), Stats: g.stats(), Now: now, Move: g.moveView(nil)}
 }
 
 func (g *Game) pseudo(pid string) string {
@@ -265,6 +266,8 @@ type Me struct {
 	Muted         bool      `json:"muted,omitempty"`
 	Created       time.Time `json:"created"`
 	MailLinked    bool      `json:"mailLinked"`
+	RecoverAt     time.Time `json:"recoverAt,omitzero"` // code de récupération créé (move.go)
+	RecoverSaved  bool      `json:"recoverSaved,omitempty"`
 	Admin         bool      `json:"admin,omitempty"`
 }
 
@@ -328,10 +331,10 @@ func (g *Game) PlayerView(pid string) (View, bool) {
 		g.dirty = true
 	}
 	v := View{
-		Public: Public{Phase: g.phase(), Season: g.st.Season.Name, Runs: g.st.Season.Runs, PerDay: g.perDay(now), ProposalsClosed: g.proposalsClosed(now), Waves: g.waveViews(), Stats: g.stats(), Now: now},
+		Public: Public{Phase: g.phase(), Season: g.st.Season.Name, Runs: g.st.Season.Runs, PerDay: g.perDay(now), ProposalsClosed: g.proposalsClosed(now), Waves: g.waveViews(), Stats: g.stats(), Now: now, Move: g.moveView(p)},
 		Me: Me{
 			ID: p.ID, Pseudo: p.Pseudo, Initials: Initials(p.Pseudo), Muted: p.Muted, Created: p.Created,
-			MailLinked: p.MailKey != "", Admin: p.Admin,
+			MailLinked: p.MailKey != "", RecoverAt: p.RecoverAt, RecoverSaved: p.RecoverSaved, Admin: p.Admin,
 			ProposalsLeft: g.proposalsLeft(pid, now), NextBooster: g.boosterNext(p, now),
 		},
 		Owned: map[string][]int{}, Replicas: map[string]int{}, Wish: g.inPlay(p.Wish), Feed: []FeedView{}, Matches: []MatchView{},
@@ -355,6 +358,9 @@ func (g *Game) PlayerView(pid string) (View, bool) {
 	}
 	v.Rewards = g.rewardsView(p, now)
 	v.Advent = g.adventView(p, now)
+	if g.frozen() { // déménagement : rien à ouvrir ni à proposer ici
+		v.Advent, v.Me.BoosterReady, v.Me.ProposalsLeft = nil, false, 0
+	}
 	// Cartes en jeu. Une carte retirée (par l'administration, ou après un accord retiré) est masquée
 	// pour tout le monde : ni dans les collections, ni dans le décompte, ni dans les échanges. Les
 	// exemplaires restent dans les données : « Remettre en jeu » les rend à leurs propriétaires.

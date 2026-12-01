@@ -18,6 +18,14 @@
 
 export const CHANGELOG = [
   {
+    version: '3.2.1',
+    date: '2026-12-01',
+    title: 'Préparation à la migration d’ISIS TCG',
+    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
+    short: ['Préparation à la migration d’ISIS TCG.'],
+    details: ['Préparation à la migration d’ISIS TCG.'],
+  },
+  {
     version: '3.2.0',
     date: '2026-12-01',
     title: 'Le calendrier de l’Avent du TCG',

@@ -424,6 +424,8 @@ type Overview struct {
 	Withdrawn []WithdrawnView `json:"withdrawn"`
 	// Calendrier de l'Avent : ce que donne chaque fenêtre et combien de joueurs l'ont ouverte.
 	Advent AdventAdmin `json:"advent"`
+	// Déménagement du jeu : l'annonce, et les comptes que le nouveau site saura retrouver.
+	Move MoveAdmin `json:"move"`
 }
 
 // WithdrawnView : une personne sur la photo a retiré (ou refusé) son accord.
@@ -492,6 +494,7 @@ func (g *Game) AdminOverview() Overview {
 	o.Waves = g.waveViews()
 	sort.Slice(o.Withdrawn, func(i, j int) bool { return o.Withdrawn[i].At.After(o.Withdrawn[j].At) })
 	o.Advent = g.adventAdmin(now)
+	o.Move = g.moveAdmin(now)
 	return o
 }
 

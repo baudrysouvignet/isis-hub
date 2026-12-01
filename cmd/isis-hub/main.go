@@ -93,6 +93,12 @@ func main() {
 		err = healthcheck()
 	case "r2check":
 		err = r2check()
+	case "tcg-export":
+		err = tcgExport(os.Args[2:])
+	case "tcg-verify":
+		err = tcgVerify(os.Args[2:])
+	case "tcg-key":
+		err = tcgKey()
 	default:
 		err = fmt.Errorf("commande inconnue : %s", cmd)
 	}
@@ -464,6 +470,114 @@ func r2check() error {
 	}
 	fmt.Println("✓ écriture, lecture et suppression : le TCG peut ranger ses images dans R2.")
 	return nil
+}
+
+// ---------------------------------------------------------------- déménagement du TCG
+// (internal/tcg/export.go et move.go)
+
+// tcgExport : archive du jeu (tcg.json, sauvegardes, images en local), sans la clé du jeu.
+//
+//	docker compose -f compose.prod.yaml exec -T isis-hub /isis-hub tcg-export - > isis-tcg.tar.gz
+func tcgExport(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage : isis-hub tcg-export <fichier.tar.gz | ->")
+	}
+	dir := env("DATA_DIR", "data")
+	key, err := tcg.GameKey(dir, os.Getenv("VAULT_PEPPER"))
+	if err != nil {
+		return err
+	}
+	storage := "local"
+	if r2, err := tcg.R2FromEnv(os.Getenv); err == nil && r2 != nil {
+		storage = "r2"
+	}
+	var out io.Writer = os.Stdout
+	if args[0] != "-" {
+		f, err := os.OpenFile(args[0], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("%s existe déjà : l'export n'écrase rien", args[0])
+		}
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		out = f
+	}
+	sum := sha256.New()
+	m, err := tcg.Export(dir, key, storage, io.MultiWriter(out, sum), time.Now())
+	if err != nil {
+		if args[0] != "-" {
+			os.Remove(args[0])
+		}
+		return err
+	}
+	printExport(os.Stderr, m)
+	fmt.Fprintf(os.Stderr, "Empreinte de l'archive (SHA-256) : %x\n", sum.Sum(nil))
+	fmt.Fprintln(os.Stderr, "La clé du jeu n'est pas dans l'archive : isis-hub tcg-key, à part.")
+	return nil
+}
+
+// tcgVerify : relit une archive sans rien écrire. Clé contrôlée : TCG_KEY (64 caractères hexa), sinon
+// celle tirée de VAULT_PEPPER, sinon aucune.
+func tcgVerify(args []string) error {
+	if len(args) != 1 {
+		return errors.New("usage : isis-hub tcg-verify <fichier.tar.gz | ->")
+	}
+	var in io.Reader = os.Stdin
+	if args[0] != "-" {
+		f, err := os.Open(args[0])
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		in = f
+	}
+	var key []byte
+	if k := strings.TrimSpace(os.Getenv("TCG_KEY")); k != "" {
+		b, err := hex.DecodeString(k)
+		if err != nil || len(b) != 32 {
+			return errors.New("TCG_KEY : 64 caractères hexadécimaux attendus")
+		}
+		key = b
+	} else if p := os.Getenv("VAULT_PEPPER"); p != "" {
+		key, _ = tcg.GameKey("", p)
+	}
+	m, err := tcg.VerifyExport(in, key)
+	if err != nil {
+		return err
+	}
+	printExport(os.Stderr, m)
+	if key == nil {
+		fmt.Fprintln(os.Stderr, "Archive entière et conforme. Clé du jeu NON contrôlée (ni TCG_KEY ni VAULT_PEPPER).")
+	} else {
+		fmt.Fprintln(os.Stderr, "Archive entière et conforme, et c'est la bonne clé du jeu.")
+	}
+	return nil
+}
+
+// tcgKey : la clé du jeu, à mettre dans TCG_KEY du nouveau site (jamais à côté de l'archive).
+func tcgKey() error {
+	key, err := tcg.GameKey(env("DATA_DIR", "data"), os.Getenv("VAULT_PEPPER"))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "Clé du jeu : à copier dans TCG_KEY du nouveau site, jamais avec l'archive ni dans un dépôt.")
+	fmt.Println(hex.EncodeToString(key))
+	return nil
+}
+
+func printExport(w io.Writer, m tcg.Manifest) {
+	c := m.Counts
+	fmt.Fprintf(w, "Export du %s (format %d)\n", m.Created.In(tcg.Paris).Format("02/01/2006 15:04"), m.Format)
+	fmt.Fprintf(w, "  joueurs : %d · reliés à une adresse étudiante : %d · avec un code de récupération : %d\n", c.Players, c.MailLinked, c.Codes)
+	fmt.Fprintf(w, "  %d cartes (%d en jeu), %d vagues\n", c.Cards, c.Printed, c.Waves)
+	fmt.Fprintf(w, "  %d exemplaires dans les collections (%d numérotés), %d répliques\n", c.Copies, c.Numbered, c.Replicas)
+	if m.Storage == "r2" {
+		fmt.Fprintf(w, "  %d images, vidéos et musiques dans le seau R2 (pas dans l'archive)\n", c.Blobs)
+	} else {
+		fmt.Fprintf(w, "  %d images, vidéos et musiques sur %d dans l'archive\n", m.BlobsIn, c.Blobs)
+	}
+	fmt.Fprintf(w, "  %d fichiers\n", len(m.Files))
 }
 
 func healthcheck() error {

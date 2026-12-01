@@ -51,7 +51,7 @@ const toLocal = (d) => {
   return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`;
 };
 const fromLocal = (v) => (v ? new Date(v).toISOString() : '0001-01-01T00:00:00Z');
-const when = (d) => `${dayLong(d)} à ${hourText(d)}`;
+const when = (d) => `${dayLong(d).replace(/(^|\s)1 (?=\S)/, '$11er ')} à ${hourText(d)}`; // « mardi 1er décembre à 9 h »
 const btn = (cls, text, icon, on) => {
   const b = h(`button.btn${cls ? '.' + cls.split(' ').join('.') : ''}`, { type: 'button' }, icon ? ic(icon) : null, h('span', { text }));
   if (on) b.addEventListener('click', on);
@@ -389,6 +389,7 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
       statsBox,
       h('details.tad-box', { open: !s.enabled || !first }, h('summary', {}, ic('pen'), 'Réglages de la saison'), season),
       adventBox(),
+      moveBox(),
       rewardsBox,
       h('div.tad-box', {}, h('h3.tad-sub', { text: 'Vagues' }), waves.length ? wl : h('p.tad-help', { text: 'Aucune vague : crée la vague 1 pour fixer la date de lancement affichée aux étudiants.' }), h('div.tad-row.tad-row--start', {}, add), pv),
     );
@@ -414,6 +415,72 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
         {},
         ...a.days.map((d) => h(`li${d.day === a.today ? '.is-today' : ''}${d.day > a.today ? '.is-later' : ''}`, {}, h('b', { text: String(d.day) }), h('span', { text: gift(d.gift) }), h('small', { text: d.day > a.today ? '—' : plural(d.opened, 'joueur') }))),
       ),
+    );
+  }
+
+  // ---------------------------------------------------------------- déménagement du jeu
+  // Départ d'ISIS TCG sur son propre site (tcg/move.go) : les comptes que le nouveau site saura
+  // retrouver, et la phase, choisie ici : préparation, annonce, migration (lecture seule), déménagé.
+  const MOVE_PHASES = [
+    ['', 'Préparation', 'Rien n’est montré aux joueurs. Toi seul vois l’encart dans le jeu, pour l’essayer.'],
+    ['announce', 'Annonce', 'Chaque joueur voit la date. À sa venue (Hub ou jeu), un code de récupération lui est créé et montré, et on lui demande de le garder. Le jeu continue normalement.'],
+    ['frozen', 'Migration', 'Le jeu passe en lecture seule : plus de boosters, d’échanges, de propositions, de votes ni de nouveaux joueurs, et l’administration ne change plus rien. C’est le moment de l’export (tcg-export).'],
+    ['moved', 'Déménagé', 'Le jeu reste figé ici et l’encart envoie vers le nouveau site.'],
+  ];
+  function moveBox() {
+    const m = ov?.move;
+    if (!m) return null;
+    let pick = m.phase || '';
+    const at = h('input.input', { type: 'datetime-local', value: toLocal(m.at) });
+    const url = h('input.input', { type: 'url', value: m.url || '', placeholder: 'https://tcg.exemple.fr', maxLength: 200, attrs: { inputmode: 'url', autocomplete: 'off' } });
+    const field = (label, input, help) => h('label.field', {}, h('span.label', { text: label }), input, help ? h('span.tad-help', { text: help }) : null);
+    const phases = h('div.tad-move-ph', { attrs: { role: 'radiogroup', 'aria-label': 'Phase du déménagement' } });
+    for (const [k, label, help] of MOVE_PHASES) {
+      const b = h(`button.tad-move-p${k === pick ? '.is-on' : ''}${k === (m.phase || '') ? '.is-now' : ''}`, { type: 'button', attrs: { role: 'radio', 'aria-checked': String(k === pick) } }, h('b', { text: label }), h('small', { text: help }), k === (m.phase || '') ? h('span.tad-move-now', { text: 'En cours' }) : null);
+      b.addEventListener('click', () => {
+        pick = k;
+        for (const x of phases.children) {
+          x.classList.toggle('is-on', x === b);
+          x.setAttribute('aria-checked', String(x === b));
+        }
+        apply.querySelector('span').textContent = pick === (m.phase || '') ? 'Enregistrer' : `Passer en phase « ${label} »`;
+      });
+      phases.append(b);
+    }
+    const apply = btn('btn--primary btn--sm', 'Enregistrer', 'check', async () => {
+      const label = MOVE_PHASES.find((p) => p[0] === pick)[1];
+      if (pick && !at.value) return toast('Choisis la date de la migration.', 'alert');
+      if (pick === 'moved' && !url.value.trim()) return toast('Indique l’adresse du nouveau site.', 'alert');
+      if ((pick === 'frozen' || pick === 'moved') && pick !== m.phase && !confirm(`Passer en phase « ${label} » ? Le jeu passe aussitôt en lecture seule pour tout le monde : plus aucun booster, échange ni proposition ici. Tu pourras revenir en arrière.`)) return;
+      apply.disabled = true;
+      try {
+        await tapi('move', { phase: pick, at: fromLocal(at.value), url: url.value.trim() });
+        toast(pick === (m.phase || '') ? 'Déménagement enregistré.' : `Phase « ${label} » en place.`, 'check');
+        await refreshAll();
+      } catch (e) {
+        toast(e.message, 'alert');
+        apply.disabled = false;
+      }
+    });
+    const pct = (n, of = m.players) => (of ? ` (${Math.round((100 * n) / of)} %)` : '');
+    const row = (cls, icon, big, text) => h(`li.${cls}`, {}, ic(icon), h('b', { text: big }), h('span', { text }));
+    const now = MOVE_PHASES.find((p) => p[0] === (m.phase || ''));
+    return h(
+      'details.tad-box.tad-move',
+      { open: Boolean(m.phase) },
+      h('summary', {}, ic('send'), 'Déménagement du jeu', m.phase ? h('span.tad-move-chip', { text: now[1] }) : null),
+      h('p.tad-help', { text: 'Le nouveau site retrouvera un compte par son code de récupération, que chaque joueur reçoit pendant l’annonce (créé après validation par le CAS), ou par l’adresse étudiante que la page du Hub y a reliée. Seules des empreintes sont gardées : ces chiffres ne disent pas qui.' }),
+      h(
+        'ul.tad-move-l',
+        {},
+        row('is-ok', 'lock', `${n0(m.code)} / ${n0(m.players)}`, `comptes avec un code de récupération${pct(m.code)}, dont ${n0(m.saved)} que le joueur dit avoir gardés${pct(m.saved, m.code)}`),
+        row('is-ok', 'check', n0(m.mail), `reliés à une adresse étudiante${pct(m.mail)}`),
+        row(m.neither ? 'is-warn' : 'is-ok', 'alert', n0(m.neither), `sans code ni adresse${m.neither ? `, dont ${n0(m.neitherActive)} venus ces 30 derniers jours` : ''} : sans le Hub, ils ne pourraient plus être retrouvés`),
+      ),
+      h('p.tad-help', { text: m.phase ? `Phase « ${now[1]} » depuis le ${when(m.since)}.` : 'Phase « Préparation » : les joueurs ne voient rien.' }),
+      phases,
+      h('div.tad-fields', {}, field('Date de la migration', at, 'Début de la lecture seule, annoncé aux joueurs.'), field('Adresse du nouveau site', url, 'Montrée aux joueurs ; le lien s’ouvre en phase « Déménagé ».')),
+      h('div.tad-row', {}, apply),
     );
   }
 

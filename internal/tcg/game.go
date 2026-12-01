@@ -32,6 +32,9 @@ func (g *Game) Join(login, pseudo string) (tok string, created bool, err error) 
 	key := g.loginKey(login)
 	id, ok := g.st.Keys[key]
 	if !ok || g.st.Players[id] == nil {
+		if g.frozen() {
+			return "", false, userErr(http.StatusConflict, "ISIS TCG déménage : les inscriptions se font sur le nouveau site.")
+		}
 		ps, valid := CleanPseudo(pseudo)
 		if !valid {
 			return "", false, userErr(http.StatusBadRequest, "Ton prénom n’a pas pu être lu depuis ton compte : reconnecte-toi au Hub, puis réessaie.")

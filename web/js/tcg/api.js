@@ -56,6 +56,8 @@ export const api = {
   tradeReady: (code, offerV, ready) => post(`trade/${code}/ready`, { offerV, ready }),
   tradeCancel: (code) => post(`trade/${code}/cancel`),
   linkMail: (email) => post('mail', { email }),
+  recover: (ticket) => post('recover', { ticket }),
+  recoverSaved: () => post('recover/saved'), // « J'ai gardé mon code »
   consent: (card, ok) => post('consent', { card, ok }),
 };
 

@@ -30,8 +30,8 @@ type Service struct {
 	TrustProxy     bool
 	SecureCookie   bool
 
-	joins, joinAll, uploads, reads, anonReads, joinsCode, polls *visitor.Limiter
-	origins                                                     map[string]bool
+	joins, joinAll, uploads, reads, anonReads, joinsCode, polls, recovers *visitor.Limiter
+	origins                                                               map[string]bool
 }
 
 const cookieName = "hub_tcg"
@@ -52,6 +52,7 @@ func (s *Service) Init() *Service {
 	s.anonReads = visitor.NewLimiter(5000, 10*time.Minute)
 	s.joinsCode = visitor.NewLimiter(40, 10*time.Minute) // codes d'échange essayés, par joueur
 	s.polls = visitor.NewLimiter(1200, 10*time.Minute)   // suivi d'une table d'échange, par joueur
+	s.recovers = visitor.NewLimiter(6, 24*time.Hour)     // codes de récupération créés, par joueur
 	s.origins = map[string]bool{}
 	for _, o := range s.AllowedOrigins {
 		s.origins[strings.TrimRight(o, "/")] = true
@@ -216,6 +217,11 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "rejoins le jeu d’abord")
 		return
 	}
+	// Déménagement (move.go) : plus rien ne s'écrit ici, hormis la déconnexion (plus haut).
+	if r.Method == http.MethodPost && s.Game.Frozen() {
+		failErr(w, ErrFrozen)
+		return
+	}
 	switch {
 	case p == "state" && r.Method == http.MethodGet:
 		v, found := s.Game.PlayerView(pid)
@@ -301,6 +307,38 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if s.readJSON(w, r, 1<<10, &in) {
 			s.result(w, s.Game.LinkMail(pid, in.Email))
+		}
+	case p == "recover":
+		// Code de récupération (move.go) : un ticket CAS neuf, validé par l'université, dit à qui est
+		// le compte ; la session de cet appareil ne suffit pas.
+		var in struct {
+			Ticket string `json:"ticket"`
+		}
+		if !s.readJSON(w, r, 2<<10, &in) {
+			return
+		}
+		if !s.recovers.Allow(pid) || !s.joinAll.Allow("*") {
+			fail(w, http.StatusTooManyRequests, "Trop de codes créés aujourd’hui : réessaie demain.")
+			return
+		}
+		if !ticketRE.MatchString(in.Ticket) || s.CASValidate == nil {
+			fail(w, http.StatusBadRequest, "ticket invalide")
+			return
+		}
+		id, err := s.CASValidate(r.Context(), in.Ticket)
+		if err != nil || id.User == "" {
+			fail(w, http.StatusForbidden, "Identité non confirmée par l’université : reconnecte-toi au Hub.")
+			return
+		}
+		code, err := s.Game.NewRecovery(pid, id.User)
+		if err != nil {
+			failErr(w, err)
+			return
+		}
+		reply(w, http.StatusOK, map[string]string{"code": code})
+	case p == "recover/saved":
+		if s.guard(w, r) {
+			s.result(w, s.Game.RecoverySaved(pid))
 		}
 	case p == "consent":
 		var in struct {
@@ -601,6 +639,11 @@ func (s *Service) serveAdmin(w http.ResponseWriter, r *http.Request, action stri
 		fail(w, http.StatusForbidden, "origine refusée")
 		return
 	}
+	// Déménagement : l'administration ne change plus rien non plus, sauf la phase elle-même.
+	if r.Method == http.MethodPost && action != "move" && s.Game.Frozen() {
+		failErr(w, ErrFrozen)
+		return
+	}
 	readJSON := func(max int64, v any) bool {
 		if r.Method != http.MethodPost {
 			fail(w, http.StatusMethodNotAllowed, "POST attendu")
@@ -663,6 +706,11 @@ func (s *Service) serveAdmin(w http.ResponseWriter, r *http.Request, action stri
 		var in Moderate
 		if readJSON(8<<10, &in) {
 			s.result(w, s.Game.ModerateCard(strings.TrimPrefix(action, "card/"), in))
+		}
+	case action == "move":
+		var in Move
+		if readJSON(1<<10, &in) {
+			s.result(w, s.Game.SaveMove(in))
 		}
 	case action == "season":
 		var in SeasonInput

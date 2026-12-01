@@ -178,25 +178,28 @@ type Copy struct {
 // Player : un joueur. Reconnu par l'empreinte de son identifiant (State.Keys), jamais par
 // l'identifiant lui-même.
 type Player struct {
-	ID        string           `json:"id"`
-	Pseudo    string           `json:"pseudo"`
-	Created   time.Time        `json:"created"`
-	Owned     map[string][]int `json:"owned,omitempty"`    // carte → numéros d'exemplaires (0 = commune)
-	Replicas  map[string]int   `json:"replicas,omitempty"` // carte → répliques : jamais dans Owned, donc rien ne peut les échanger
-	Wish      []string         `json:"wish,omitempty"`     // « Je cherche »
-	Booster   string           `json:"booster,omitempty"`  // jour du dernier booster (statistiques)
-	BoosterAt time.Time        `json:"boosterAt,omitzero"` // dernier booster ouvert
-	CycleAt   time.Time        `json:"cycleAt,omitzero"`   // premier booster du cycle en cours (le suivant 24 h après)
-	CycleN    int              `json:"cycleN,omitempty"`   // boosters ouverts dans ce cycle (2 au plus)
-	Packs     []Pack           `json:"packs,omitempty"`    // boosters bonus
-	LastDraw  []Pull           `json:"lastDraw,omitempty"`
-	Ballots   map[int][]Ballot `json:"ballots,omitempty"` // vague → bulletins
-	Trades    []TradeLog       `json:"trades,omitempty"`
-	Muted     bool             `json:"muted,omitempty"`   // propositions suspendues par un administrateur
-	Seen      time.Time        `json:"seen,omitzero"`     // dernier passage (jour), pour les statistiques
-	MailKey   string           `json:"mailKey,omitempty"` // HMAC de l'adresse de sa messagerie (accords)
-	Admin     bool             `json:"admin,omitempty"`   // identifiant dans ADMIN_USERS (envoi des mails d'accord)
-	Advent    map[string]int   `json:"advent,omitempty"`  // calendrier de l'Avent : jour (« 2026-12-05 ») → tirages ouverts (advent.go)
+	ID           string           `json:"id"`
+	Pseudo       string           `json:"pseudo"`
+	Created      time.Time        `json:"created"`
+	Owned        map[string][]int `json:"owned,omitempty"`    // carte → numéros d'exemplaires (0 = commune)
+	Replicas     map[string]int   `json:"replicas,omitempty"` // carte → répliques : jamais dans Owned, donc rien ne peut les échanger
+	Wish         []string         `json:"wish,omitempty"`     // « Je cherche »
+	Booster      string           `json:"booster,omitempty"`  // jour du dernier booster (statistiques)
+	BoosterAt    time.Time        `json:"boosterAt,omitzero"` // dernier booster ouvert
+	CycleAt      time.Time        `json:"cycleAt,omitzero"`   // premier booster du cycle en cours (le suivant 24 h après)
+	CycleN       int              `json:"cycleN,omitempty"`   // boosters ouverts dans ce cycle (2 au plus)
+	Packs        []Pack           `json:"packs,omitempty"`    // boosters bonus
+	LastDraw     []Pull           `json:"lastDraw,omitempty"`
+	Ballots      map[int][]Ballot `json:"ballots,omitempty"` // vague → bulletins
+	Trades       []TradeLog       `json:"trades,omitempty"`
+	Muted        bool             `json:"muted,omitempty"`   // propositions suspendues par un administrateur
+	Seen         time.Time        `json:"seen,omitzero"`     // dernier passage (jour), pour les statistiques
+	MailKey      string           `json:"mailKey,omitempty"` // HMAC de l'adresse de sa messagerie (accords)
+	Admin        bool             `json:"admin,omitempty"`   // identifiant dans ADMIN_USERS (envoi des mails d'accord)
+	Advent       map[string]int   `json:"advent,omitempty"`  // calendrier de l'Avent : jour (« 2026-12-05 ») → tirages ouverts (advent.go)
+	Recover      string           `json:"recover,omitempty"` // empreinte du code de récupération (move.go), jamais le code
+	RecoverAt    time.Time        `json:"recoverAt,omitzero"`
+	RecoverSaved bool             `json:"recoverSaved,omitempty"` // le joueur dit avoir gardé son code
 }
 
 // Wave : une vague de cartes, avec son calendrier.
@@ -288,6 +291,7 @@ type state struct {
 	Mailing  Mailing              `json:"mailing,omitzero"`   // mails d'accord (consent.go)
 	Tracks   []*Track             `json:"tracks,omitempty"`   // bibliothèque de musiques (media.go)
 	TopAt    time.Time            `json:"topAt,omitzero"`     // boosters du podium « Depuis le début » donnés (top.go, une seule fois)
+	Move     Move                 `json:"move,omitzero"`      // phase du déménagement du jeu (move.go)
 }
 
 func defaultSeason() Season {

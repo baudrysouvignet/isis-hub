@@ -1850,6 +1850,23 @@ html:not(.tcg-veil) .tju-pod b { transition: filter .35s ease; }
 .trw-note { margin: 0; color: #C9B6C6; font-size: 12.5px; line-height: 1.45; }
 .trw-acts { display: flex; flex-wrap: wrap; gap: 10px; }
 .tsoon .trw { margin: 0; }
+
+/* Déménagement du jeu (move.go) : bleu nuit, pour ne pas se confondre avec les récompenses. */
+.tmv { background: linear-gradient(160deg, rgba(28, 68, 110, .6), rgba(14, 24, 52, .7)); border-color: rgba(122, 200, 255, .38); }
+.tmv .trw-head h2 { color: #E4F3FF; }
+.tmv .tk { color: #9FD6FF; }
+.tmv-state { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 10px; margin: 0; padding: 10px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.tmv-state .ic { margin-top: 2px; }
+.tmv-state.is-ok { background: rgba(74, 222, 160, .12); color: #CFF7E5; }
+.tmv-state.is-ok .ic { color: #6EE7B7; }
+.tmv-state.is-warn { background: rgba(251, 191, 36, .14); color: #FDEBC2; }
+.tmv-state.is-warn .ic { color: #FBBF24; }
+.tmv .trw-note b { color: #E4F3FF; overflow-wrap: anywhere; }
+.tmv-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: rgba(28, 68, 110, .55); border: 1px solid rgba(122, 200, 255, .38); color: #E4F3FF; font-size: 13.5px; line-height: 1.4; }
+.tmv-strip .ic { color: #9FD6FF; flex: none; }
+.tmv-strip span { flex: 1 1 200px; }
+.tmv-strip a { color: #FFF; font-weight: 750; }
+.tmv-big { margin: 4px 0; padding: 14px 12px; border-radius: 14px; background: rgba(0, 0, 0, .28); border: 1px dashed rgba(255, 255, 255, .28); color: #FFF; font: 700 clamp(14px, 4.2vw, 18px)/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .04em; text-align: center; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 @media (prefers-reduced-motion: reduce) { .tc-ripple::before, .tc-ripple::after { animation: none; } }
 .op-slot.is-replica { border-style: dashed; border-color: #C9E2E6; box-shadow: none; }
 .op-slot.is-replica img { filter: saturate(.7); }
@@ -2202,6 +2219,21 @@ button.tadv-win { cursor: pointer; }
 .tad-adv-l li { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, rgba(0, 0, 0, .1)); border-radius: 10px; font-size: 12.5px; }
 .tad-adv-l li b { font: 800 15px/1 var(--font); }
 .tad-adv-l li small { opacity: .7; }
+.tad-move .tad-help { margin-top: 8px; }
+.tad-move-l { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.tad-move-l li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line, rgba(0, 0, 0, .1)); border-radius: 10px; font-size: 13px; }
+.tad-move-l li b { font: 800 15px/1 var(--font); white-space: nowrap; }
+.tad-move-l li.is-ok .ic { color: #16a34a; }
+.tad-move-l li.is-warn .ic { color: #d97706; }
+.tad-move summary { display: flex; align-items: center; gap: 8px; }
+.tad-move-chip { margin-left: auto; padding: 3px 9px; border-radius: 99px; background: rgba(37, 99, 235, .14); color: #2563eb; font: 750 12px/1.2 var(--font); }
+.tad-move-ph { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 12px 0; }
+.tad-move-p { position: relative; display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line, rgba(0, 0, 0, .12)); border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tad-move-p b { font: 800 14px/1.2 var(--font); }
+.tad-move-p small { opacity: .75; font-size: 12px; line-height: 1.35; }
+.tad-move-p.is-on { border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37, 99, 235, .25); }
+.tad-move-p:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.tad-move-now { position: absolute; top: 8px; right: 10px; padding: 2px 7px; border-radius: 99px; background: rgba(22, 163, 74, .14); color: #16a34a; font: 750 11px/1.2 var(--font); }
 .tad-adv-l li.is-today { border-color: #E39B3A; box-shadow: 0 0 0 2px rgba(227, 155, 58, .2); }
 .tad-adv-l li.is-later { opacity: .6; }
 

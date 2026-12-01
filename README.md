@@ -702,6 +702,43 @@ mise en ligne peut se faire à tout moment.
 6. **Lancer** : programmer la vague 1 (dates, 10 propositions par jour), puis « TCG visible des
    étudiants ». L'écran de la version 2.0.0 attend ce moment pour s'afficher aux étudiants.
 
+### Déménager le TCG sur son propre site (préparation)
+
+Le jeu partira sur un site à lui. Rien n'y est chiffré en bloc, mais rien n'y dit qui joue : un
+compte est rangé sous l'empreinte de l'identifiant et, quand la page du Hub l'a lue dans la
+messagerie, sous celle de l'adresse étudiante (`internal/tcg/move.go`). Le nouveau site retrouvera
+donc un compte par cette adresse, ou par un **code de récupération** (125 bits tirés au hasard),
+créé après validation par le CAS. Le serveur n'en garde que l'empreinte, et rien ne vient du mot de
+passe. L'onglet *Cartes TCG* de l'administration compte les comptes retrouvables (des totaux, jamais
+qui) et choisit la phase :
+
+| Phase | Ce qui se passe |
+|---|---|
+| Préparation | Rien pour les joueurs ; l'administrateur voit l'encart, pour l'essayer. |
+| Annonce | Chacun voit la date. À sa connexion (Hub ou jeu), un code lui est créé et montré, et la page lui redemande de le garder tant qu'il ne l'a pas confirmé. Le jeu continue. |
+| Migration | Lecture seule : plus de boosters, d'échanges, de propositions, de votes ni de nouveaux joueurs, l'administration non plus, aucune vague imprimée ni image effacée. C'est le moment de l'export. |
+| Déménagé | Toujours figé ; l'encart envoie vers le nouveau site. |
+
+Revenir à une phase précédente remet le jeu en marche : la bascule reste réversible.
+
+```bash
+docker compose -f compose.prod.yaml exec -T isis-hub /isis-hub tcg-export - > isis-tcg.tar.gz
+docker compose -f compose.prod.yaml exec -T isis-hub /isis-hub tcg-verify - < isis-tcg.tar.gz
+docker compose -f compose.prod.yaml exec isis-hub /isis-hub tcg-key
+```
+
+- `tcg-export` : `tcg.json` octet pour octet, les sauvegardes du jour et les images rangées en local
+  (avec R2, elles restent dans le seau), puis un manifeste : taille et SHA-256 de chaque fichier,
+  joueurs, cartes, exemplaires. Rien n'est écrasé.
+- `tcg-verify` : relit l'archive sans rien écrire, recompte le jeu et contrôle la clé (`TCG_KEY`,
+  sinon celle de `VAULT_PEPPER`). Une archive tronquée, modifiée ou incomplète est refusée.
+- `tcg-key` : la clé du jeu (64 caractères), pour `TCG_KEY` du nouveau site. Elle n'est **jamais**
+  dans l'archive : seule, l'archive ne permet pas d'essayer des identifiants. Le poivre, lui, ne
+  quitte pas le Hub.
+
+L'import (`tcg.Import`, pour le nouveau site) relit tout avant d'écrire, refuse une autre clé et
+n'écrase jamais un jeu existant.
+
 ### Après la mise en ligne
 
 ```bash
