@@ -255,6 +255,9 @@ func runLaunchSim(t *testing.T, seed int64, capNights int) simResult {
 	}
 	for day := 0; day < 20; day++ {
 		base := release.Add(time.Duration(day) * 24 * time.Hour)
+		if simDayHook != nil {
+			simDayHook(g, clk, day, base, players)
+		}
 		var evs []ev
 		for _, pid := range players {
 			come := 0.8
@@ -314,5 +317,12 @@ func runLaunchSim(t *testing.T, seed int64, capNights int) simResult {
 			}
 		}
 	}
+	if simDayHook != nil {
+		simDayHook(g, clk, 20, release.Add(20*24*time.Hour), players)
+	}
 	return res
 }
+
+// simDayHook : appelé au début de chaque jour de jeu (et au jour 20, à la fin) ; pour les autres
+// simulations (top_sim_test.go).
+var simDayHook func(g *Game, clk *clock, day int, base time.Time, players []string)

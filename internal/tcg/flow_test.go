@@ -431,17 +431,14 @@ func TestFullLaunchFlow(t *testing.T) {
 		t.Fatal("image d'une carte restaurée non servie")
 	}
 	admin.must("POST", "/api/tcg/admin/card/"+target.ID, map[string]any{"action": "remove"}, 200)
-	found := false
+	// Depuis la 3.1.3 : masquée pour tout le monde, même pour qui l'a tirée.
 	for _, c := range hugo.state().Cards {
 		if c.ID == target.ID {
-			found = true
-			if !c.Removed || c.Img != "" {
-				t.Fatal("carte retirée encore visible")
-			}
+			t.Fatal("carte retirée encore visible")
 		}
 	}
-	if !found || len(hugo.state().Owned[target.ID]) == 0 {
-		t.Fatal("l'exemplaire d'une carte retirée doit rester")
+	if len(hugo.state().Owned[target.ID]) != 0 {
+		t.Fatal("carte retirée encore dans la collection")
 	}
 
 	// 8. Échange en face à face par l'API.

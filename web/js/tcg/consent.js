@@ -59,7 +59,7 @@ function item(ctx, a) {
     card.addEventListener('click', () => bigCard(a));
   }
   const state = a.retired
-    ? h('p.tcs-state.is-no', {}, ic('x'), a.printed ? 'Accord retiré : la photo n’est plus montrée, les exemplaires restent marqués « Accord retiré ».' : 'Tu as refusé : la carte n’entrera pas dans le jeu.')
+    ? h('p.tcs-state.is-no', {}, ic('x'), a.printed ? 'Accord retiré : la carte a disparu du jeu, pour tout le monde.' : 'Tu as refusé : la carte n’est pas (ou plus) dans le jeu.')
     : a.answer === 'ok'
       ? h('p.tcs-state.is-ok', {}, ic('check'), `Tu as donné ton accord${a.at ? ` le ${dayLong(a.at)}` : ''}.`)
       : h('p.tcs-state', {}, ic('clock'), 'En attente de ta réponse.');
@@ -69,7 +69,7 @@ function item(ctx, a) {
     acts.append(
       tbtn(a.answer === 'ok' ? 'Retirer mon accord' : 'Refuser', 'x', 'tbtn--ghost', () => {
         const msg = a.printed
-          ? `Retirer ton accord pour « ${a.title} » ? La photo et le texte disparaissent du jeu : ceux qui l’ont gardent leur exemplaire, marqué « Accord retiré ». C’est définitif.`
+          ? `Retirer ton accord pour « ${a.title} » ? La carte disparaît du jeu pour tout le monde, même chez celles et ceux qui l’ont déjà tirée. C’est définitif.`
           : `Refuser « ${a.title} » ? La carte n’entrera pas dans le jeu. C’est définitif.`;
         if (confirm(msg)) answer(ctx, a, false);
       }),

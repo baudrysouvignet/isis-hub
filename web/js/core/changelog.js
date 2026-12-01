@@ -18,6 +18,22 @@
 
 export const CHANGELOG = [
   {
+    version: '3.1.3',
+    date: '2026-12-01',
+    title: 'Corrections',
+    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
+    short: ['Corrections et petites améliorations.'],
+    details: ['Corrections et petites améliorations.'],
+    onlyDetails: {
+      tcg: [
+        'TCG · Échanges : la page s’ouvre de nouveau pour tout le monde (elle ne s’affichait plus après un échange où l’un des deux ne donnait rien).',
+        'TCG · Podium « Depuis le début » : un booster bonus pour les trois premiers, avec une épique garantie : 5 cartes pour le 1er, 4 pour le 2e, 3 pour le 3e, valable 7 jours. Les autres cartes se tirent comme d’habitude.',
+        'TCG · Une carte retirée du jeu disparaît pour tout le monde : collections, décompte, échanges et tirage.',
+        'TCG · Sur téléphone : « Retour au Hub » dans le menu de ton compte (touche ton pseudo, en haut à droite).',
+      ],
+    },
+  },
+  {
     version: '3.1.2',
     date: '2026-11-28',
     title: 'Amélioration de la sécurité',

@@ -286,8 +286,11 @@ func (g *Game) SetOffer(pid, code string, offer []Copy) error {
 	}
 	for _, c := range offer {
 		card := g.st.Cards[c.Card]
-		if card == nil || (card.Status != StatusPrinted && card.Status != StatusRemoved) {
+		if card == nil {
 			return ErrNotFound
+		}
+		if card.Status != StatusPrinted { // retirée du jeu : masquée pour tout le monde, elle ne s'échange plus
+			return userErr(http.StatusConflict, "Cette carte a été retirée du jeu.")
 		}
 	}
 	if !owns(p, offer) {
@@ -362,6 +365,11 @@ func (g *Game) execTrade(t *trade, now time.Time) error {
 	if !owns(a, t.a.offer) || !owns(b, t.b.offer) {
 		return userErr(http.StatusConflict, "L’un de vous n’a plus une carte de l’offre.")
 	}
+	for _, c := range append(append([]Copy{}, t.a.offer...), t.b.offer...) {
+		if !g.playable(c.Card) { // retirée pendant que la table était ouverte
+			return userErr(http.StatusConflict, "Une carte de l’offre vient d’être retirée du jeu : retire-la de la table.")
+		}
+	}
 	move := func(from, to *Player, copies []Copy) {
 		for _, c := range copies {
 			s := from.Owned[c.Card]
@@ -386,8 +394,10 @@ func (g *Game) execTrade(t *trade, now time.Time) error {
 	for _, c := range t.a.offer {
 		b.Wish = without(b.Wish, c.Card)
 	}
-	logA := TradeLog{With: b.ID, Gave: t.a.offer, Got: t.b.offer, At: now, Trade: t.code}
-	logB := TradeLog{With: a.ID, Gave: t.b.offer, Got: t.a.offer, At: now, Trade: t.code}
+	// Copies jamais nulles : un côté qui n'a rien posé (cadeau) s'écrivait « null » (3.1.3).
+	ga, gb := append([]Copy{}, t.a.offer...), append([]Copy{}, t.b.offer...)
+	logA := TradeLog{With: b.ID, Gave: ga, Got: gb, At: now, Trade: t.code}
+	logB := TradeLog{With: a.ID, Gave: gb, Got: ga, At: now, Trade: t.code}
 	a.Trades = append(a.Trades, logA)
 	b.Trades = append(b.Trades, logB)
 	g.activity(now).Trades++

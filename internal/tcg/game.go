@@ -318,6 +318,9 @@ func (g *Game) OpenPack(pid, id string) ([]Pull, error) {
 	if len(pulls) == 0 {
 		return nil, userErr(http.StatusConflict, "Aucune carte à tirer pour l’instant.")
 	}
+	if pk.Epic {
+		pulls = g.withEpic(p, pulls)
+	}
 	g.give(p, pulls, now)
 	pk.Opened = now
 	p.LastDraw = pulls
@@ -457,8 +460,13 @@ func (g *Game) draw(now time.Time, size int) []Pull {
 		pulls = append(pulls, Pull{Card: id})
 		taken[id] = true
 	}
-	// Révélation : de la plus courante à la plus rare, la meilleure en dernier (une réplique avant une
-	// vraie carte de même rareté).
+	g.revealOrder(pulls)
+	return pulls
+}
+
+// revealOrder : de la plus courante à la plus rare, la meilleure en dernier (une réplique avant une
+// vraie carte de même rareté).
+func (g *Game) revealOrder(pulls []Pull) {
 	rank := func(p Pull) int {
 		r := 2 * g.st.Cards[p.Card].Rarity.tier()
 		if !p.Replica {
@@ -467,7 +475,6 @@ func (g *Game) draw(now time.Time, size int) []Pull {
 		return r
 	}
 	sort.SliceStable(pulls, func(i, j int) bool { return rank(pulls[i]) < rank(pulls[j]) })
-	return pulls
 }
 
 // boostersPerDay : boosters attendus par jour, pour le rythme des cartes numérotées. Le plus grand

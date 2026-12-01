@@ -40,6 +40,7 @@ const FILTERS = [
   ['reports', 'Signalées', 'flag', 'tad-kpi--reports'],
   ['validated', 'Validées', 'check', 'tad-kpi--validated'],
   ['blocked', 'Bloquées', 'x', 'tad-kpi--blocked'],
+  ['deck', 'Deck', 'cards', 'tad-kpi--deck'],
 ];
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -92,6 +93,10 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
   const launch = h('section.tad-launch');
   const statsBox = h('div.tad-box.tad-stats');
   const mailing = h('section.tad-mailing', { hidden: true });
+  const withdrawnBox = h('section.tad-withdrawn', { hidden: true, attrs: { 'aria-live': 'polite' } });
+  // Recherche dans le deck (titre, auteur, numéro), gardée d'un affichage à l'autre.
+  const deckQ = h('input.tad-deck-input', { type: 'search', placeholder: 'Chercher une carte, un auteur, un numéro…', attrs: { 'aria-label': 'Chercher dans le deck' } });
+  deckQ.addEventListener('input', () => renderList());
   const kpis = h('div.tad-kpis', { attrs: { role: 'tablist', 'aria-label': 'Filtrer' } });
   const queueBar = h('div.tfq-entry', { hidden: true });
   const rewardsBox = h('div.tad-rewards-wrap');
@@ -103,6 +108,7 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
     { id: 'tad-v-main', attrs: { role: 'tabpanel', 'aria-labelledby': 'tad-t-main' } },
     launch,
     h('div.tad-policy', {}, h('span.tad-policy-ic', {}, ic('check', 'ic')), h('p', {}, h('b', { text: 'Chaque carte attend ta validation avant d’aller au jury.' }), ' En validant, indique qui est sur la photo : la carte attend alors l’accord de chacun et passe au jury d’elle-même à la dernière réponse. On bloque seulement ce qui insulte, dénigre ou expose quelqu’un.')),
+    withdrawnBox,
     mailing,
     queueBar,
     kpis,
@@ -146,9 +152,43 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
   async function loadOverview() {
     ov = await tapi('overview');
     const c = ov.counts ?? {};
-    onCount?.((c.pending ?? 0) + (c.reports ?? 0));
+    onCount?.((c.pending ?? 0) + (c.reports ?? 0) + (ov.withdrawn?.length ?? 0));
     renderQueueEntry();
+    renderWithdrawn();
     return ov;
+  }
+
+  // Accords retirés : prévenu à chaque fois, même pour une carte déjà en jeu et tirée. La carte est
+  // déjà retirée (ou bloquée) par le serveur ; « Vu » range l'alerte.
+  function renderWithdrawn() {
+    const items = ov?.withdrawn ?? [];
+    withdrawnBox.hidden = !items.length;
+    if (!items.length) return withdrawnBox.replaceChildren();
+    const li = (w) => {
+      const what =
+        w.status === 'removed'
+          ? `Elle était en jeu (vague ${w.wave}${w.issued ? `, ${plural(w.issued, 'exemplaire tiré', 'exemplaires tirés')}${w.holders ? ` chez ${plural(w.holders, 'joueur')}` : ''}` : ', jamais tirée'}) : elle est retirée du jeu et masquée pour tout le monde.`
+          : 'Pas encore imprimée : elle est bloquée et ne passera pas au jury.';
+      const see = btn('btn--sm', 'Voir la carte', 'arrow', () => {
+        filter = w.status === 'removed' ? 'deck' : 'blocked';
+        current = w.id;
+        mode = '';
+        loadCards(true).then(() => grid.classList.add('is-detail'));
+      });
+      const ok = btn('btn--sm btn--ghost', 'Vu', 'check', async () => {
+        try {
+          await tapi(`card/${w.id}`, { action: 'seen' });
+          await loadOverview();
+        } catch (e) {
+          toast(e.message, 'alert');
+        }
+      });
+      return h('li', {}, h('span.tad-thumb', {}, w.thumb ? h('img', { alt: '', src: w.thumb }) : null), h('div', {}, h('b', { text: `« ${w.title} »` }), h('p', { text: what }), h('small.tad-withdrawn-at', { text: `Accord retiré ${ago(w.at)}` })), h('div.tad-row', {}, see, ok));
+    };
+    withdrawnBox.replaceChildren(
+      h('div.tad-withdrawn-h', {}, ic('alert'), h('b', { text: items.length > 1 ? `${items.length} accords retirés` : 'Accord retiré' }), h('span', { text: 'Une personne sur la photo ne veut plus y apparaître.' })),
+      h('ul', {}, ...items.map(li)),
+    );
   }
 
   // ---------------------------------------------------------------- statistiques
@@ -427,7 +467,16 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
       ),
     );
     box.addEventListener('toggle', () => (rewardsOpen = box.open));
-    rewardsBox.replaceChildren(box);
+    // Podium « Depuis le début » (3.1.3) : un booster avec une épique garantie, donné une seule fois.
+    const top = r.top;
+    const topBox = h(
+      'div.tad-box.tad-top',
+      {},
+      h('h3.tad-sub', {}, ic('podium'), h('span', { text: 'Boosters du podium « Depuis le début »' })),
+      h('p.tad-help', { text: top?.at ? `Donnés le ${when(top.at)}, une seule fois : 1er 5 cartes, 2e 4, 3e 3, une épique garantie dans chacun, valables 7 jours.` : 'Donnés une seule fois, dès que le jeu est en cours : 1er 5 cartes, 2e 4, 3e 3, une épique garantie dans chacun, valables 7 jours.' }),
+      top?.rows?.length ? h('ul.tad-top-l', {}, ...top.rows.map((x) => h('li', {}, h('b', { text: `${place(x.place)} ${x.pseudo}` }), h('span', { text: ` · ${plural(x.size, 'carte')} · ${x.opened ? `ouvert le ${when(x.opened)}` : new Date(x.until) > Date.now() ? `à ouvrir avant le ${when(x.until)}` : 'expiré'}` })))) : null,
+    );
+    rewardsBox.replaceChildren(box, topBox);
   }
 
   // ---------------------------------------------------------------- détail des scores
@@ -857,7 +906,7 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
   // ---------------------------------------------------------------- modération
   function renderKpis() {
     const c = ov.counts ?? {};
-    const n = { pending: c.pending ?? 0, consent: c.consent ?? 0, reports: c.reports ?? 0, validated: (c.accepted ?? 0) + (c.printed ?? 0), blocked: c.blocked ?? 0 };
+    const n = { pending: c.pending ?? 0, consent: c.consent ?? 0, reports: c.reports ?? 0, validated: (c.accepted ?? 0) + (c.printed ?? 0), blocked: c.blocked ?? 0, deck: c.deck ?? 0 };
     kpis.replaceChildren(
       ...FILTERS.map(([k, label, icon, cls]) => {
         const b = h(`button.tad-kpi.${cls}${k === filter ? '.is-on' : ''}`, { type: 'button', attrs: { role: 'tab', 'aria-selected': String(k === filter) } }, h('span.tad-kpi-l', {}, ic(icon), label), h('b', { text: String(n[k]) }));
@@ -888,19 +937,29 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
 
   function renderList() {
     list.replaceChildren();
-    if (!cards.length) {
-      const empty = { pending: 'Rien à valider. Les nouvelles propositions arrivent ici.', consent: 'Aucune carte n’attend d’accord.', reports: 'Aucune carte signalée.', validated: 'Aucune carte validée pour l’instant.', blocked: 'Aucune carte bloquée.' }[filter];
+    let shownCards = cards;
+    if (filter === 'deck') {
+      // Le deck : toutes les cartes imprimées, par vague et numéro, en jeu ou retirées.
+      const live = cards.filter((c) => c.status === 'printed').length;
+      list.append(h('li.tad-deck-q', {}, deckQ, h('small', { text: `${plural(live, 'carte en jeu', 'cartes en jeu')}${cards.length > live ? ` · ${plural(cards.length - live, 'retirée')}` : ''}` })));
+      const q = fold(deckQ.value.trim());
+      if (q) shownCards = cards.filter((c) => fold(`${c.title} ${c.author.pseudo} #${String(c.no).padStart(3, '0')} v${c.wave}`).includes(q));
+    }
+    if (!shownCards.length) {
+      const empty = { pending: 'Rien à valider. Les nouvelles propositions arrivent ici.', consent: 'Aucune carte n’attend d’accord.', reports: 'Aucune carte signalée.', validated: 'Aucune carte validée pour l’instant.', blocked: 'Aucune carte bloquée.', deck: cards.length ? 'Aucune carte ne correspond.' : 'Aucune carte imprimée pour l’instant.' }[filter];
       list.append(h('li.tad-empty', {}, ic('check', 'ic'), h('p', { text: empty })));
       return;
     }
-    for (const c of cards) {
+    for (const c of shownCards) {
       let tag = null;
       if (filter === 'pending' && c.flags?.length) tag = h('span.tad-flag', {}, ic('alert', 'ic ic--xs'), 'À vérifier');
       else if (filter === 'reports') tag = c.status === 'removed' ? h('span.tad-pill.tad-pill--blocked', { text: 'Retirée' }) : h('span.tad-flag', {}, ic('flag', 'ic ic--xs'), plural(c.reportN, 'signalement'));
       else if (filter === 'validated') tag = h('span.tad-pill.tad-pill--ok', { text: c.status === 'printed' ? `V${c.wave}` : 'Validée' });
       else if (filter === 'blocked') tag = h('span.tad-pill.tad-pill--blocked', { text: 'Bloquée' });
       else if (filter === 'consent') tag = consentPill(c);
-      const sub = filter === 'reports' && c.lastReport ? `${c.author.pseudo} · ${ago(c.lastReport)}` : `${c.author.pseudo} · ${ago(c.created)}`;
+      else if (filter === 'deck') tag = c.status === 'removed' ? h('span.tad-pill.tad-pill--blocked', { text: 'Retirée' }) : rchip(c.rarity);
+      let sub = filter === 'reports' && c.lastReport ? `${c.author.pseudo} · ${ago(c.lastReport)}` : `${c.author.pseudo} · ${ago(c.created)}`;
+      if (filter === 'deck') sub = `V${c.wave} · n° ${String(c.no).padStart(3, '0')} · ${c.author.pseudo} · ${c.run ? `${c.issued} / ${c.run} tirés` : `${c.issued} tirées`}`;
       const b = h(`button.tad-item${c.id === current ? '.is-on' : ''}`, { type: 'button', data: { tad: c.id } }, h('span.tad-thumb', {}, c.thumb ? h('img', { alt: '', src: c.thumb }) : null), h('span.tad-it', {}, h('b', { text: c.title }), h('span', {}, sub, ' ', filter === 'consent' ? null : consentPill(c))), tag);
       b.addEventListener('click', () => {
         current = c.id;
@@ -983,11 +1042,11 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
     if (c.status === 'printed')
       acts.append(
         btn('tad-no', 'Retirer du jeu', 'x', () => {
-          if (confirm(`Retirer « ${c.title} » du jeu ? Elle sort du tirage ; ceux qui l’ont gardent leur exemplaire, avec « Carte retirée » à la place de l’image.`)) act(c.id, { action: 'remove' }, 'Carte retirée du jeu.');
+          if (confirm(`Retirer « ${c.title} » du jeu ? Elle disparaît pour tout le monde, même chez celles et ceux qui l’ont déjà tirée : collections, décompte, échanges et tirage. Tu pourras la remettre en jeu pendant 30 jours.`)) act(c.id, { action: 'remove' }, 'Carte retirée du jeu : masquée pour tout le monde.');
         }),
       );
-    if (c.status === 'removed' && c.reason === 'personne') acts.append(h('p.tad-help', { text: 'Accord retiré par une personne sur la photo : les exemplaires restent, marqués « Accord retiré », et la carte ne peut pas revenir en jeu.' }));
-    else if (c.status === 'removed') acts.append(btn('', 'Remettre en jeu', 'loop', () => act(c.id, { action: 'restore' }, 'Carte remise en jeu.')));
+    if (c.status === 'removed' && c.reason === 'personne') acts.append(h('p.tad-help', { text: 'Accord retiré par une personne sur la photo : la carte est masquée pour tout le monde et ne peut pas revenir en jeu.' }));
+    else if (c.status === 'removed') acts.append(btn('', 'Remettre en jeu', 'loop', () => act(c.id, { action: 'restore' }, 'Carte remise en jeu : elle revient chez ceux qui l’avaient.')));
     if (c.status !== 'removed') acts.append(btn('btn--ghost', 'Corriger le texte', 'pen', () => ((mode = 'edit'), renderDetail())));
     if (c.author.id)
       acts.append(
@@ -1003,7 +1062,7 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
         }),
       );
     info.append(acts);
-    if (c.status === 'printed' || c.status === 'removed') info.append(h('p.tad-help', { text: 'Retirer : la carte sort du tirage, son image est remplacée par « Carte retirée » chez celles et ceux qui l’ont. Ils gardent l’exemplaire. La photo n’est plus servie à personne ; elle est effacée du stockage après 30 jours (« Restaurer » possible jusque-là).' }));
+    if (c.status === 'printed' || c.status === 'removed') info.append(h('p.tad-help', { text: 'Retirer : la carte disparaît pour tout le monde, même si elle a déjà été tirée (collections, décompte, échanges, tirage). Les exemplaires restent enregistrés : « Remettre en jeu » les rend à leurs propriétaires. La photo n’est plus servie à personne ; elle est effacée du stockage après 30 jours, et la carte ne peut plus revenir ensuite.' }));
     if (mode === 'block') info.append(blockForm(c));
     if (mode === 'validate' || mode === 'people') info.append(peopleForm(c, mode));
     if (mode === 'edit') info.append(editForm(c));

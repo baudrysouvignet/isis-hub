@@ -437,14 +437,23 @@ export function createTCG(o) {
     const p = phase();
     let content;
     if (!o.isSignedIn()) return setMode(false); // session universitaire finie : retour au Hub
-    else if (p === 'soon') content = st && (view === 'create' || view === 'jury' || view === 'consent') ? withBack(view === 'jury' ? renderJury(ctx) : view === 'consent' ? renderConsent(ctx) : renderCreate(ctx)) : renderSoon();
-    else if (!st) content = renderLocked();
-    else if (view === 'collection') content = renderCollection(ctx);
-    else if (view === 'create') content = renderCreate(ctx);
-    else if (view === 'jury') content = renderJury(ctx);
-    else if (view === 'trade') content = renderTrade(ctx);
-    else if (view === 'consent') content = renderConsent(ctx);
-    else content = renderHome();
+    try {
+      if (p === 'soon') content = st && (view === 'create' || view === 'jury' || view === 'consent') ? withBack(view === 'jury' ? renderJury(ctx) : view === 'consent' ? renderConsent(ctx) : renderCreate(ctx)) : renderSoon();
+      else if (!st) content = renderLocked();
+      else if (view === 'collection') content = renderCollection(ctx);
+      else if (view === 'create') content = renderCreate(ctx);
+      else if (view === 'jury') content = renderJury(ctx);
+      else if (view === 'trade') content = renderTrade(ctx);
+      else if (view === 'consent') content = renderConsent(ctx);
+      else content = renderHome();
+    } catch (err) {
+      // Une page qui ne peut pas s'afficher le dit, au lieu de laisser l'ancienne à l'écran (un clic
+      // sur « Échanges » qui ne faisait rien, 3.1.3).
+      console.error(err);
+      const retry = tbtn('Réessayer', 'loop', 'tbtn--primary', () => refresh());
+      const home = tbtn('Accueil du jeu', 'back', 'tbtn--ghost', () => go('home'));
+      content = h('section.tco-empty.tcg-oops', {}, h('h2.tv-h1', { text: 'Cette page n’a pas pu s’afficher' }), h('p.thelp', { text: 'Réessaie dans un instant. Si ça recommence, dis-le nous avec « Une idée ? ».' }), h('div.tdet-acts', {}, retry, view === 'home' ? null : home));
+    }
     wrap.dataset.v = p === 'soon' ? 'soon' : view;
     wrap.replaceChildren(content);
     // Formulaire commencé à l'écran : la page reste « en saisie » (pas de rafraîchissement qui
@@ -706,6 +715,8 @@ export function createTCG(o) {
       if (doubles) item('trade', 'trade', `${plural(doubles, 'double')} à échanger`, 'Échange en face à face, avec un QR code', () => go('trade'));
     }
     const below = [];
+    const top = topPanel(st.rewards);
+    if (top) below.push(top);
     const rw = rewardsPanel(st.rewards);
     if (rw) below.push(rw);
     if (todo.length) below.push(h('section.th-todo', {}, h('h2.th-h2', { text: 'À faire' }), h('div.tnext-list', {}, ...todo)));
@@ -838,6 +849,24 @@ export function createTCG(o) {
     if (live && open.length) sec.append(h('div.trw-acts', {}, tbtn(open.length > 1 ? `Ouvrir un booster bonus (${open.length})` : 'Ouvrir le booster bonus', 'gift', 'tbtn--primary', (e) => openPack(open[0], e.currentTarget))));
     return sec;
   }
+  /**
+   * Podium « Depuis le début » (3.1.3) : un booster bonus avec une épique garantie, donné une fois
+   * aux trois premiers du classement des créateurs. Montré tant qu'il reste à ouvrir.
+   */
+  function topPanel(rw) {
+    const open = (rw?.top ?? []).filter((p) => !p.opened && new Date(p.until) > Date.now());
+    if (!open.length) return null;
+    const pk = open[0];
+    const b = h('button.trw-pack', { type: 'button', attrs: { 'aria-label': `Booster bonus de ${plural(pk.size, 'carte')}, une épique garantie` } }, packEl({ size: pk.size, bonus: true, big: false, mini: true }), h('b', { text: `+${plural(pk.size, 'carte')}` }), h('small', { text: 'dont une épique' }));
+    b.addEventListener('click', () => openPack(pk, b));
+    return h(
+      'section.trw.trw--top',
+      { attrs: { 'aria-label': 'Podium depuis le début' } },
+      h('div.trw-head', {}, h('div', {}, h('h2', { text: `${placeTxt(pk.rank)} du podium « Depuis le début »` }), h('p', { text: `Pour tes cartes depuis le début du jeu : un booster bonus de ${plural(pk.size, 'carte')}, avec une épique garantie. Les autres cartes se tirent comme d’habitude, de toute rareté.` })), h('span.trw-left', {}, 'Encore ', h('b', { data: { until: pk.until }, text: untilText(pk.until) }))),
+      h('div.trw-packs', { attrs: { role: 'list' } }, b),
+      h('div.trw-acts', {}, tbtn('Ouvrir mon booster du podium', 'gift', 'tbtn--primary', (e) => openPack(pk, e.currentTarget))),
+    );
+  }
   const allPackSizeOf = (rw) => (rw.packs ?? []).find((p) => p.kind === 'all')?.size ?? rw.partSize ?? 2;
 
   // ---------------------------------------------------------------- fiche d'une carte
@@ -922,7 +951,7 @@ export function createTCG(o) {
     }
     const send = tbtn('Envoyer le signalement', 'flag', 'tbtn--primary');
     send.disabled = true;
-    const s = sheet('ghost', 'Signaler une carte', h('div.twel', {}, h('p.tk', { text: 'Signaler' }), h('h2.twel-h', { text: `« ${c.title} »` }), h('p.thelp', { text: 'Un administrateur regarde chaque signalement. La carte peut être retirée du jeu ; ceux qui l’ont gardent leur exemplaire. Ton nom n’est pas transmis à l’auteur.' }), chips, send));
+    const s = sheet('ghost', 'Signaler une carte', h('div.twel', {}, h('p.tk', { text: 'Signaler' }), h('h2.twel-h', { text: `« ${c.title} »` }), h('p.thelp', { text: 'Un administrateur regarde chaque signalement. La carte peut être retirée du jeu : elle disparaît alors pour tout le monde. Ton nom n’est pas transmis à l’auteur.' }), chips, send));
     send.addEventListener('click', async () => {
       send.disabled = true;
       try {

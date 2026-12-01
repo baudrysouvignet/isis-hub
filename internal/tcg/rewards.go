@@ -189,6 +189,7 @@ type RewardsView struct {
 	Packs       []Pack        `json:"packs,omitempty"`
 	Until       time.Time     `json:"until,omitzero"`
 	Preview     bool          `json:"preview,omitempty"` // avant le lancement : à ce jour
+	Top         []Pack        `json:"top,omitempty"`     // boosters du podium « Depuis le début » (top.go), à part
 }
 
 // rewardsView : ce que voit le joueur (nil s'il n'y a rien à montrer).
@@ -210,8 +211,13 @@ func (g *Game) rewardsView(p *Player, now time.Time) *RewardsView {
 	if len(p.Packs) == 0 {
 		return nil
 	}
-	v := &RewardsView{Nights: []RewardNight{}, MaxNights: maxNights, PartSize: allPackSize, Packs: append([]Pack{}, p.Packs...)}
+	v := &RewardsView{Nights: []RewardNight{}, MaxNights: maxNights, PartSize: allPackSize}
 	for _, pk := range p.Packs {
+		if pk.Kind == "top" {
+			v.Top = append(v.Top, pk)
+			continue
+		}
+		v.Packs = append(v.Packs, pk)
 		v.Cards += pk.Size
 		if pk.Kind == "all" {
 			v.Participant = true
@@ -251,13 +257,14 @@ type RewardsAdmin struct {
 	Players int           `json:"players"`
 	Max     int           `json:"maxNights"`
 	Part    int           `json:"partSize"` // cartes du booster de participation
+	Top     TopView       `json:"top"`      // boosters du podium « Depuis le début » (top.go)
 }
 
 func (g *Game) AdminRewards() RewardsAdmin {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
-	out := RewardsAdmin{Rows: []RewardRow{}, Players: len(g.st.Players), Max: maxNights, Part: allPackSize, Podiums: []NightPodium{}}
+	out := RewardsAdmin{Rows: []RewardRow{}, Players: len(g.st.Players), Max: maxNights, Part: allPackSize, Podiums: []NightPodium{}, Top: g.topView()}
 	podiums := func(w *Wave, until time.Time, atRelease bool) {
 		for _, mid := range g.launchNights(w, until, atRelease) {
 			np := NightPodium{Day: calendarDay(mid.Add(-time.Minute)), Top: []string{}, Places: []int{}}
@@ -300,6 +307,9 @@ func (g *Game) AdminRewards() RewardsAdmin {
 			}
 			row := RewardRow{Pseudo: p.Pseudo, Nights: []RewardNight{}}
 			for _, pk := range p.Packs {
+				if pk.Kind == "top" {
+					continue // podium « Depuis le début » : à part (out.Top)
+				}
 				row.Cards += pk.Size
 				if !pk.Opened.IsZero() {
 					row.Opened += pk.Size
@@ -311,7 +321,9 @@ func (g *Game) AdminRewards() RewardsAdmin {
 					nightDays[pk.Day] = true
 				}
 			}
-			out.Rows = append(out.Rows, row)
+			if row.Cards > 0 {
+				out.Rows = append(out.Rows, row)
+			}
 		}
 		out.Nights = len(nightDays)
 	}

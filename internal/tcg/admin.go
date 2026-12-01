@@ -155,10 +155,18 @@ func (g *Game) ModerateCard(id string, m Moderate) error {
 	case "keep":
 		c.ReportsOK = now
 	case "remove":
+		// Retirée du jeu : masquée pour tout le monde (collections, décompte, échanges, tirage), même
+		// si elle a déjà été tirée. Les exemplaires restent dans les données (« Remettre en jeu »).
 		if c.Status != StatusPrinted {
 			return userErr(http.StatusConflict, "Cette carte n’est pas en jeu.")
 		}
 		c.Status, c.RemovedAt, c.ReportsOK = StatusRemoved, now, now
+	case "seen":
+		// Accord retiré : l'administration l'a vu (le bandeau disparaît).
+		if c.Withdrawn.IsZero() {
+			return ErrNotFound
+		}
+		c.WithdrawnSeen = true
 	case "restore":
 		if c.Status != StatusRemoved {
 			return userErr(http.StatusConflict, "Cette carte n’est pas retirée.")
@@ -361,6 +369,9 @@ func (g *Game) AdminCards(filter string, img func(string) string) []AdminCard {
 			ok = c.Status == StatusBlocked
 		case "removed":
 			ok = c.Status == StatusRemoved
+		case "deck":
+			// Le deck : toutes les cartes imprimées, en jeu ou retirées.
+			ok = c.Status == StatusPrinted || (c.Status == StatusRemoved && c.Wave > 0)
 		case "reports":
 			if c.Status == StatusPrinted {
 				for _, r := range c.Reports {
@@ -379,6 +390,11 @@ func (g *Game) AdminCards(filter string, img func(string) string) []AdminCard {
 		switch filter {
 		case "pending":
 			return out[i].Created.Before(out[j].Created) // la plus ancienne d'abord
+		case "deck":
+			if out[i].Wave != out[j].Wave { // par vague, puis numéro dans la vague
+				return out[i].Wave < out[j].Wave
+			}
+			return out[i].No < out[j].No
 		case "reports":
 			if out[i].ReportN != out[j].ReportN {
 				return out[i].ReportN > out[j].ReportN
@@ -404,6 +420,20 @@ type Overview struct {
 	Storage string         `json:"storage"` // r2 | local
 	Juries  map[int]int    `json:"juries"`  // vague → jurés ayant validé
 	Now     time.Time      `json:"now"`
+	// Accords retirés (ou refusés) pas encore vus par l'administration, le plus récent d'abord.
+	Withdrawn []WithdrawnView `json:"withdrawn"`
+}
+
+// WithdrawnView : une personne sur la photo a retiré (ou refusé) son accord.
+type WithdrawnView struct {
+	ID      string    `json:"id"`
+	Title   string    `json:"title"`
+	Thumb   string    `json:"thumb,omitempty"`
+	Status  string    `json:"status"`            // removed : elle était en jeu ; blocked : pas encore imprimée
+	Wave    int       `json:"wave,omitempty"`    // vague où elle était imprimée
+	Issued  int       `json:"issued,omitempty"`  // exemplaires déjà tirés
+	Holders int       `json:"holders,omitempty"` // joueurs qui l'avaient
+	At      time.Time `json:"at"`
 }
 
 // AdminOverview : tableau de bord de l'administration.
@@ -411,12 +441,27 @@ func (g *Game) AdminOverview() Overview {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	now := g.now()
-	o := Overview{Phase: g.phase(), Season: g.st.Season, Counts: map[string]int{}, Players: len(g.st.Players), Used: g.st.Used, Juries: map[int]int{}, Now: now}
+	o := Overview{Phase: g.phase(), Season: g.st.Season, Counts: map[string]int{}, Players: len(g.st.Players), Used: g.st.Used, Juries: map[int]int{}, Now: now, Withdrawn: []WithdrawnView{}}
 	if g.Blobs != nil {
 		o.Storage = g.Blobs.Kind()
 	}
 	for _, c := range g.st.Cards {
 		o.Counts[c.Status]++
+		if c.Status == StatusPrinted || (c.Status == StatusRemoved && c.Wave > 0) {
+			o.Counts["deck"]++
+		}
+		if !c.Withdrawn.IsZero() && !c.WithdrawnSeen {
+			wv := WithdrawnView{ID: c.ID, Title: c.Title, Status: c.Status, Wave: c.Wave, Issued: c.Issued + c.Replicas, At: c.Withdrawn}
+			if !c.Purged {
+				wv.Thumb = ImgURL(c.Thumb)
+			}
+			for _, p := range g.st.Players {
+				if len(p.Owned[c.ID]) > 0 || p.Replicas[c.ID] > 0 {
+					wv.Holders++
+				}
+			}
+			o.Withdrawn = append(o.Withdrawn, wv)
+		}
 		if c.Status == StatusPrinted {
 			for _, r := range c.Reports {
 				if r.At.After(c.ReportsOK) {
@@ -443,6 +488,7 @@ func (g *Game) AdminOverview() Overview {
 		o.Today = a.Opened // boosters ouverts aujourd'hui (depuis minuit)
 	}
 	o.Waves = g.waveViews()
+	sort.Slice(o.Withdrawn, func(i, j int) bool { return o.Withdrawn[i].At.After(o.Withdrawn[j].At) })
 	return o
 }
 

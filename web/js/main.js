@@ -442,6 +442,9 @@ function setupDashboard() {
   rendus = createDeadlines({ onSessionLost: sessionLost, onLogin: openLogin });
   // Rubriques de l'en-tête : Hub et Stages (bascule), TCG (lien à part, autre appli d'ISIS).
   modes = createModes({ app });
+  // « Retour au Hub » du menu du compte (pseudo) : sur téléphone, l'onglet Hub de la bascule peut
+  // manquer de place dans le jeu ; ce chemin du retour est toujours là (visible dans le jeu seulement).
+  $('[data-back-hub]')?.addEventListener('click', () => modes.set('hub'));
   // TCG de la promo : lien TCG de l'en-tête, pour les étudiants. L'identité est prouvée par un
   // ticket CAS (pour l'ENT, comme l'administration) que le serveur fait valider par l'université.
   tcg = createTCG({

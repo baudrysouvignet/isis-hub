@@ -280,6 +280,9 @@ func (g *Game) Consent(pid, id string, ok bool) error {
 		return nil
 	}
 	t.Answer = "no"
+	// L'administration est prévenue (bandeau de la console, Overview.Withdrawn), que la carte soit en
+	// attente, validée ou déjà en jeu et tirée.
+	c.Withdrawn, c.WithdrawnSeen = now, false
 	switch c.Status {
 	case StatusConsent, StatusAccepted:
 		// Pas encore imprimée : bloquée tout de suite, sans action de l'administration (photo effacée
@@ -291,7 +294,8 @@ func (g *Game) Consent(pid, id string, ok bool) error {
 			c.Tags[i].Enc = ""
 		}
 	case StatusPrinted:
-		// En jeu : ceux qui l'ont gardent leur exemplaire, devenu « Accord retiré » (ni photo ni texte).
+		// En jeu : retirée aussitôt, masquée pour tout le monde (les exemplaires restent dans les
+		// données, mais la carte ne peut plus revenir en jeu).
 		c.Status, c.RemovedAt, c.ReportsOK, c.Reason = StatusRemoved, now, now, "personne"
 	}
 	g.dirty = true

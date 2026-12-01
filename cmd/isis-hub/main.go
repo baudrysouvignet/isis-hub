@@ -215,6 +215,7 @@ func serve() error {
 	}
 	game.IsAdmin = api.IsAdminUser
 	game.SyncAdmins(admins)
+	game.TopPodium = true // boosters du podium « Depuis le début » : une seule fois (tcg/top.go)
 	recovered := ""
 	if game.Recovered != "" {
 		recovered = " · TCG repris de la sauvegarde " + game.Recovered

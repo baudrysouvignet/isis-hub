@@ -79,9 +79,13 @@ type Public struct {
 func (g *Game) waveViews() []WaveView {
 	out := make([]WaveView, 0, len(g.st.Waves))
 	for _, w := range g.st.Waves {
-		v := WaveView{N: w.N, ProposalsUntil: w.ProposalsUntil, JuryFrom: w.JuryFrom, JuryUntil: w.JuryUntil, ReleaseAt: w.ReleaseAt, Size: w.Size, PerDay: w.PerDay, Printed: w.Printed, Total: len(w.Cards), Video: w.Video, Music: w.Music}
-		for _, id := range w.Cards {
-			if c := g.st.Cards[id]; c != nil && c.Issued > 0 {
+		v := WaveView{N: w.N, ProposalsUntil: w.ProposalsUntil, JuryFrom: w.JuryFrom, JuryUntil: w.JuryUntil, ReleaseAt: w.ReleaseAt, Size: w.Size, PerDay: w.PerDay, Printed: w.Printed, Video: w.Video, Music: w.Music}
+		for _, id := range w.Cards { // cartes en jeu seulement : une carte retirée ne compte plus
+			if !g.playable(id) {
+				continue
+			}
+			v.Total++
+			if g.st.Cards[id].Issued > 0 {
 				v.Discovered++
 			}
 		}
@@ -117,6 +121,23 @@ func (g *Game) pseudo(pid string) string {
 		return p.Pseudo
 	}
 	return ""
+}
+
+// playable : carte imprimée et en jeu (ni retirée, ni inconnue).
+func (g *Game) playable(id string) bool {
+	c := g.st.Cards[id]
+	return c != nil && c.Status == StatusPrinted
+}
+
+// inPlay : les cartes de ids encore en jeu (jamais nil).
+func (g *Game) inPlay(ids []string) []string {
+	out := []string{}
+	for _, id := range ids {
+		if g.playable(id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func (g *Game) cardView(c *Card, me string) CardView {
@@ -312,7 +333,7 @@ func (g *Game) PlayerView(pid string) (View, bool) {
 			MailLinked: p.MailKey != "", Admin: p.Admin,
 			ProposalsLeft: g.proposalsLeft(pid, now), NextBooster: g.boosterNext(p, now),
 		},
-		Owned: map[string][]int{}, Replicas: map[string]int{}, Wish: append([]string{}, p.Wish...), Feed: []FeedView{}, Matches: []MatchView{},
+		Owned: map[string][]int{}, Replicas: map[string]int{}, Wish: g.inPlay(p.Wish), Feed: []FeedView{}, Matches: []MatchView{},
 		Trades: []TradeView{}, Invites: []InviteView{}, Proposals: []ProposalView{}, Cards: []CardView{},
 		Appear:  g.appearances(p),
 		Leaders: g.leaderboard(pid),
@@ -322,32 +343,36 @@ func (g *Game) PlayerView(pid string) (View, bool) {
 	v.Me.BoosterSize, v.Me.PerCycle = boosterSize, boostersPerCycle
 	if start, n := cycleOf(p, now); n > 0 {
 		v.Me.Cycle, v.Me.CycleEnd = n, start.Add(boosterCycle)
-		v.LastDraw = p.LastDraw // dernier tirage du cycle (« Revoir mon tirage »)
+		for _, pl := range p.LastDraw { // dernier tirage du cycle (« Revoir mon tirage »), sans les cartes retirées depuis
+			if g.playable(pl.Card) {
+				v.LastDraw = append(v.LastDraw, pl)
+			}
+		}
 	}
 	if v.Me.NextBooster.IsZero() {
 		v.Me.NextBooster = now
 	}
 	v.Rewards = g.rewardsView(p, now)
-	// Cartes en jeu (et celles retirées que le joueur possède encore).
+	// Cartes en jeu. Une carte retirée (par l'administration, ou après un accord retiré) est masquée
+	// pour tout le monde : ni dans les collections, ni dans le décompte, ni dans les échanges. Les
+	// exemplaires restent dans les données : « Remettre en jeu » les rend à leurs propriétaires.
 	for _, w := range g.st.Waves {
 		if !w.Printed {
 			continue
 		}
 		for _, id := range w.Cards {
-			c := g.st.Cards[id]
-			if c == nil || (c.Status == StatusRemoved && len(p.Owned[id]) == 0 && p.Replicas[id] == 0) {
-				continue
+			if g.playable(id) {
+				v.Cards = append(v.Cards, g.cardView(g.st.Cards[id], pid))
 			}
-			v.Cards = append(v.Cards, g.cardView(c, pid))
 		}
 	}
 	for id, serials := range p.Owned {
-		if len(serials) > 0 {
+		if len(serials) > 0 && g.playable(id) {
 			v.Owned[id] = serials
 		}
 	}
 	for id, n := range p.Replicas {
-		if n > 0 {
+		if n > 0 && g.playable(id) {
 			v.Replicas[id] = n
 		}
 	}
@@ -439,7 +464,13 @@ func (g *Game) PlayerView(pid string) (View, bool) {
 	v.Matches = g.matches(p, now)
 	for i := len(p.Trades) - 1; i >= 0 && len(v.Trades) < 10; i-- {
 		t := p.Trades[i]
-		v.Trades = append(v.Trades, TradeView{With: g.pseudo(t.With), Gave: t.Gave, Got: t.Got, At: t.At})
+		// Listes jamais nulles : un cadeau (rien en retour) s'écrivait « null » et la page des
+		// échanges ne s'affichait plus du tout (3.1.3).
+		tv := TradeView{With: g.pseudo(t.With), Gave: append([]Copy{}, t.Gave...), Got: append([]Copy{}, t.Got...), At: t.At}
+		if tv.With == "" {
+			tv.With = "Ancien joueur"
+		}
+		v.Trades = append(v.Trades, tv)
 	}
 	for _, inv := range g.trades.invitesFor(pid, now) {
 		inv.From = g.pseudo(inv.From)
@@ -452,11 +483,13 @@ func (g *Game) PlayerView(pid string) (View, bool) {
 func (g *Game) matches(p *Player, now time.Time) []MatchView {
 	wish := map[string]bool{}
 	for _, id := range p.Wish {
-		wish[id] = true
+		if g.playable(id) {
+			wish[id] = true
+		}
 	}
 	doubles := map[string]bool{}
 	for id, s := range p.Owned {
-		if len(s) >= 2 {
+		if len(s) >= 2 && g.playable(id) {
 			doubles[id] = true
 		}
 	}

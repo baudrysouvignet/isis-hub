@@ -70,7 +70,7 @@ const (
 	StatusAccepted = "accepted" // validée : passera au jury
 	StatusBlocked  = "blocked"  // bloquée par un administrateur (motif et message à l'auteur)
 	StatusPrinted  = "printed"  // imprimée dans une vague, en jeu
-	StatusRemoved  = "removed"  // retirée du jeu après signalements (les exemplaires restent)
+	StatusRemoved  = "removed"  // retirée du jeu (administration, ou accord retiré) : masquée pour tout le monde, les exemplaires restent dans les données
 )
 
 // Card : une proposition, puis une carte imprimée.
@@ -120,6 +120,10 @@ type Card struct {
 
 	// Personnes sur la photo et leur accord (consent.go).
 	Tags []Tag `json:"tags,omitempty"`
+	// Accord retiré (ou refusé) par une personne sur la photo d'une carte déjà validée : l'administration
+	// en est prévenue (bandeau de la console) jusqu'à ce qu'elle le marque vu.
+	Withdrawn     time.Time `json:"withdrawn,omitzero"`
+	WithdrawnSeen bool      `json:"withdrawnSeen,omitempty"`
 }
 
 // Report : signalement d'une carte en jeu.
@@ -141,9 +145,10 @@ type Pull struct {
 type Pack struct {
 	ID     string    `json:"id"`
 	Size   int       `json:"size"`           // cartes
-	Kind   string    `json:"kind"`           // rank : place au classement d'un soir ; all : participation
+	Kind   string    `json:"kind"`           // rank : place au classement d'un soir ; all : participation ; top : podium « Depuis le début » (top.go)
 	Day    string    `json:"day,omitempty"`  // soir du classement (jour calendaire, Paris)
-	Rank   int       `json:"rank,omitempty"` // place ce soir-là
+	Rank   int       `json:"rank,omitempty"` // place ce soir-là (top : place au podium « Depuis le début »)
+	Epic   bool      `json:"epic,omitempty"` // une épique garantie (top.go)
 	Until  time.Time `json:"until"`
 	Opened time.Time `json:"opened,omitzero"`
 }
@@ -280,6 +285,7 @@ type state struct {
 	Used     int64                `json:"used"`               // octets d'images gardés
 	Mailing  Mailing              `json:"mailing,omitzero"`   // mails d'accord (consent.go)
 	Tracks   []*Track             `json:"tracks,omitempty"`   // bibliothèque de musiques (media.go)
+	TopAt    time.Time            `json:"topAt,omitzero"`     // boosters du podium « Depuis le début » donnés (top.go, une seule fois)
 }
 
 func defaultSeason() Season {

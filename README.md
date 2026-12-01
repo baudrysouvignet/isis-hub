@@ -437,6 +437,14 @@ c'est dans le jeu que la personne donne son accord.
    (motif en un geste, touches 1 à 7), passage seul à la suivante, compteur restant et « Annuler »
    de la dernière décision (touche Z : la carte revient à valider, tant qu'aucun mail d'accord n'est
    parti et que le jury ne l'a pas classée).
+   **Deck** (depuis la 3.1.3) : toutes les cartes imprimées, par vague et numéro, avec une recherche
+   (titre, auteur, numéro), en jeu ou retirées. **Retirer du jeu** masque la carte pour tout le monde,
+   même chez celles et ceux qui l'ont déjà tirée : collections, décompte de la vague, « Je cherche »,
+   échanges (refusée sur la table, même déjà posée) et tirage. Les exemplaires restent enregistrés :
+   « Remettre en jeu » les rend à leurs propriétaires, tant que la photo n'est pas effacée (30 jours).
+   **Accord retiré** : quand une personne sur la photo refuse ou retire son accord, même pour une
+   carte déjà en jeu et tirée, la carte est retirée (ou bloquée) aussitôt et un bandeau prévient
+   l'administration en haut de la console (exemplaires tirés, joueurs qui l'avaient), jusqu'à « Vu ».
 4. **Jury** : pendant ses dates, une série de « Tu préfères ? » par jour (5 cartes validées, 7 duels
    au plus, auteurs masqués, jamais les siennes ; 7 séries au plus). Une série envoyée est close :
    le serveur ne renvoie plus ses cartes ni l'ordre choisi, et refuse de la reclasser. **Aperçu de l'impression** : cartes classées par le jury, rareté
@@ -485,6 +493,15 @@ c'est dans le jeu que la personne donne son accord.
    Avant le lancement, l'administration peut **essayer une ouverture** (booster du jour ou bonus,
    avec une réplique) depuis la page d'attente : raretés inventées, rien n'est enregistré.
    Rythme des raretés simulé (110 boosters par jour) : `TCG_SIM=1 go test ./internal/tcg/ -run TestDropRates -v`.
+   **Podium « Depuis le début »** (3.1.3, `internal/tcg/top.go`) : une seule fois, à l'installation de
+   la version (jeu en cours), les trois premiers du classement des créateurs depuis le début reçoivent
+   un booster bonus avec **une épique garantie** : 5 cartes pour le 1er, 4 pour le 2e, 3 pour le 3e
+   (ex æquo : même booster), valable 7 jours. Les autres cartes se tirent au taux habituel, de toute
+   rareté ; l'épique est un exemplaire numéroté libre, de préférence d'une carte que le joueur n'a
+   pas, sinon une réplique d'épique. La date du don (`topAt`) empêche de le refaire. Simulation
+   (`TCG_SIM=1 go test ./internal/tcg/ -run TestTopPodiumSimulation -v`, 90 joueurs, 30 tirages) :
+   le podium passe de 2 à 3 épiques en moyenne au jour 20, les autres joueurs ne perdent rien de
+   mesurable (−0,04 épique), et les 3 épiques garanties prennent moins de 2 % du stock d'épiques.
 9. **Vidéo et musique** (`internal/tcg/media.go`), seulement pour les vagues où l'administration
    les ouvre : une **vidéo de 2 s** à la place de la photo (découpée et recadrée dans la page,
    640 × 480, 800 kbit/s, MP4 ou WebM, **sans son** ; environ 170 Ko, la photo de la carte est sa

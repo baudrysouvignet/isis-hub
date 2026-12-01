@@ -76,6 +76,9 @@ type Game struct {
 	Blobs  Blobs
 	// IsAdmin : identifiant universitaire listé dans ADMIN_USERS (envoi des mails d'accord).
 	IsAdmin func(login string) bool
+	// TopPodium : donner une fois les boosters du podium « Depuis le début » (top.go). Activé par le
+	// serveur seulement.
+	TopPodium bool
 	// Recovered : sauvegarde reprise au démarrage (tcg.json absent ou abîmé), "" sinon.
 	Recovered  string
 	lastBackup string
@@ -334,6 +337,7 @@ func (g *Game) Tick() {
 			g.printWave(w, now)
 		}
 	}
+	g.grantTop(now)
 	for k, s := range g.st.Sessions {
 		if now.After(s.Expires) {
 			delete(g.st.Sessions, k)

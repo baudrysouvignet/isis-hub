@@ -64,13 +64,13 @@ export function renderTrade(ctx) {
     const ul = h('ul.ttr-match');
     for (const inv of st.invites) {
       const b = tbtn('Rejoindre', 'arrow', 'tbtn--sm tbtn--primary', () => joinTradeCode(ctx, inv.code));
-      ul.append(h('li', {}, h('span.tav', { text: inv.from.slice(0, 2).toUpperCase() }), h('div.ttr-m-t', {}, h('b', { text: inv.from }), h('span', { text: `code ${inv.code} · expire dans ${Math.max(1, Math.round((new Date(inv.expires) - Date.now()) / 60000))} min` })), b));
+      ul.append(h('li', {}, h('span.tav', { text: (inv.from || '?').slice(0, 2).toUpperCase() }), h('div.ttr-m-t', {}, h('b', { text: inv.from }), h('span', { text: `code ${inv.code} · expire dans ${Math.max(1, Math.round((new Date(inv.expires) - Date.now()) / 60000))} min` })), b));
     }
     left.append(ul);
   }
 
   // Correspondances : ils ont des cartes de « Je cherche », ou cherchent mes doubles.
-  const doubles = Object.entries(st.owned).filter(([, s]) => s.length > 1);
+  const doubles = Object.entries(st.owned ?? {}).filter(([id, s]) => s?.length > 1 && ctx.card(id));
   left.append(h('h2.tco-sec-h', {}, h('span', { text: 'Ils ont ce que tu cherches' }), h('small', { text: `d’après ta liste (${st.wish.length}) et tes doubles` })));
   if (st.matches.length) {
     const ul = h('ul.ttr-match');
@@ -102,8 +102,11 @@ export function renderTrade(ctx) {
   if (st.trades.length) {
     const ul = h('ul.ttr-hist');
     for (const t of st.trades) {
-      const names = (list) => list.map((x) => `« ${ctx.card(x.card)?.title ?? 'carte'} »`).join(', ') || 'rien';
-      ul.append(h('li', {}, h('span.tav.tav--sm', { text: t.with.slice(0, 2).toUpperCase() }), h('span', {}, h('b', { text: t.with }), ` · ${dateShort(t.at)} · tu as donné ${names(t.gave)}, reçu ${names(t.got)}`)));
+      // Un cadeau (rien en retour) arrivait avec une liste « null » : la page ne s'affichait plus du
+      // tout pour ces joueurs (3.1.3). Une carte retirée du jeu depuis : « une carte retirée ».
+      const names = (list) => (list ?? []).map((x) => (ctx.card(x.card) ? `« ${ctx.card(x.card).title} »` : 'une carte retirée')).join(', ') || 'rien';
+      const who = t.with || 'Ancien joueur';
+      ul.append(h('li', {}, h('span.tav.tav--sm', { text: who.slice(0, 2).toUpperCase() }), h('span', {}, h('b', { text: who }), ` · ${dateShort(t.at)} · tu as donné ${names(t.gave)}, reçu ${names(t.got)}`)));
     }
     root.append(h('section.ttr-sec', {}, h('h2.tco-sec-h', {}, h('span', { text: 'Historique' })), ul));
   }

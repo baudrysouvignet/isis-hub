@@ -224,18 +224,25 @@ func TestConsentWithdrawnOnPrintedCard(t *testing.T) {
 	if c := g.st.Cards[id]; c.Status != StatusRemoved || c.Reason != "personne" {
 		t.Fatalf("carte après retrait d'accord : %s %s", c.Status, c.Reason)
 	}
+	// Depuis la 3.1.3 : masquée pour tout le monde, même pour qui l'a tirée ; l'exemplaire reste dans
+	// les données. L'administration est prévenue.
 	v, _ := g.PlayerView(cam)
-	found := false
 	for _, c := range v.Cards {
 		if c.ID == id {
-			found = true
-			if c.Title != "Accord retiré" || c.Img != "" || c.Thumb != "" || !c.Consent {
-				t.Fatalf("exemplaire après retrait d'accord : %+v", c)
-			}
+			t.Fatalf("carte encore montrée après retrait d'accord : %+v", c)
 		}
 	}
-	if !found || len(v.Owned[id]) != 1 {
-		t.Fatal("l'exemplaire doit rester dans la collection")
+	if len(v.Owned[id]) != 0 || len(g.st.Players[cam].Owned[id]) != 1 {
+		t.Fatal("masquée dans la vue, gardée dans les données")
+	}
+	if o := g.AdminOverview(); len(o.Withdrawn) != 1 || o.Withdrawn[0].ID != id || o.Withdrawn[0].Status != StatusRemoved || o.Withdrawn[0].Holders != 1 {
+		t.Fatalf("alerte de l'administration : %+v", o.Withdrawn)
+	}
+	if err := g.ModerateCard(id, Moderate{Action: "seen"}); err != nil {
+		t.Fatal(err)
+	}
+	if o := g.AdminOverview(); len(o.Withdrawn) != 0 {
+		t.Fatal("alerte encore là après « Vu »")
 	}
 	if g.ImageShown(g.st.Cards[id].Img) {
 		t.Fatal("photo encore servie")
