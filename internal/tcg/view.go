@@ -493,10 +493,12 @@ func (g *Game) matches(p *Player, now time.Time) []MatchView {
 			doubles[id] = true
 		}
 	}
+	// Jamais nulle : des doubles sans correspondance renvoyaient « null » et la page des échanges
+	// ne s'affichait plus (3.1.4).
+	out := []MatchView{}
 	if len(wish) == 0 && len(doubles) == 0 {
-		return []MatchView{}
+		return out
 	}
-	var out []MatchView
 	for _, q := range g.st.Players {
 		if q.ID == p.ID || now.Sub(q.Seen) > 30*24*time.Hour {
 			continue

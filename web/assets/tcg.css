@@ -2165,3 +2165,6 @@ html:not(.tcg-veil) .tc-art .tc-vid { transition: filter .35s ease; }
 .app.is-tcg .menu-item--hub { display: flex; }
 .app.is-tcg .menu-item--tcg { display: none; }
 .tad-withdrawn-at { display: block; margin-top: 2px; opacity: .75; font-size: 12px; }
+
+/* Écran de secours d'une page qui n'a pas pu s'afficher : le détail technique, pour un signalement. */
+.tcg-oops-d { margin-top: 18px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; opacity: .62; overflow-wrap: anywhere; }

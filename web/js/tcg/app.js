@@ -87,7 +87,15 @@ export function createTCG(o) {
   // ---------------------------------------------------------------- données
   const phase = () => (st ?? pub)?.phase ?? 'off';
   const data = () => st ?? pub;
+  // Listes et tables toujours présentes : une seule liste « null » venue du serveur empêchait toute
+  // une page de s'afficher (les échanges, 3.1.4).
+  const LISTS = ['cards', 'wish', 'proposals', 'feed', 'matches', 'trades', 'invites', 'appear', 'tracks'];
   function setState(next) {
+    if (next) {
+      for (const k of LISTS) next[k] ??= [];
+      next.owned ??= {};
+      next.replicas ??= {};
+    }
     st = next;
     cards.clear();
     for (const c of st?.cards ?? []) cards.set(c.id, c);
@@ -452,7 +460,7 @@ export function createTCG(o) {
       console.error(err);
       const retry = tbtn('Réessayer', 'loop', 'tbtn--primary', () => refresh());
       const home = tbtn('Accueil du jeu', 'back', 'tbtn--ghost', () => go('home'));
-      content = h('section.tco-empty.tcg-oops', {}, h('h2.tv-h1', { text: 'Cette page n’a pas pu s’afficher' }), h('p.thelp', { text: 'Réessaie dans un instant. Si ça recommence, dis-le nous avec « Une idée ? ».' }), h('div.tdet-acts', {}, retry, view === 'home' ? null : home));
+      content = h('section.tco-empty.tcg-oops', {}, h('h2.tv-h1', { text: 'Cette page n’a pas pu s’afficher' }), h('p.thelp', { text: 'Réessaie dans un instant. Si ça recommence, dis-le nous avec « Une idée ? » et une capture de cet écran.' }), h('div.tdet-acts', {}, retry, view === 'home' ? null : home), h('p.tcg-oops-d', { text: `Détail : ${String(err?.message ?? err).slice(0, 160)}` }));
     }
     wrap.dataset.v = p === 'soon' ? 'soon' : view;
     wrap.replaceChildren(content);

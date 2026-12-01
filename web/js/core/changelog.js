@@ -18,6 +18,20 @@
 
 export const CHANGELOG = [
   {
+    version: '3.1.4',
+    date: '2026-12-01',
+    title: 'Corrections',
+    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
+    short: ['Corrections et petites améliorations.'],
+    details: ['Corrections et petites améliorations.'],
+    onlyDetails: {
+      tcg: [
+        'TCG · Échanges : la page s’ouvre de nouveau pour les joueurs qui ont des doubles sans personne en face (elle affichait « Cette page n’a pas pu s’afficher »).',
+        'TCG · Si une page du jeu ne peut pas s’afficher, elle montre un court détail technique : joins une capture à « Une idée ? ».',
+      ],
+    },
+  },
+  {
     version: '3.1.3',
     date: '2026-12-01',
     title: 'Corrections',

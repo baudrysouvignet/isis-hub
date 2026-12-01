@@ -75,8 +75,10 @@ export function renderTrade(ctx) {
   if (st.matches.length) {
     const ul = h('ul.ttr-match');
     for (const m of st.matches) {
-      const has = m.has.length ? `a ${plural(m.has.length, 'carte')} de ta liste` : 'n’a rien de ta liste';
-      const wants = m.wants.length ? ` · cherche ${plural(m.wants.length, 'de tes doubles', 'de tes doubles')}` : '';
+      const nHas = m.has?.length ?? 0;
+      const nWants = m.wants?.length ?? 0;
+      const has = nHas ? `a ${plural(nHas, 'carte')} de ta liste` : 'n’a rien de ta liste';
+      const wants = nWants ? ` · cherche ${plural(nWants, 'de tes doubles', 'de tes doubles')}` : '';
       const b = tbtn('Inviter', 'qr', 'tbtn--sm', () => startTrade(ctx, m));
       ul.append(h('li', {}, h('span.tav', { text: m.initials }), h('div.ttr-m-t', {}, h('b', { text: m.pseudo }), h('span', { text: has + wants })), b));
     }
