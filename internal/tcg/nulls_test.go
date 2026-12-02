@@ -3,6 +3,7 @@ package tcg
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -67,6 +68,10 @@ func TestViewsHaveNoNullLists(t *testing.T) {
 			ids = append(ids, id)
 		}
 	}
+	// Une commune d'abord : le cadeau (rien en retour) n'est permis que pour une petite valeur (3.2.3).
+	sort.Slice(ids, func(i, j int) bool {
+		return g.st.Cards[ids[i]].Rarity.tier() < g.st.Cards[ids[j]].Rarity.tier() || (g.st.Cards[ids[i]].Rarity == g.st.Cards[ids[j]].Rarity && ids[i] < ids[j])
+	})
 	g.st.Players[a].Owned[ids[0]] = []int{0, 0}
 	g.st.Players[a].Wish = []string{ids[1]}
 	delete(g.st.Players[b].Owned, ids[1])

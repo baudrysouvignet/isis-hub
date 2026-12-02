@@ -100,6 +100,9 @@ func Open(dir, pepper string, blobs Blobs) (*Game, error) {
 	return OpenWithKey(dir, key, blobs)
 }
 
+// KeyHex : la clé du jeu, en hexadécimal (TCG_KEY du nouveau site).
+func (g *Game) KeyHex() string { return hex.EncodeToString(g.key) }
+
 // GameKey : la clé du jeu (32 octets), tirée de VAULT_PEPPER comme dans Open. C'est elle, et non le
 // poivre, que le nouveau site du jeu reçoit (TCG_KEY) : mêmes empreintes, donc mêmes comptes.
 func GameKey(dir, pepper string) ([]byte, error) { return playerKey(dir, pepper) }

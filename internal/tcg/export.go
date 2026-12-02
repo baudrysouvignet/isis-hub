@@ -146,6 +146,27 @@ func exportPath(p string) bool {
 
 // Export écrit l'archive du jeu rangé dans `dir` (DATA_DIR). `storage` : « local » ou « r2 ».
 func Export(dir string, key []byte, storage string, w io.Writer, now time.Time) (Manifest, error) {
+	return exportWith(dir, key, storage, w, now, nil)
+}
+
+// ExportTo : l'archive du jeu en cours, pour l'administration (téléchargement). tcg.json est
+// d'abord écrit (Flush). Les images rangées ailleurs que dans le dossier (R2) sont ajoutées à
+// l'archive : elle se suffit à elle-même, et s'importe telle quelle sur un poste de développement.
+func (g *Game) ExportTo(w io.Writer, now time.Time) (Manifest, error) {
+	if err := g.Flush(); err != nil {
+		return Manifest{}, err
+	}
+	storage := "local"
+	var fetch func(string) ([]byte, error)
+	if g.Blobs != nil {
+		storage, fetch = g.Blobs.Kind(), g.Blobs.Get
+	}
+	return exportWith(filepath.Dir(g.path), g.key, storage, w, now, fetch)
+}
+
+// exportWith : Export ; `fetch` (facultatif) va chercher les images citées qui ne sont pas dans le
+// dossier (stockage R2). Une image introuvable est laissée de côté (BlobsIn le dit).
+func exportWith(dir string, key []byte, storage string, w io.Writer, now time.Time, fetch func(string) ([]byte, error)) (Manifest, error) {
 	m := Manifest{Format: exportFormat, Created: now.UTC(), KeyCheck: KeyCheck(key), Storage: storage, Files: []ExportFile{}}
 	raw, err := os.ReadFile(filepath.Join(dir, "tcg.json"))
 	if err != nil {
@@ -215,6 +236,24 @@ func Export(dir string, key []byte, storage string, w io.Writer, now time.Time) 
 			return m, err
 		}
 		if cited[filepath.Base(rel)] {
+			m.BlobsIn++
+			delete(cited, filepath.Base(rel))
+		}
+	}
+	if fetch != nil { // images restantes : dans le stockage (R2), copiées dans l'archive
+		names := make([]string, 0, len(cited))
+		for n := range cited {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			data, err := fetch(n)
+			if err != nil {
+				continue
+			}
+			if err := add("tcg-img/"+n[:2]+"/"+n, bytes.NewReader(data), int64(len(data)), now); err != nil {
+				return m, err
+			}
 			m.BlobsIn++
 		}
 	}

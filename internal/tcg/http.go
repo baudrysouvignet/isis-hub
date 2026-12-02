@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"regexp"
@@ -689,6 +690,20 @@ func (s *Service) serveAdmin(w http.ResponseWriter, r *http.Request, action stri
 	switch {
 	case action == "overview" && r.Method == http.MethodGet:
 		reply(w, http.StatusOK, s.Game.AdminOverview())
+	case action == "export" && r.Method == http.MethodGet:
+		// L'archive du jeu (tcg.json, sauvegardes du jour, images), à télécharger quand on veut :
+		// elle s'importe dans le nouveau site du jeu (isis-tcg import). Sans la clé du jeu (« key »).
+		now := time.Now()
+		w.Header().Set("Content-Type", "application/gzip")
+		w.Header().Set("Content-Disposition", `attachment; filename="isis-tcg-`+now.In(Paris).Format("20060102-1504")+`.tar.gz"`)
+		w.Header().Set("Cache-Control", "no-store")
+		if _, err := s.Game.ExportTo(w, now); err != nil {
+			log.Printf("tcg : export interrompu : %v", err)
+		}
+	case action == "key" && r.Method == http.MethodGet:
+		// La clé du jeu (TCG_KEY du nouveau site) : à part de l'archive, à l'administration seulement.
+		w.Header().Set("Cache-Control", "no-store")
+		reply(w, http.StatusOK, map[string]string{"key": s.Game.KeyHex(), "check": KeyCheck(s.Game.key)})
 	case action == "tracks" && r.Method == http.MethodGet:
 		w.Header().Set("Cache-Control", "no-store")
 		reply(w, http.StatusOK, s.Game.AdminTracks())

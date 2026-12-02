@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -301,19 +302,32 @@ func liveGame(t *testing.T) (*Game, *clock, []string) {
 	return g, clk, []string{a, b}
 }
 
+// aCommune : un exemplaire d'une commune que le joueur possède.
+func aCommune(t *testing.T, g *Game, p *Player) Copy {
+	t.Helper()
+	ids := make([]string, 0, len(p.Owned))
+	for id := range p.Owned {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if g.st.Cards[id].Rarity == Commune {
+			return Copy{id, p.Owned[id][0]}
+		}
+	}
+	t.Fatal("aucune commune")
+	return Copy{}
+}
+
 func TestTrade(t *testing.T) {
 	g, _, ps := liveGame(t)
 	a, b := ps[0], ps[1]
 	g.OpenBooster(a)
 	g.OpenBooster(b)
 	pa, pb := g.st.Players[a], g.st.Players[b]
-	var ga, gb Copy
-	for id, s := range pa.Owned {
-		ga = Copy{id, s[0]}
-	}
-	for id, s := range pb.Owned {
-		gb = Copy{id, s[0]}
-	}
+	// Des communes : un cadeau d'une commune et un échange commune contre commune sont toujours
+	// équilibrés (3.2.3).
+	ga, gb := aCommune(t, g, pa), aCommune(t, g, pb)
 	code, _, err := g.NewTrade(a, b)
 	if err != nil {
 		t.Fatal(err)
@@ -650,5 +664,80 @@ func TestHTTPFlow(t *testing.T) {
 	}
 	if w := do("POST", "/api/tcg/booster", "", cookie, nil); w.Code != 409 {
 		t.Fatal("booster avant le lancement")
+	}
+}
+
+// Échanges équilibrés par rareté (3.2.3) : une légendaire vaut 2 épiques, une épique 3 rares, une
+// rare 4 communes. L'écart permis : un quart du plus gros côté, ou 3 communes.
+func TestTradeBalancedByRarity(t *testing.T) {
+	g, _, ps := liveGame(t)
+	a, b := ps[0], ps[1]
+	g.mu.Lock()
+	var ids []string
+	for id, c := range g.st.Cards {
+		if c.Status == StatusPrinted {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	if len(ids) < 4 {
+		g.mu.Unlock()
+		t.Fatalf("%d cartes imprimées", len(ids))
+	}
+	leg, ep1, ep2, com := ids[0], ids[1], ids[2], ids[3]
+	for id, r := range map[string]Rarity{leg: Legendaire, ep1: Epique, ep2: Epique, com: Commune} {
+		g.st.Cards[id].Rarity = r
+	}
+	g.st.Players[a].Owned = map[string][]int{leg: {1}}
+	g.st.Players[b].Owned = map[string][]int{ep1: {1}, ep2: {1}, com: {1}}
+	g.mu.Unlock()
+	code, _, _ := g.NewTrade(a, "")
+	if err := g.JoinTrade(b, code); err != nil {
+		t.Fatal(err)
+	}
+	L, E1, E2, C := Copy{leg, 1}, Copy{ep1, 1}, Copy{ep2, 1}, Copy{com, 1}
+	table := func(mine, theirs []Copy) (TradeState, error) {
+		if err := g.SetOffer(a, code, mine); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.SetOffer(b, code, theirs); err != nil {
+			t.Fatal(err)
+		}
+		st, _, _ := g.TradeView(a, code)
+		return st, g.SetReady(a, code, st.OfferV, true)
+	}
+	for _, c := range []struct {
+		name         string
+		mine, theirs []Copy
+		ok           bool
+	}{
+		{"une légendaire contre une épique", []Copy{L}, []Copy{E1}, false},
+		{"une légendaire offerte", []Copy{L}, nil, false},
+		{"une légendaire contre une épique et une commune", []Copy{L}, []Copy{E1, C}, false},
+		{"une commune reçue en cadeau", nil, []Copy{C}, true},
+		{"une légendaire contre deux épiques et une commune", []Copy{L}, []Copy{E1, E2, C}, true},
+		{"une légendaire contre deux épiques", []Copy{L}, []Copy{E1, E2}, true},
+	} {
+		st, err := table(c.mine, c.theirs)
+		if (err == nil) != c.ok || st.Fair != c.ok {
+			t.Fatalf("%s : erreur %v, équilibré %v (valeurs %d / %d, écart permis %d)", c.name, err, st.Fair, st.Me.Value, st.Them.Value, st.Gap)
+		}
+		if !c.ok && !strings.Contains(err.Error(), "déséquilibré") {
+			t.Fatalf("%s : message %q", c.name, err)
+		}
+	}
+	// Le dernier cas est équilibré : l'autre valide, l'échange se fait.
+	st, _, _ := g.TradeView(b, code)
+	if st.Me.Value != 24 || st.Them.Value != 24 || st.Values[Rare] != 4 {
+		t.Fatalf("valeurs : %d / %d, %v", st.Me.Value, st.Them.Value, st.Values)
+	}
+	if err := g.SetReady(b, code, st.OfferV, true); err != nil {
+		t.Fatal(err)
+	}
+	if st, _, _ := g.TradeView(a, code); st.Status != "done" {
+		t.Fatalf("statut %q", st.Status)
+	}
+	if v, _ := g.PlayerView(a); len(v.Owned[ep1]) != 1 || len(v.Owned[ep2]) != 1 || len(v.Owned[leg]) != 0 {
+		t.Fatal("cartes non échangées")
 	}
 }

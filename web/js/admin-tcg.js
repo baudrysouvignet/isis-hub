@@ -389,6 +389,7 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
       statsBox,
       h('details.tad-box', { open: !s.enabled || !first }, h('summary', {}, ic('pen'), 'Réglages de la saison'), season),
       adventBox(),
+      exportBox(),
       moveBox(),
       rewardsBox,
       h('div.tad-box', {}, h('h3.tad-sub', { text: 'Vagues' }), waves.length ? wl : h('p.tad-help', { text: 'Aucune vague : crée la vague 1 pour fixer la date de lancement affichée aux étudiants.' }), h('div.tad-row.tad-row--start', {}, add), pv),
@@ -400,6 +401,69 @@ export function setupTcgAdmin({ root, onCount, onLeave }) {
   // ---------------------------------------------------------------- calendrier de l'Avent
   // Du 1er au 24 décembre (3.2.0) : ce que donne chaque fenêtre, le même pour tous, et combien de
   // joueurs l'ont ouverte (des totaux, jamais qui).
+  // ---------------------------------------------------------------- export du jeu
+  // L'archive du jeu, quand on veut : tcg.json (tout le jeu, en JSON), les sauvegardes du jour et les
+  // images (celles de R2 comprises). Elle s'importe dans le nouveau site du jeu, par exemple sur un
+  // poste de développement (isis-tcg import). La clé du jeu n'est jamais dans l'archive : elle
+  // s'affiche à part, sur demande.
+  function exportBox() {
+    const dl = btn('btn--primary btn--sm', 'Télécharger l’export', 'download', async () => {
+      dl.disabled = true;
+      const label = dl.querySelector('span');
+      label.textContent = 'Préparation…';
+      try {
+        const res = await fetch('api/tcg/admin/export', { headers: { 'X-Hub-Admin': '1' }, credentials: 'same-origin', cache: 'no-store' });
+        if (res.status === 401) {
+          onLeave?.();
+          throw new Error('session terminée');
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-');
+        const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? `isis-tcg-${stamp}.tar.gz`;
+        const url = URL.createObjectURL(blob);
+        const a = h('a', { href: url, download: name, hidden: true });
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        toast(`Export téléchargé : ${name} (${Math.max(1, Math.round(blob.size / 1024))} Ko).`, 'check');
+      } catch (e) {
+        toast(`Export impossible : ${e.message}`, 'alert');
+      } finally {
+        dl.disabled = false;
+        label.textContent = 'Télécharger l’export';
+      }
+    });
+    const keyOut = h('p.tad-key', { hidden: true });
+    const show = btn('btn--ghost btn--sm', 'Afficher la clé du jeu', 'eye', async () => {
+      if (!keyOut.hidden) {
+        keyOut.hidden = true;
+        keyOut.textContent = '';
+        show.querySelector('span').textContent = 'Afficher la clé du jeu';
+        return;
+      }
+      if (!confirm('Afficher la clé du jeu ? Avec elle et l’archive, on peut relier les comptes aux identifiants : ne la colle que dans le TCG_KEY de ton propre site ou de ton poste, jamais à côté de l’archive ni dans un dépôt.')) return;
+      try {
+        const { key } = await tapi('key');
+        keyOut.textContent = key;
+        keyOut.hidden = false;
+        show.querySelector('span').textContent = 'Masquer la clé';
+      } catch (e) {
+        toast(e.message, 'alert');
+      }
+    });
+    return h(
+      'details.tad-box.tad-export',
+      {},
+      h('summary', {}, ic('download'), 'Exporter le jeu'),
+      h('p.tad-help', { text: 'Tout le jeu dans une archive : tcg.json (joueurs, cartes, collections, en JSON), les sauvegardes du jour et les images. Elle s’importe dans le nouveau site d’ISIS TCG (isis-tcg import), par exemple pour essayer la migration sur ton poste. L’archive ne contient aucun identifiant ni adresse : seulement des empreintes.' }),
+      h('div.tad-row.tad-row--start', {}, dl, show),
+      keyOut,
+      h('p.tad-help', { text: 'La clé du jeu (TCG_KEY) est nécessaire pour importer l’archive et retrouver les comptes. Elle reste à part de l’archive.' }),
+    );
+  }
+
   function adventBox() {
     const a = ov?.advent;
     if (!a?.days?.length || (!a.on && !a.cards)) return null;

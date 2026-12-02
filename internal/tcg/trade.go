@@ -2,6 +2,7 @@ package tcg
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"sort"
 	"sync"
@@ -20,6 +21,50 @@ const (
 	tradeMaxSide = 6
 	codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // sans O/0 ni I/1
 )
+
+// Échanges équilibrés par rareté (3.2.3, règle temporaire) : chaque carte vaut un nombre de
+// communes. Une rare vaut 4 communes, une épique 3 rares, une légendaire 2 épiques, une unique
+// 2 légendaires. Pour que personne ne se fasse avoir, l'écart entre les deux côtés ne dépasse pas
+// un quart du plus gros côté, ou 3 communes (petits cadeaux). Vérifié au « prêt » et à l'échange.
+var tradeValue = map[Rarity]int{Commune: 1, Rare: 4, Epique: 12, Legendaire: 24, Unique: 48}
+
+const tradeSlack = 3 // écart toujours permis (en communes)
+
+// offerValue : valeur d'une offre, en communes.
+func (g *Game) offerValue(offer []Copy) int {
+	n := 0
+	for _, c := range offer {
+		v := 1
+		if card := g.st.Cards[c.Card]; card != nil && tradeValue[card.Rarity] > 0 {
+			v = tradeValue[card.Rarity]
+		}
+		n += v
+	}
+	return n
+}
+
+// tradeGap : l'écart permis pour deux offres de valeurs a et b.
+func tradeGap(a, b int) int {
+	return max(tradeSlack, max(a, b)/4)
+}
+
+// tradeFair : les deux offres sont-elles assez proches ?
+func tradeFair(a, b int) bool {
+	gap := a - b
+	if gap < 0 {
+		gap = -gap
+	}
+	return gap <= tradeGap(a, b)
+}
+
+func (g *Game) unfairErr(t *trade, pid string) error {
+	me, them := t.side(pid)
+	a, b := g.offerValue(me.offer), g.offerValue(them.offer)
+	if a > b {
+		return userErr(http.StatusConflict, "Échange déséquilibré : tu donnes %d, tu reçois %d (écart permis : %d). Ajoute-lui des cartes, ou retire des tiennes.", a, b, tradeGap(a, b))
+	}
+	return userErr(http.StatusConflict, "Échange déséquilibré : tu donnes %d, tu reçois %d (écart permis : %d). Ajoute des cartes de ton côté.", a, b, tradeGap(a, b))
+}
 
 type tradeSide struct {
 	player string
@@ -178,6 +223,7 @@ type TradeSideView struct {
 	Offer    []TradeCard `json:"offer"`
 	Ready    bool        `json:"ready"`
 	Wish     []string    `json:"wish,omitempty"` // ce qu'il cherche (pour le sélecteur)
+	Value    int         `json:"value"`          // valeur de l'offre, en communes
 }
 
 // TradeState : la table, vue par l'un des deux joueurs.
@@ -191,10 +237,14 @@ type TradeState struct {
 	Them    *TradeSideView `json:"them,omitempty"`
 	Gave    []Copy         `json:"gave,omitempty"`
 	Got     []Copy         `json:"got,omitempty"`
+	// Équilibre par rareté : l'écart permis, et si la table le respecte.
+	Fair   bool           `json:"fair"`
+	Gap    int            `json:"gap"`
+	Values map[Rarity]int `json:"values"`
 }
 
 func (g *Game) sideView(s tradeSide, me string) TradeSideView {
-	v := TradeSideView{Pseudo: g.pseudo(s.player), Initials: Initials(g.pseudo(s.player)), Offer: []TradeCard{}, Ready: s.ready}
+	v := TradeSideView{Pseudo: g.pseudo(s.player), Initials: Initials(g.pseudo(s.player)), Offer: []TradeCard{}, Ready: s.ready, Value: g.offerValue(s.offer)}
 	for _, c := range s.offer {
 		if card := g.st.Cards[c.Card]; card != nil {
 			v.Offer = append(v.Offer, TradeCard{Card: g.cardView(card, me), Serial: c.Serial})
@@ -226,6 +276,9 @@ func (g *Game) TradeView(pid, code string) (TradeState, <-chan struct{}, error) 
 		tv := g.sideView(*them, pid)
 		s.Them = &tv
 	}
+	s.Values = maps.Clone(tradeValue)
+	s.Gap = tradeGap(s.Me.Value, g.offerValue(them.offer))
+	s.Fair = tradeFair(s.Me.Value, g.offerValue(them.offer))
 	if t.status == "done" && t.result != nil {
 		if pid == t.a.player {
 			s.Gave, s.Got = t.result.Gave, t.result.Got
@@ -342,6 +395,9 @@ func (g *Game) SetReady(pid, code string, offerV int, ready bool) error {
 	if ready && len(t.a.offer)+len(t.b.offer) == 0 {
 		return userErr(http.StatusConflict, "Posez au moins une carte sur la table.")
 	}
+	if ready && !tradeFair(g.offerValue(t.a.offer), g.offerValue(t.b.offer)) {
+		return g.unfairErr(t, pid)
+	}
 	me.ready = ready
 	now := g.now()
 	t.expires = now.Add(tradeIdleTTL)
@@ -364,6 +420,9 @@ func (g *Game) execTrade(t *trade, now time.Time) error {
 	}
 	if !owns(a, t.a.offer) || !owns(b, t.b.offer) {
 		return userErr(http.StatusConflict, "L’un de vous n’a plus une carte de l’offre.")
+	}
+	if !tradeFair(g.offerValue(t.a.offer), g.offerValue(t.b.offer)) {
+		return userErr(http.StatusConflict, "Échange déséquilibré : rééquilibrez la table.")
 	}
 	for _, c := range append(append([]Copy{}, t.a.offer...), t.b.offer...) {
 		if !g.playable(c.Card) { // retirée pendant que la table était ouverte

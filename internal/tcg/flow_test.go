@@ -445,15 +445,8 @@ func TestFullLaunchFlow(t *testing.T) {
 	sarah := players["sarah"]
 	code := hugo.must("POST", "/api/tcg/trade/new", map[string]any{"invite": ""}, 200)["code"].(string)
 	sarah.must("POST", "/api/tcg/trade/join", map[string]any{"code": code}, 200)
-	var give, get Copy
-	for id, s := range hugo.state().Owned {
-		give = Copy{id, s[0]}
-		break
-	}
-	for id, s := range sarah.state().Owned {
-		get = Copy{id, s[0]}
-		break
-	}
+	// Une commune de chaque côté : l'échange est équilibré (échanges par rareté, 3.2.3).
+	give, get := communeOf(t, hugo.state()), communeOf(t, sarah.state())
 	hugo.must("POST", "/api/tcg/trade/"+code+"/offer", map[string]any{"offer": []Copy{give}}, 200)
 	sarah.must("POST", "/api/tcg/trade/"+code+"/offer", map[string]any{"offer": []Copy{get}}, 200)
 	ts := hugo.must("GET", "/api/tcg/trade/"+code+"?v=-1", nil, 200)
@@ -606,4 +599,25 @@ func TestCampusSharedIP(t *testing.T) {
 			p.must("GET", "/api/tcg/public", nil, 200)
 		}
 	}
+}
+
+// communeOf : un exemplaire d'une commune de la collection (la première, par identifiant).
+func communeOf(t *testing.T, v View) Copy {
+	t.Helper()
+	rarity := map[string]Rarity{}
+	for _, c := range v.Cards {
+		rarity[c.ID] = c.Rarity
+	}
+	ids := make([]string, 0, len(v.Owned))
+	for id := range v.Owned {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if rarity[id] == Commune && len(v.Owned[id]) > 0 {
+			return Copy{id, v.Owned[id][0]}
+		}
+	}
+	t.Fatal("aucune commune dans la collection")
+	return Copy{}
 }

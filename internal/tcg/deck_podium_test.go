@@ -81,8 +81,13 @@ func TestGiftTradeHistoryNeverNull(t *testing.T) {
 	a, b := ps[0], ps[1]
 	g.OpenBooster(a)
 	var gift Copy
-	for id, s := range g.st.Players[a].Owned {
-		gift = Copy{id, s[0]}
+	for id, s := range g.st.Players[a].Owned { // un petit cadeau : une commune (3.2.3)
+		if g.st.Cards[id].Rarity == Commune {
+			gift = Copy{id, s[0]}
+		}
+	}
+	if gift.Card == "" {
+		t.Fatal("booster sans commune")
 	}
 	code, _, err := g.NewTrade(a, "")
 	if err != nil {

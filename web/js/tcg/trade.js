@@ -311,8 +311,15 @@ function renderTable(ctx) {
     theirs.append(h('div.ttb-card', {}, el));
   }
   if (!s.them?.offer.length) theirs.append(h('div.ttb-wait', { text: s.them ? `${s.them.pseudo} choisit ses cartes…` : 'En attente…' }));
-  const zones = h('div.ttb-zones', {}, h('section.ttb-zone.ttb-zone--mine', {}, h('h2.ttb-zt', { text: 'Tu donnes' }), mine), h('section.ttb-zone', {}, h('h2.ttb-zt', { text: 'Tu reçois' }), theirs));
+  // Valeur de chaque côté (en communes) : les échanges doivent être à peu près équilibrés (3.2.3).
+  const rule = s.rule !== false; // l'administration peut couper la règle (nouveau site)
+  const worth = (side) => (rule ? h('span.ttb-val', { text: `valeur ${side?.value ?? 0}` }) : null);
+  const zt = (title, side) => h('h2.ttb-zt', {}, h('span', { text: title }), worth(side));
+  const zones = h('div.ttb-zones', {}, h('section.ttb-zone.ttb-zone--mine', {}, zt('Tu donnes', s.me), mine), h('section.ttb-zone', {}, zt('Tu reçois', s.them), theirs));
   root.append(zones);
+  const empty = !s.me.offer.length && !s.them?.offer.length;
+  const fair = s.fair !== false;
+  if (rule && !empty) root.append(balanceLine(s, fair));
   if (active.warn) root.append(h('p.ttb-warn', {}, ic('alert'), active.warn));
 
   // Actions : annuler, maintenir pour échanger (ou retirer son « prêt »).
@@ -320,17 +327,41 @@ function renderTable(ctx) {
     await api.tradeCancel(code).catch(() => {});
     closeTable(ctx);
   });
-  const empty = !s.me.offer.length && !s.them?.offer.length;
   let action;
   if (s.me.ready) {
     action = tbtn(`Prêt·e · en attente de ${s.them?.pseudo ?? 'l’autre'}`, 'check', 'tbtn--lg', () => ready(ctx, s, false));
     action.title = 'Toucher pour annuler ton « prêt »';
   } else {
-    action = holdButton(empty ? 'Posez une carte d’abord' : 'Maintiens pour échanger', () => ready(ctx, s, true));
-    action.disabled = empty || !s.them;
+    action = holdButton(empty ? 'Posez une carte d’abord' : fair ? 'Maintiens pour échanger' : 'Échange déséquilibré', () => ready(ctx, s, true));
+    action.disabled = empty || !s.them || !fair;
   }
-  root.append(h('div.ttb-acts', {}, cancel, action), h('p.thelp.ttb-rule', { text: 'Si quelqu’un modifie son offre, les deux « prêt » sont annulés. Rien ne bouge tant que vous n’avez pas validé tous les deux.' }));
+  root.append(
+    h('div.ttb-acts', {}, cancel, action),
+    h('p.thelp.ttb-rule', { text: 'Si quelqu’un modifie son offre, les deux « prêt » sont annulés. Rien ne bouge tant que vous n’avez pas validé tous les deux.' }),
+    rule ? h('p.thelp.ttb-rule', { text: worthHelp(s.values) }) : null,
+  );
   return root;
+}
+
+/** Équilibre de la table : la valeur de chaque côté, et l'écart permis. */
+function balanceLine(s, fair) {
+  const give = s.me.value ?? 0;
+  const get = s.them?.value ?? 0;
+  if (fair) return h('p.ttb-bal.is-ok', {}, ic('check', 'ic ic--xs'), h('span', { text: `Échange équilibré : ${give} contre ${get}.` }));
+  const fix = give > get ? 'Retire des cartes, ou demande-lui d’en ajouter.' : 'Ajoute des cartes de ton côté.';
+  return h('p.ttb-bal', {}, ic('alert'), h('span', { text: `Échange déséquilibré : tu donnes ${give}, tu reçois ${get} (écart permis : ${s.gap ?? 3}). ${fix}` }));
+}
+
+/** « 1 rare = 4 communes · 1 épique = 3 rares… », d'après les valeurs du serveur. */
+function worthHelp(values) {
+  const v = values ?? { commune: 1, rare: 4, epique: 12, legendaire: 24, unique: 48 };
+  const order = ['commune', 'rare', 'epique', 'legendaire', 'unique'];
+  const parts = [];
+  for (let i = 1; i < order.length; i++) {
+    const n = Math.round((v[order[i]] ?? 0) / (v[order[i - 1]] || 1));
+    if (n > 0) parts.push(`1 ${RLABEL[order[i]].toLowerCase()} = ${plural(n, RLABEL[order[i - 1]].toLowerCase())}`);
+  }
+  return `Valeurs : ${parts.join(' · ')}. L’écart permis est d’un quart du plus gros côté (3 communes au moins).`;
 }
 
 function holdButton(label, onDone) {

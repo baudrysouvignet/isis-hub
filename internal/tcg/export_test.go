@@ -5,7 +5,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/hex"
+	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -248,4 +251,72 @@ func retar(t *testing.T, arch []byte, f func(name string, data []byte) (string, 
 	tw.Close()
 	zw.Close()
 	return buf.Bytes()
+}
+
+// fakeR2 : un stockage d'images ailleurs que dans le dossier (comme R2).
+type fakeR2 struct{ files map[string][]byte }
+
+func (f *fakeR2) Put(name string, data []byte, _ string) error { f.files[name] = data; return nil }
+func (f *fakeR2) Get(name string) ([]byte, error) {
+	if d, ok := f.files[name]; ok {
+		return d, nil
+	}
+	return nil, os.ErrNotExist
+}
+func (f *fakeR2) Delete(name string) error { delete(f.files, name); return nil }
+func (f *fakeR2) Kind() string             { return "r2" }
+
+// L'export depuis l'administration : téléchargeable à tout moment, images de R2 comprises, sans la
+// clé ; l'archive se relit et s'importe telle quelle.
+func TestAdminExportDownload(t *testing.T) {
+	g, clk, dir, _, _ := exportGame(t)
+	os.RemoveAll(filepath.Join(dir, "tcg-img")) // les images sont « dans R2 »
+	g.Blobs = &fakeR2{files: map[string][]byte{imgA: []byte("photo"), imgB: []byte("vignette")}}
+	svc := (&Service{Game: g, IsAdmin: func(r *http.Request) bool { return r.Header.Get("Cookie") == "hub_admin=ok" }, AllowedOrigins: []string{"https://hub.test"}}).Init()
+	get := func(path string, admin bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "https://hub.test"+path, nil)
+		r.Header.Set("X-Hub-Admin", "1")
+		if admin {
+			r.Header.Set("Cookie", "hub_admin=ok")
+		}
+		w := httptest.NewRecorder()
+		svc.ServeHTTP(w, r)
+		return w
+	}
+	if w := get("/api/tcg/admin/export", false); w.Code != 401 {
+		t.Fatalf("export sans administration : %d", w.Code)
+	}
+	if w := get("/api/tcg/admin/key", false); w.Code != 401 {
+		t.Fatalf("clé sans administration : %d", w.Code)
+	}
+	w := get("/api/tcg/admin/export", true)
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/gzip" || !strings.Contains(w.Header().Get("Content-Disposition"), "isis-tcg-") {
+		t.Fatalf("export : %d %v", w.Code, w.Header())
+	}
+	arch := w.Body.Bytes()
+	m, err := VerifyExport(bytes.NewReader(arch), g.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Storage != "r2" || m.BlobsIn != 2 || m.Counts.Blobs != 2 {
+		t.Fatalf("images de R2 dans l'archive : %+v", m)
+	}
+	if bytes.Contains(untar(t, arch), []byte(hex.EncodeToString(g.key))) {
+		t.Fatal("clé dans l'archive")
+	}
+	kw := get("/api/tcg/admin/key", true)
+	var k map[string]string
+	json.Unmarshal(kw.Body.Bytes(), &k)
+	if k["key"] != hex.EncodeToString(g.key) || kw.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("clé : %v", k)
+	}
+	// Importée ailleurs, avec la clé : les images sont là, en local.
+	dir2 := t.TempDir()
+	if _, err := Import(bytes.NewReader(arch), dir2, g.key); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(filepath.Join(dir2, "tcg-img", imgA[:2], imgA)); err != nil || string(data) != "photo" {
+		t.Fatalf("image importée : %q %v", data, err)
+	}
+	_ = clk
 }
