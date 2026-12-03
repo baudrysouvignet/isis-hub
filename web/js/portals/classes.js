@@ -29,6 +29,26 @@ export const projectId = () => data.projectId;
 export const trackLabel = (t) => data.trackLabels[t] ?? t;
 export const LANGUAGES = { chinois: 'Chinois', espagnol: 'Espagnol' };
 
+// ------------------------------------------------------------ semestres (administration)
+
+const semesterIn = (c, day) => (day && c?.semesters?.find((s) => s.start <= day && day <= s.end)) || null;
+
+/** Ressources ADE à lire : celles de la classe, puis celles de ses semestres, chacune une fois. */
+export function resourcesOf(promo) {
+  const c = classOf(promo);
+  return [...new Set([...(c?.resources ?? []), ...(c?.semesters ?? []).flatMap((s) => s.resources ?? [])])];
+}
+
+/** Le semestre de la classe qui contient ce jour (AAAA-MM-JJ), ou null : { n, start, end, stage… }. */
+export const semesterAt = (promo, day) => semesterIn(classOf(promo), day);
+
+/** Règles de la classe pour un cours de ce jour : celles de son semestre, s'il en a (comme rules.go At). */
+function rulesAt(c, day) {
+  const s = semesterIn(c, day);
+  if (!s) return c;
+  return { ...c, common: s.common || c.common, tracks: s.tracks ? { ...c.tracks, ...s.tracks } : c.tracks };
+}
+
 // ------------------------------------------------------------ choix à faire
 
 /** Choix demandés pour une classe : parcours, groupe, langue. */
@@ -138,8 +158,9 @@ function fie5Codes(c, text) {
  * `ev.rawSummary` et `ev.rawDescription` sont les champs ADE bruts (déséchappés).
  */
 export function keep(promo, choice, ev) {
-  const c = classOf(promo);
-  if (!c) return true;
+  const base = classOf(promo);
+  if (!base) return true;
+  const c = rulesAt(base, ev.day);
   const summary = ev.rawSummary ?? '';
   const description = ev.rawDescription ?? '';
   switch (c.filter) {

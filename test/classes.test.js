@@ -58,3 +58,40 @@ test('groupes : seulement les mentions explicites', () => {
   assert.deepEqual(groupsIn('E4-1-DI-1'), []);
   assert.deepEqual(groupsIn('Salle B101'), []);
 });
+
+test('semestres : un cours suit les règles du semestre de son jour (comme le serveur)', async () => {
+  const { semesterAt } = await import('../web/js/portals/classes.js');
+  setClasses({
+    projectId: 10,
+    season: { first: '2026-08-01', last: '2027-08-31' },
+    trackLabels: { ia: 'IA', dev: 'Dev' },
+    classes: {
+      FIE4: {
+        label: 'FIE4', resources: [2732, 2733], filter: 'fie4', common: 'ISIS-FIE4-SEMESTRE7', codeYear: 4, aliases: {},
+        tracks: { ia: ['E4-1-DSIA-1'], dev: ['E4-1-IDSNS-1'] },
+        semesters: [
+          { n: 7, start: '2026-09-01', end: '2027-01-24' },
+          { n: 8, start: '2027-01-25', end: '2027-06-30', common: 'ISIS-FIE4-SEMESTRE8', tracks: { ia: ['E4-2-DSIA-1'] } },
+        ],
+      },
+    },
+  });
+  const ia = { track: 'ia', group: 1 };
+  const ev = (day, s, d = '') => ({ day, rawSummary: s, rawDescription: d });
+  assert.equal(keep('FIE4', ia, ev('2026-10-05', 'E4-1-DSIA-1 Gouvernance')), true, 'S7 : sa matière');
+  assert.equal(keep('FIE4', ia, ev('2026-10-05', 'E4-2-DSIA-1 Base de données')), false, 'S7 : pas celle du S8');
+  assert.equal(keep('FIE4', ia, ev('2027-02-10', 'E4-2-DSIA-1 Base de données')), true, 'S8 : sa matière');
+  assert.equal(keep('FIE4', ia, ev('2027-02-10', 'E4-1-DSIA-1 Gouvernance')), false, 'S8 : plus celle du S7');
+  assert.equal(keep('FIE4', ia, ev('2027-02-10', 'Conférence', 'ISIS-FIE4-SEMESTRE8')), true, 'S8 : cours commun');
+  assert.equal(keep('FIE4', ia, ev('2027-02-10', 'Conférence', 'ISIS-FIE4-SEMESTRE7')), false, 'S8 : repère du S7');
+  assert.equal(keep('FIE4', { track: 'dev', group: 1 }, ev('2027-02-10', 'E4-1-IDSNS-1 Mobile')), true, 'parcours sans règle de S8');
+  assert.equal(semesterAt('FIE4', '2027-01-25')?.n, 8);
+  assert.equal(semesterAt('FIE4', '2026-08-15'), null);
+});
+
+test('semestres : chaque semestre apporte sa ressource ADE, lue une seule fois', async () => {
+  const { resourcesOf } = await import('../web/js/portals/classes.js');
+  setClasses({ classes: { FIA3: { filter: 'all', resources: [], semesters: [{ n: 5, start: '2026-09-01', end: '2027-01-24', resources: [3528] }, { n: 6, start: '2027-01-25', end: '2027-06-30', resources: [3571, 3528] }] }, FIE4: { filter: 'fie4', resources: [2732] } } });
+  assert.deepEqual(resourcesOf('FIA3'), [3528, 3571]);
+  assert.deepEqual(resourcesOf('FIE4'), [2732], 'sans semestre : celles de la classe');
+});

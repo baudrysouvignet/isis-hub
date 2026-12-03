@@ -54,6 +54,7 @@ var Portals = []string{
 	"adecampus.univ-jfc.fr:443", // ADE (emploi du temps)
 	"mail.univ-jfc.fr:443",      // BlueMind (messagerie)
 	"moodle.univ-jfc.fr:443",    // Moodle
+	"alumni.univ-jfc.fr:443",    // Alumni (offres de stage de l'école)
 }
 
 func env(name, def string) string {
@@ -248,8 +249,14 @@ func serve() error {
 	if err != nil {
 		return fmt.Errorf("stages : %w", err)
 	}
+	// Offres de l'école : lues sur Alumni par chaque page ; ici, la dernière vue et les villes situées.
+	stagesOffers, err := stages.OpenOffers(env("DATA_DIR", "data"))
+	if err != nil {
+		return fmt.Errorf("offres de stage : %w", err)
+	}
 	stagesAPI := (&stages.Service{
 		Store:          stagesStore,
+		Offers:         stagesOffers,
 		CASValidate:    cas.Validator(env("CAS_URL", "https://auth.univ-jfc.fr"), cas.ENTService),
 		IsAdmin:        api.IsAdmin,
 		IsAdminUser:    api.IsAdminUser,

@@ -1,7 +1,7 @@
 // Emploi du temps : export iCal anonyme d'ADE (aucune connexion nécessaire).
 
 import { HOSTS } from './config.js';
-import { classOf, projectId, keep } from './classes.js';
+import { classOf, projectId, keep, resourcesOf } from './classes.js';
 import { http } from '../net/http.js';
 import { paris, hhmm } from '../core/dates.js';
 
@@ -173,7 +173,7 @@ export function parseIcal(text) {
 
 const calendarUrl = (promo, query) =>
   `${HOSTS.ade}/jsp/custom/modules/plannings/anonymous_cal.jsp` +
-  `?resources=${classOf(promo).resources.join(',')}&projectId=${projectId()}&calType=ical&${query}`;
+  `?resources=${resourcesOf(promo).join(',')}&projectId=${projectId()}&calType=ical&${query}`;
 
 /** Abonnement d'agenda (lien public d'ADE, lu directement par l'agenda, sans ISIS Hub). */
 export const subscriptionUrl = (promo) => calendarUrl(promo, 'nbWeeks=40');

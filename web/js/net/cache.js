@@ -61,3 +61,15 @@ export function clearCache() {
   clearTimeout(timer);
   persist({});
 }
+
+/** Valeur gardée, même périmée, si elle a moins de `maxAge` ms (affichée en attendant la relecture). */
+export function peek(key, maxAge = Infinity) {
+  const hit = entries[key];
+  return hit && Date.now() - hit.t < maxAge ? hit.v : null;
+}
+
+/** Garde une valeur calculée ici (sans appel au portail). */
+export function put(key, v) {
+  entries[key] = { t: Date.now(), v };
+  scheduleSave();
+}

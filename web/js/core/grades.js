@@ -203,8 +203,8 @@ export function createGrades(def, { saved = null, current = null, today = new Da
   const remaining = (S) => allEvals(S).filter((e) => !has(val(e)));
 
   /**
-   * Semestre en cours : choisi par l'étudiant (« Terminer le semestre » passe au suivant), le
-   * premier par défaut. Plus aucune détection par les dates.
+   * Semestre en cours : choisi par l'étudiant (« Terminer le semestre » passe au suivant), ou
+   * donné par notes.js d'après les dates des semestres de l'administration ; le premier à défaut.
    */
   let currentId = semById(current)?.id ?? G.semesters[0].id;
   const currentSem = () => semById(currentId);

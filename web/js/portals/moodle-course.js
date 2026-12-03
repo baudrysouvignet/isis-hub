@@ -17,6 +17,8 @@ import { parse } from './sanitize.js';
 import { casSessionAlive } from './cas.js';
 import { notSignedInOrDown } from './config.js';
 import { ensureSession, reset as resetSession } from './moodle.js';
+import { classOf } from './classes.js';
+import { paris } from '../core/dates.js';
 
 const MIN = 60e3;
 const HOUR = 60 * MIN;
@@ -414,15 +416,23 @@ export async function fetchFile(ref) {
 // ------------------------------------------------------------------ catalogue et inscription
 
 /**
- * Semestres d'une classe (deux par année : FIE1 → S1 et S2, FIA4 → S7 et S8) et celui en cours
- * (août → janvier : impair ; février → juillet : pair).
+ * Semestres d'une classe (deux par année : FIE1 → S1 et S2, FIA4 → S7 et S8) et celui en cours :
+ * d'après les dates données par l'administration (entre deux semestres : le prochain), sinon
+ * août → janvier : impair ; février → juillet : pair.
  */
 export function semestersOf(promo, date = new Date()) {
   const n = Number(/(\d)/.exec(promo ?? '')?.[1]);
   if (!n) return null;
+  const list = [2 * n - 1, 2 * n];
+  const sems = (classOf(promo)?.semesters ?? []).filter((s) => list.includes(s.n));
+  if (sems.length) {
+    const day = paris(date).key;
+    const now = sems.find((s) => s.start <= day && day <= s.end) ?? sems.find((s) => day < s.start) ?? sems.at(-1);
+    return { list, current: now.n };
+  }
   const m = date.getMonth();
   const odd = m >= 7 || m === 0;
-  return { list: [2 * n - 1, 2 * n], current: odd ? 2 * n - 1 : 2 * n };
+  return { list, current: odd ? 2 * n - 1 : 2 * n };
 }
 
 const CAT_ROOT_RE = /informatique pour la sant/i;

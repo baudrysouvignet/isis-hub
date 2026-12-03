@@ -199,7 +199,7 @@ func Build(text string, c Class, v Variant) (string, int, error) {
 	lines := []string{base, "METHOD:PUBLISH", "X-WR-CALNAME:" + name, "X-PUBLISHED-TTL:PT15M"}
 	count := 0
 	for _, ev := range events {
-		if Keep(c, v.Choice, ev.summary, ev.description) {
+		if Keep(c.At(DayOf(ev.start)), v.Choice, ev.summary, ev.description) {
 			lines = append(lines, ev.raw)
 			count++
 		}
@@ -270,8 +270,9 @@ func (s *Service) adeURL(c Class) string {
 	s.mu.RLock()
 	project, season := s.data.ProjectID, s.data.Season
 	s.mu.RUnlock()
-	ids := make([]string, len(c.Resources))
-	for i, r := range c.Resources {
+	resources := c.AllResources()
+	ids := make([]string, len(resources))
+	for i, r := range resources {
 		ids[i] = strconv.Itoa(r)
 	}
 	return fmt.Sprintf("%s/jsp/custom/modules/plannings/anonymous_cal.jsp?resources=%s&projectId=%d&calType=ical&firstDate=%s&lastDate=%s",
@@ -407,4 +408,30 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	io.WriteString(w, ics)
+}
+
+// paris : l'heure de Paris (changement d'heure compris), pour le jour d'un cours.
+var paris = func() *time.Location {
+	if loc, err := time.LoadLocation("Europe/Paris"); err == nil {
+		return loc
+	}
+	return time.UTC
+}()
+
+// DayOf : le jour (AAAA-MM-JJ, heure de Paris) d'un DTSTART d'ADE (20261203T071500Z, ou sans Z,
+// ou une date seule). Le même que celui de la page (portals/ade.js).
+func DayOf(dtstart string) string {
+	v := dtstart
+	if i := strings.LastIndexByte(v, ':'); i >= 0 { // DTSTART;TZID=…:20261203T081500
+		v = v[i+1:]
+	}
+	if t, err := time.Parse("20060102T150405Z", v); err == nil {
+		return t.In(paris).Format("2006-01-02")
+	}
+	if len(v) >= 8 {
+		if t, err := time.Parse("20060102", v[:8]); err == nil {
+			return t.Format("2006-01-02")
+		}
+	}
+	return ""
 }

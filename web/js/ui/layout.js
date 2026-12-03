@@ -2,6 +2,7 @@
 
 import { $, $$, h, icon, restartClass, motionOK, EASE } from '../core/dom.js';
 import { prefs } from '../core/store.js';
+import { openLayer, closeLayer } from '../core/nav.js';
 import { subscriptionUrl } from '../portals/ade.js';
 import { feedPath, choiceLabel } from '../portals/classes.js';
 
@@ -237,6 +238,14 @@ const syncModalLock = () =>
   document.documentElement.classList.toggle('is-modal', Boolean(document.querySelector('dialog[open]')));
 
 export function modal(dialog, { onOpen, onClose } = {}) {
+  // « Retour » du navigateur ou du téléphone : ferme la fiche au lieu de quitter le Hub (core/nav.js).
+  let layer = null;
+  const leaveLayer = () => {
+    if (!layer) return;
+    const id = layer;
+    layer = null;
+    closeLayer(id);
+  };
   const open = () => {
     if (dialog.open) return;
     closeMenus();
@@ -244,10 +253,15 @@ export function modal(dialog, { onOpen, onClose } = {}) {
     syncModalLock();
     dialog.classList.remove('is-leaving');
     restartClass(dialog, 'is-entering');
+    layer = openLayer(() => {
+      layer = null; // son étape vient de quitter l'historique
+      close();
+    });
     onOpen?.();
   };
   const close = () => {
     if (!dialog.open) return;
+    leaveLayer();
     dialog.classList.remove('is-entering');
     dialog.classList.add('is-leaving');
     let done = false;
@@ -265,7 +279,10 @@ export function modal(dialog, { onOpen, onClose } = {}) {
     e.preventDefault();
     close();
   });
-  dialog.addEventListener('close', syncModalLock); // toute fermeture, même sans passer par close()
+  dialog.addEventListener('close', () => {
+    syncModalLock();
+    leaveLayer(); // fermée sans passer par close() : son étape quitte aussi l'historique
+  }); // toute fermeture, même sans passer par close()
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog) close();
   });

@@ -41,7 +41,17 @@ async function ready() {
  */
 export async function showPdf(box, bytes) {
   const pdfjs = await ready();
-  const task = pdfjs.getDocument({ data: bytes, worker, wasmUrl: new URL('wasm/', BASE).href, enableXfa: false, verbosity: 0 });
+  // Images décodées par PDF.js lui-même puis dessinées dans la page : les chemins rapides
+  // (OffscreenCanvas, ImageDecoder du navigateur) dessinaient certains PDF en bandes sur Safari.
+  const task = pdfjs.getDocument({
+    data: bytes,
+    worker,
+    wasmUrl: new URL('wasm/', BASE).href,
+    enableXfa: false,
+    isOffscreenCanvasSupported: false,
+    isImageDecoderSupported: false,
+    verbosity: 0,
+  });
   const doc = await task.promise;
   const first = (await doc.getPage(1)).getViewport({ scale: 1 });
   box.replaceChildren();

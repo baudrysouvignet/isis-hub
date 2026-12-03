@@ -1,10 +1,11 @@
-// Les quatre portails joignables. Le relais (cmd/isis-hub/main.go) a la même liste, en dur :
+// Les cinq portails joignables. Le relais (cmd/isis-hub/main.go) a la même liste, en dur :
 // même si cette page était modifiée, il refuserait toute autre destination.
 export const HOSTS = {
   cas: 'https://auth.univ-jfc.fr',
   ade: 'https://adecampus.univ-jfc.fr',
   mail: 'https://mail.univ-jfc.fr',
   moodle: 'https://moodle.univ-jfc.fr',
+  alumni: 'https://alumni.univ-jfc.fr', // offres de stage de l'école (portals/alumni.js)
 };
 export const PORTAL_HOSTS = new Set(Object.values(HOSTS).map((url) => new URL(url).hostname));
 

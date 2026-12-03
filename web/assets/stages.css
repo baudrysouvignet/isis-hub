@@ -7,11 +7,14 @@
 
 .app {
   --stg-land: color-mix(in srgb, var(--sunken) 75%, var(--surface));
-  --stg-q1: color-mix(in srgb, var(--brand) 14%, var(--surface));
-  --stg-q2: color-mix(in srgb, var(--brand) 26%, var(--surface));
-  --stg-q3: color-mix(in srgb, var(--brand) 42%, var(--surface));
-  --stg-q4: color-mix(in srgb, var(--brand) 60%, var(--surface));
-  --stg-q5: color-mix(in srgb, var(--brand) 80%, var(--surface));
+  /* Stages des anciens étudiants : vert (les offres de l'école sont en bleu, plus bas) */
+  --stg-past: var(--ok);
+  --stg-past-soft: var(--ok-soft);
+  --stg-q1: color-mix(in srgb, var(--stg-past) 13%, var(--surface));
+  --stg-q2: color-mix(in srgb, var(--stg-past) 24%, var(--surface));
+  --stg-q3: color-mix(in srgb, var(--stg-past) 38%, var(--surface));
+  --stg-q4: color-mix(in srgb, var(--stg-past) 55%, var(--surface));
+  --stg-q5: color-mix(in srgb, var(--stg-past) 74%, var(--surface));
   --stg-line: color-mix(in srgb, var(--surface) 70%, transparent);
   --stg-rline: color-mix(in srgb, var(--text) 45%, transparent);
   --stg-dot: var(--td);
@@ -295,7 +298,7 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 .stg-c-place .ic { color: var(--text-3); }
 .stg-c-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
 .stg-c-n, .stg-c-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font: 600 11.5px/1 var(--font); font-variant-numeric: tabular-nums; }
-.stg-c-n { background: var(--brand-soft); color: var(--brand); }
+.stg-c-n { background: var(--stg-past-soft); color: var(--stg-past); }
 .stg-c-chip { background: var(--sunken); color: var(--text-2); }
 .stg-c-mission { font: 450 13px/1.45 var(--font); color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .stg-c-mission.is-empty { color: var(--text-3); font-style: italic; }
@@ -459,3 +462,145 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 
 /* Tuile d'une rubrique fermée : jamais affichée. */
 .bento > [data-off] { display: none; }
+
+/* Insertion pro : barre des trois volets (Offres, Stages des anciens, Salaires), volet Offres (bleu),
+   liens entre offres et anciens stages. Les offres sont en bleu (--brand), les stages des anciens
+   étudiants en vert (--stg-past). Aucune animation infinie. */
+.app { --stg-offer: var(--brand); --stg-offer-soft: var(--brand-soft); }
+.mode-dot {
+  position: absolute; top: 4px; right: 5px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--stg-offer); box-shadow: 0 0 0 2px var(--sunken);
+}
+.mode-dot[hidden], .ip-dot[hidden] { display: none; }
+
+.ip-nav { width: 100%; max-width: 1480px; margin: 0 auto; padding: 14px 24px 0; }
+.ip-nav[hidden] { display: none; }
+.ip-seg { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--sunken); max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.ip-b {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 14px; flex: none;
+  border: 0; border-radius: 10px; background: none; color: var(--text-2); font: 640 14px/1 var(--font); white-space: nowrap;
+  transition: background var(--d-fast), color var(--d-fast);
+}
+.ip-b:hover { color: var(--text); }
+.ip-b:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ip-b[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.ip-b[aria-current="page"] .ic { color: var(--stg-past); }
+.ip-b[data-ip="offres"][aria-current="page"] .ic { color: var(--stg-offer); }
+.ip-b[hidden] { display: none; }
+.ip-short { display: none; }
+.ip-n { font: 650 12px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--text-3); }
+.ip-n:empty { display: none; }
+.ip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--stg-offer); }
+
+/* Carte : anneau bleu autour d'une ville qui a des offres (volet des anciens), et volet Offres en bleu */
+.sm-ring { fill: none; stroke: var(--stg-offer); stroke-width: 2.2; vector-effect: non-scaling-stroke; }
+.sm-bub.is-offer .sm-dot { fill: var(--stg-offer); fill-opacity: 1; }
+.sm-bub.is-out .sm-ring { stroke-opacity: .3; }
+.sm-bub.is-sel.is-offer .sm-dot { fill: var(--stg-sel); }
+.sm-plab.has-offer { fill: var(--stg-offer); }
+.stg-legend-dot.is-offer i { background: var(--stg-offer); }
+.stg--off {
+  --stg-dot: var(--stg-offer);
+  --stg-q1: color-mix(in srgb, var(--stg-offer) 12%, var(--surface));
+  --stg-q2: color-mix(in srgb, var(--stg-offer) 22%, var(--surface));
+  --stg-q3: color-mix(in srgb, var(--stg-offer) 36%, var(--surface));
+  --stg-q4: color-mix(in srgb, var(--stg-offer) 52%, var(--surface));
+  --stg-q5: color-mix(in srgb, var(--stg-offer) 70%, var(--surface));
+}
+.stg--off .stg-c-n { background: var(--stg-past-soft); color: var(--stg-past); } /* « ISIS y a fait N stages » : couleur des anciens */
+
+/* Volet Offres */
+.off-state:empty { display: none; }
+.off-state { margin: 0 0 14px; }
+.off-intro { display: flex; gap: 14px; align-items: flex-start; padding: 18px; border: 1px solid color-mix(in srgb, var(--stg-offer) 28%, var(--line)); border-radius: 18px; background: color-mix(in srgb, var(--stg-offer-soft) 60%, var(--surface)); }
+.off-intro b { display: block; font: 720 16px/1.25 var(--font); }
+.off-intro p { margin-top: 4px; font: 450 13.5px/1.5 var(--font); color: var(--text-2); max-width: 70ch; }
+.off-intro-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--stg-offer-soft); color: var(--stg-offer); }
+.off-state > .off-acts { margin: 10px 0 0 54px; }
+.off-note { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.off-note > p { flex: 1 1 320px; font: 450 13.5px/1.45 var(--font); color: var(--text-2); }
+.off-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.off-loading { display: flex; align-items: center; gap: 8px; font: 500 13px/1.3 var(--font); color: var(--text-2); }
+.off-loading.is-quiet { font-size: 12px; color: var(--text-3); }
+.stg--off.is-empty .stg-body { opacity: .55; pointer-events: none; }
+.off-filters:empty { display: none; }
+
+.off-card { grid-template-columns: auto minmax(0, 1fr); }
+.off-card.is-new { border-color: color-mix(in srgb, var(--stg-offer) 55%, var(--line)); }
+.off-c-top { display: flex; align-items: center; gap: 8px; }
+.off-new { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 99px; background: var(--stg-offer); color: var(--brand-ink); font: 700 11px/1 var(--font); letter-spacing: .02em; }
+.off-when { font: 550 11.5px/1 var(--font); color: var(--text-3); }
+.off-card .stg-c-place b { font-weight: 620; color: var(--text); }
+
+/* Fiche d'une offre (même fenêtre que celle d'une structure) */
+.off-go { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.off-go .btn--primary { flex: 1 1 220px; justify-content: center; }
+.off-desc { display: grid; gap: 10px; font: 450 14px/1.55 var(--font); color: var(--text); overflow-wrap: anywhere; }
+.off-desc a { color: var(--brand); }
+.off-h4 { margin-top: 6px; font: 680 14px/1.3 var(--font); }
+.off-addr { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.off-foot { display: flex; align-items: flex-start; gap: 6px; margin-top: 14px; }
+.off-foot .ic { flex: none; margin-top: 2px; color: var(--stg-offer); }
+
+/* Stages faits : la structure recrute, des offres dans la zone */
+.stg-c-hire { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--stg-offer-soft); color: var(--stg-offer); font: 650 11.5px/1 var(--font); }
+.stg-hiring { margin-top: 8px; }
+.stg-hiring[hidden] { display: none; }
+.off-link {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--stg-offer) 35%, var(--line)); background: var(--stg-offer-soft); color: var(--stg-offer); font: 640 13px/1 var(--font);
+}
+.off-link:hover { background: color-mix(in srgb, var(--stg-offer) 18%, var(--surface)); }
+.off-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.off-banner { display: flex; gap: 12px; align-items: flex-start; margin: 4px 0 10px; padding: 12px 14px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--stg-offer) 30%, var(--line)); background: color-mix(in srgb, var(--stg-offer-soft) 70%, var(--surface)); }
+.off-banner-ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--surface); color: var(--stg-offer); }
+.off-banner-t { display: grid; gap: 4px; min-width: 0; }
+.off-banner-t b { font: 700 14px/1.3 var(--font); color: var(--text); }
+.off-banner-l { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--stg-offer); font: 600 13px/1.35 var(--font); text-align: left; }
+.off-banner-l:hover span { text-decoration: underline; }
+.off-banner-l:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+
+@media (max-width: 899.98px) {
+  .off-filters { display: flex; }
+}
+@media (max-width: 759.98px) {
+  .ip-nav { padding: 10px 12px 0; }
+  .ip-seg { display: flex; width: 100%; }
+  .ip-b { flex: 1 0 auto; justify-content: center; padding: 0 10px; gap: 6px; }
+  .ip-long { display: none; }
+  .ip-short { display: inline; }
+  .off-state > .off-acts { margin-left: 0; }
+}
+@media (max-width: 389.98px) {
+  .ip-b > .ic { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ip-b { transition: none; }
+}
+/* « Insertion pro » tient sur une ligne dans l'en-tête, même sur un petit téléphone */
+.mode-tab--stg { white-space: nowrap; }
+
+/* Offres sous cadenas (Alumni pas encore relié) et la petite fenêtre qui explique */
+.ip-lock { display: inline-flex; color: var(--text-3); }
+.ip-lock[hidden] { display: none; }
+.ip-b.is-locked { color: var(--text-3); }
+.off-lock { max-width: 480px; }
+.off-lock-steps { display: grid; gap: 10px; margin: 0; padding-left: 20px; list-style: decimal; font: 450 14px/1.5 var(--font); color: var(--text-2); }
+.off-lock-steps li::marker { color: var(--stg-offer); font-weight: 700; }
+.off-lock-status { display: flex; align-items: center; gap: 8px; margin-top: 12px; font: 500 13px/1.4 var(--font); color: var(--text-2); }
+.off-lock-status[hidden] { display: none; }
+
+/* Chargement bien visible (volet Offres, fiche d'une offre). Seule l'opacité s'anime. */
+.off-wait { display: grid; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--stg-offer-soft); border: 1px solid color-mix(in srgb, var(--stg-offer) 25%, var(--line)); }
+.off-wait-head { display: flex; align-items: center; gap: 12px; }
+.off-wait-head .spinner { flex: none; width: 22px; height: 22px; }
+.off-wait b { display: block; font: 700 14.5px/1.3 var(--font); color: var(--text); }
+.off-wait small { display: block; margin-top: 2px; font: 500 12.5px/1.4 var(--font); color: var(--text-2); }
+.off-skel { display: grid; gap: 8px; }
+.off-skel i, .off-card-skel i { display: block; height: 11px; border-radius: 6px; background: var(--skel); animation: off-pulse 1.3s ease-in-out infinite; }
+.off-skel i:nth-child(2) { width: 94%; } .off-skel i:nth-child(3) { width: 82%; } .off-skel i:nth-child(4) { width: 58%; }
+.off-card-skel { display: grid; gap: 10px; grid-template-columns: none; min-height: 104px; pointer-events: none; }
+.off-card-skel i:nth-child(1) { width: 30%; } .off-card-skel i:nth-child(2) { width: 85%; height: 14px; } .off-card-skel i:nth-child(3) { width: 55%; }
+@keyframes off-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .off-skel i, .off-card-skel i { animation: none; } }
+.off-wait .off-skel i { background: color-mix(in srgb, var(--stg-offer) 20%, var(--surface)); }

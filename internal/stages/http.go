@@ -21,12 +21,16 @@ import (
 //	POST leave               oublie la session
 //	GET  index               recherche et carte (sans aucune adresse e-mail)
 //	GET  structure/<id>      contacts d'une structure, avec leurs adresses
+//	POST offers/seen {id,at} une page a lu cette offre de l'école sur Alumni (la plus récente est gardée)
+//	POST offers/places       villes des offres → lieux sur la carte (voir offers.go)
 //	… admin/…                administration (session /admin) : état, dépôt, fichier gardé (éditeur), ouverture
 //
 // Rien n'est gardé sur qui consulte la rubrique ni sur ce qu'il ouvre : la session ne connaît pas
 // l'identifiant (le ticket CAS prouve seulement que c'est un compte de l'université).
 type Service struct {
 	Store *Store
+	// Offers : dernière offre de l'école vue et villes des offres (nil : pas d'offres).
+	Offers *Offers
 	// CASValidate fait valider un ticket de service par le CAS (internal/cas).
 	CASValidate func(ctx context.Context, ticket string) (cas.Identity, error)
 	// IsAdmin : la requête porte une session administrateur (cookie de /admin).
@@ -38,6 +42,7 @@ type Service struct {
 	SecureCookie   bool
 
 	joins, joinAll, reads, opens, uploads *visitor.Limiter
+	marks, cities, geoAll                 *visitor.Limiter
 	origins                               map[string]bool
 }
 
@@ -52,6 +57,9 @@ func (s *Service) Init() *Service {
 	s.reads = visitor.NewLimiter(240, 10*time.Minute)    // index, par session
 	s.opens = visitor.NewLimiter(1500, 10*time.Minute)   // fiches, par session
 	s.uploads = visitor.NewLimiter(40, time.Hour)        // dépôts, administration
+	s.marks = visitor.NewLimiter(60, 10*time.Minute)     // offres vues, par session
+	s.cities = visitor.NewLimiter(60, 10*time.Minute)    // villes à situer, par session
+	s.geoAll = visitor.NewLimiter(300, time.Hour)        // villes inconnues cherchées, au total (geo.api.gouv.fr)
 	s.origins = map[string]bool{}
 	for _, o := range s.AllowedOrigins {
 		s.origins[strings.TrimRight(o, "/")] = true
@@ -153,7 +161,15 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := strings.TrimPrefix(r.URL.Path, "/api/stages/")
 	switch {
 	case p == "status" && r.Method == http.MethodGet:
-		reply(w, http.StatusOK, map[string]bool{"enabled": s.Store.Enabled()})
+		out := map[string]any{"enabled": s.Store.Enabled()}
+		if s.Offers != nil {
+			if m := s.Offers.Latest(); m != nil {
+				out["offer"] = m // numéro et date d'une offre publique de l'école : rien de personnel
+			}
+		}
+		reply(w, http.StatusOK, out)
+	case strings.HasPrefix(p, "offers/"):
+		s.handleOffers(w, r, strings.TrimPrefix(p, "offers/"))
 	case p == "join":
 		s.handleJoin(w, r)
 	case p == "leave":
@@ -213,6 +229,61 @@ func (s *Service) reader(w http.ResponseWriter, r *http.Request) (string, bool) 
 		return "", false
 	}
 	return key, true
+}
+
+// handleOffers : les offres de l'école (offers.go). Session de la rubrique exigée : seul un compte de
+// l'université peut dire qu'une offre est parue, ou faire chercher une ville.
+func (s *Service) handleOffers(w http.ResponseWriter, r *http.Request, p string) {
+	if s.Offers == nil {
+		fail(w, http.StatusNotFound, "introuvable")
+		return
+	}
+	switch p {
+	case "seen":
+		var in OfferMark
+		if !s.readJSON(w, r, 1<<10, &in) {
+			return
+		}
+		key, ok := s.reader(w, r)
+		if !ok {
+			return
+		}
+		if !s.marks.Allow(key) {
+			fail(w, http.StatusTooManyRequests, "Trop de demandes : réessaie dans quelques minutes.")
+			return
+		}
+		m, err := s.Offers.See(in)
+		if err != nil {
+			fail(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		reply(w, http.StatusOK, map[string]any{"offer": m})
+	case "places":
+		var in struct {
+			Cities []City `json:"cities"`
+		}
+		if !s.readJSON(w, r, 16<<10, &in) {
+			return
+		}
+		key, ok := s.reader(w, r)
+		if !ok {
+			return
+		}
+		if len(in.Cities) > maxCitiesAsked {
+			fail(w, http.StatusBadRequest, "trop de villes")
+			return
+		}
+		if !s.cities.Allow(key) {
+			fail(w, http.StatusTooManyRequests, "Trop de demandes : réessaie dans quelques minutes.")
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		allow := func() bool { return s.geoAll.Allow("*") }
+		reply(w, http.StatusOK, map[string]any{"places": s.Offers.Places(ctx, in.Cities, allow)})
+	default:
+		fail(w, http.StatusNotFound, "introuvable")
+	}
 }
 
 func (s *Service) handleJoin(w http.ResponseWriter, r *http.Request) {

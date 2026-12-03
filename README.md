@@ -19,7 +19,7 @@ DOMAIN=hub.exemple.fr docker compose up -d --build
 Un navigateur interdit à une page de lire un autre site, et aucun portail de l'université ne
 l'autorise. La page embarque donc son propre client HTTPS : **curl + mbedTLS compilés en
 WebAssembly** (`web/vendor/libcurl`). Le chiffrement TLS est négocié *dans la page*, directement
-avec le certificat de `auth.univ-jfc.fr`, `adecampus`, `mail` ou `moodle`. Les octets, déjà chiffrés,
+avec le certificat de `auth.univ-jfc.fr`, `adecampus`, `mail`, `moodle` ou `alumni`. Les octets, déjà chiffrés,
 passent par un unique WebSocket vers le relais (protocole **Wisp**), qui les recopie en TCP vers le
 portail.
 
@@ -30,14 +30,14 @@ navigateur ──TLS de bout en bout (clés dans la page)───────�
 
 | Le relais voit | Le relais ne voit pas | Le relais ne peut pas |
 | --- | --- | --- |
-| l'adresse IP du visiteur, le portail contacté, l'heure, le volume | mot de passe, cookies, mails, cours, emploi du temps | se faire passer pour un portail (la page vérifie le certificat), joindre autre chose que les 4 portails (liste compilée dans le binaire), garder une trace (aucun journal) |
+| l'adresse IP du visiteur, le portail contacté, l'heure, le volume | mot de passe, cookies, mails, cours, emploi du temps | se faire passer pour un portail (la page vérifie le certificat), joindre autre chose que les 5 portails (liste compilée dans le binaire), garder une trace (aucun journal) |
 
 Les autres verrous :
 
 - **Politique de sécurité stricte** (en-tête HTTP) : la page ne charge que ses propres fichiers, ne
   se connecte qu'à elle-même, n'exécute ni code en ligne ni `eval`, et ne peut pas être affichée dans
   un cadre. Trusted Types activé.
-- **Double liste de destinations** : le client de la page refuse tout hôte hors des 4 portails ; le
+- **Double liste de destinations** : le client de la page refuse tout hôte hors des 5 portails ; le
   relais aussi, indépendamment, et seulement vers des adresses IP publiques sur le port 443.
 - **Cookies cloisonnés** : chacun ne repart que vers le portail qui l'a posé ; les en-têtes propres à
   un portail (clé d'API de la messagerie) ne suivent pas une redirection.
@@ -256,7 +256,10 @@ Session de 8 h (cookie HttpOnly, SameSite=Strict), 5 essais par quart d'heure, e
 
 **Répartition des emplois du temps** : dans *Contenu du Hub*, *Emplois du temps*, chaque classe se règle
 sans toucher au code. Pour chaque classe :
-- les ressources ADE ;
+- ses **deux semestres** (S7 et S8 pour FIE4, d'après le nom de la classe), chacun avec son code
+  d'emploi du temps (ressource ADE), ses dates (emploi du temps, Moodle, notes), « en stage » et, pour
+  les parcours, ses propres règles. La liste des ressources de l'année en est déduite à
+  l'enregistrement (même format qu'avant) ; un semestre sans dates garde son code pour toute l'année ;
 - le mode : toutes les séances, groupe (et langue), parcours et groupe, parcours ;
 - pour les parcours : les codes de matières de la maquette, les alias de codes et le repère des
   événements communs.
@@ -287,7 +290,14 @@ pas été modifiée, c'est celle de `web/data/classes.json` qui s'applique.
 
 ## Stages
 
-Rubrique **Stages**, deuxième onglet de la bascule de l'en-tête (*Hub* / *Stages*). Elle montre
+Onglet **Insertion pro**, deuxième de la bascule de l'en-tête (*Hub* / *Insertion pro*), en trois
+volets reliés par une barre (`web/js/ui/insertion.js`) : **Offres** (offres de stage de l'école, plus
+bas), **Stages des anciens étudiants** (la rubrique Stages) et **Salaires** (le simulateur). La
+recherche est commune aux deux premiers ; l'onglet ouvre les offres s'il y en a une nouvelle, sinon le
+dernier volet ouvert. Une structure qui recrute le dit sur sa carte et sur sa fiche (« Recrute en ce
+moment »), une offre dit ce qu'ISIS sait déjà de la structure (stages faits là, ou dans la ville).
+
+La rubrique **Stages** (volet *Stages des anciens étudiants*) montre
 les stages faits par les étudiants d'ISIS, **anonymes** : une carte de France (région, puis
 département, puis ville), une liste, une recherche (structure, ville, mission, contact) et des filtres
 (« Comme moi », niveau, année, promo, secteur, statut, durée, gratifiés, avec contact). Chaque
@@ -315,6 +325,29 @@ contacts RH **avec leurs adresses e-mail**, l'adresse, le site et le standard.
   `page: "stages"` et le jeton du jour, oublié le lendemain) : dans `/admin`, *Vue d'ensemble*.
   Le journal de la 3.0.0 et les identifiants de ses
   sessions sont effacés au démarrage depuis la 3.0.1.
+- **Offres de stage de l'école** (volet *Offres*, `web/js/stages/offres.js`) : les offres qu'ISIS publie sur Alumni
+  (`alumni.univ-jfc.fr`, « [ISIS] » dans le titre). Peu après l'ouverture du Hub, la page vérifie sans
+  bruit que la session ENT de l'étudiant ouvre Alumni ; tant que ce n'est pas le cas (compte Alumni pas
+  encore activé), le volet est sous cadenas et l'onglet ouvre les stages des anciens : un clic sur
+  « Offres » explique comment se connecter à Alumni, avec le lien (état retenu dans le « déjà vu »
+  chiffré, revérifié au plus toutes les 12 h). La page les lit sur Alumni **avec la session de l'étudiant**,
+  ouverte par le CAS comme Moodle (`web/js/portals/alumni.js`) : le serveur ne lit jamais Alumni et ne
+  garde aucune offre. Une offre de plus de 6 mois n'est plus d'actualité : ni affichée, ni retenue.
+  Elles sont placées sur la carte (anneau bleu ; pastille bleue dans une ville sans stage ; les stages des anciens sont en vert), chacune a
+  sa fiche (annonce, profil, durée, personne à contacter, pièce jointe ouverte dans le Hub,
+  présentation de l'entreprise, lien « postuler » vers Alumni, stages déjà faits dans la structure ou
+  la ville). Filtres propres : nouvelles, secteur, contrat, « déjà accueilli ISIS ». Rapide : la
+  dernière liste lue (2 jours au plus) s'affiche tout de suite et se relit en arrière-plan ; elle est
+  lue en avance après l'ouverture du Hub, avec le détail des 10 plus récentes (gardés chiffrés sur
+  l'appareil, 2 jours, effacés à la déconnexion). Un compte Alumni pas encore activé (conditions
+  d'utilisation à accepter, une fois, sur le site) : le Hub l'explique et ouvre Alumni, il n'accepte
+  jamais à la place de l'étudiant. Le serveur garde seulement, dans `stages-offers.json` :
+  - la plus récente des offres vues par quelqu'un (numéro et date, `POST /api/stages/offers/seen`,
+    session de la rubrique exigée), annoncée par `GET /api/stages/status` : la pastille bleue de
+    l'onglet Stages, tant que l'étudiant n'a pas ouvert la rubrique depuis ;
+  - la position des villes des offres (`POST /api/stages/offers/places`), cherchée une fois par
+    ville dans l'API Découpage administratif de l'État (`geo.api.gouv.fr`), qui ne reçoit que le nom
+    et le code postal, puis projetée en Lambert 93 sur la carte.
 - **Fichier déposé** (`stages.json` du dossier de données) : format `isis-hub-stages`, version 1.
   Le serveur le vérifie en entier avant de le garder : liens entre les listes, dates, adresses,
   sites en `http(s)` seulement, aucun caractère de contrôle, 12 Mo au plus.

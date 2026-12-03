@@ -18,6 +18,55 @@
 
 export const CHANGELOG = [
   {
+    version: '3.4.0',
+    date: '2026-12-03',
+    title: 'Insertion pro : les offres de stage de l’école',
+    only: 'stages', // l'onglet Insertion pro vit avec la rubrique Stages
+    launch: {
+      art: 'insertion',
+      requires: 'stages',
+      title: 'Les offres de stage de l’école, dans le Hub',
+      sub: 'Nouvel onglet Insertion pro : les offres qu’ISIS publie sur Alumni, les stages des anciens étudiants et le simulateur de salaire.',
+      steps: [
+        ['Les offres de l’école', 'Les offres [ISIS] d’Alumni sur une carte et en liste, avec l’annonce, le contact, la pièce jointe et la présentation de l’entreprise. Une pastille bleue signale une nouvelle offre.'],
+        ['Les stages des anciens', 'En vert sur la carte : une structure qui recrute le dit, et chaque offre montre ce que les étudiants d’ISIS y ont déjà fait.'],
+        ['Ton compte Alumni', 'Si les offres ont un cadenas, connecte-toi une fois sur Alumni avec ton ENT : le Hub les lira ensuite pour toi, avec ta session.'],
+      ],
+      privacy: 'Les offres sont lues sur Alumni depuis ta page, avec ta session : le serveur du Hub ne garde ni les offres, ni ce que tu consultes.',
+      go: { label: 'Voir les offres', to: 'offres' },
+    },
+    short: [
+      'Insertion pro : les offres de stage de l’école (Alumni), les stages des anciens étudiants et le simulateur, dans un même onglet.',
+      'Ton emploi du temps suit le semestre : les cours du S8 apparaissent, et une semaine en stage le dit.',
+      'Le bouton Retour (et le geste du téléphone) ferme une fiche au lieu de quitter le Hub ; les PDF ne s’affichent plus en bandes.',
+    ],
+    details: [
+      'Insertion pro : l’onglet Stages devient Insertion pro, avec trois volets reliés par une barre : les offres de stage de l’école, les stages des anciens étudiants et le simulateur de salaire. La recherche est commune aux offres et aux stages des anciens.',
+      'Offres de stage : celles qu’ISIS publie sur Alumni (« [ISIS] » dans le titre), de moins de 6 mois, sur une carte (en bleu) et en liste, avec des filtres : nouvelles, secteur, contrat, structures qui ont déjà accueilli ISIS. Chaque offre a sa fiche : l’annonce, le profil recherché, la durée, la personne à contacter, la pièce jointe (ouverte dans le Hub), la présentation de l’entreprise, qui l’a proposée, et le lien pour postuler.',
+      'Offres et anciens stages se répondent : une structure qui recrute en ce moment le dit sur sa carte et en tête de sa fiche, une offre montre les stages déjà faits dans la même structure ou la même ville, et une pastille bleue sur l’onglet signale une nouvelle offre.',
+      'Alumni : le Hub lit les offres depuis ta page avec ta session ENT, comme Moodle. Un compte Alumni pas encore activé met les offres sous cadenas : connecte-toi une fois sur Alumni et accepte ses conditions d’utilisation (le Hub ne le fait jamais à ta place). Les offres sont gardées 2 jours sur ton appareil, chiffrées, pour s’ouvrir sans attendre.',
+      'Emploi du temps : chaque semestre a ses propres règles, d’après ses dates ; les cours du S8 des FIE4 apparaissent, et une semaine sans cours pendant un semestre de stage affiche « En stage ». Le badge « En cours » disparaît : la barre de progression suffit.',
+      'Moodle et notes : le semestre en cours se déduit des dates du semestre de ta classe.',
+      'Retour : le bouton Retour du navigateur et le geste du téléphone ferment la fiche ouverte ou ramènent au tableau de bord, au lieu de quitter le Hub.',
+      'PDF : certains documents s’affichaient en bandes horizontales ; ils se dessinent maintenant d’un seul tenant.',
+    ],
+    // Sans la rubrique Stages : au journal seulement, sans rien sur les offres ni les stages.
+    closed: {
+      quiet: true,
+      title: 'Ton emploi du temps par semestre, et le bouton Retour',
+      short: [
+        'Ton emploi du temps suit le semestre : les cours du S8 apparaissent, et une semaine en stage le dit.',
+        'Le bouton Retour (et le geste du téléphone) ferme une fiche au lieu de quitter le Hub ; les PDF ne s’affichent plus en bandes.',
+      ],
+      details: [
+        'Emploi du temps : chaque semestre a ses propres règles, d’après ses dates ; les cours du S8 des FIE4 apparaissent, et une semaine sans cours pendant un semestre de stage affiche « En stage ». Le badge « En cours » disparaît : la barre de progression suffit.',
+        'Moodle et notes : le semestre en cours se déduit des dates du semestre de ta classe.',
+        'Retour : le bouton Retour du navigateur et le geste du téléphone ferment la fiche ouverte ou ramènent au tableau de bord, au lieu de quitter le Hub.',
+        'PDF : certains documents s’affichaient en bandes horizontales ; ils se dessinent maintenant d’un seul tenant.',
+      ],
+    },
+  },
+  {
     version: '3.3.0',
     date: '2026-12-03',
     title: 'Tes PDF en entier, et un Hub plus clair',

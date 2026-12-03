@@ -1,9 +1,10 @@
-// Rubriques de l'en-tête : Hub et Stages sont deux onglets de la bascule (même produit, même compte,
-// le contenu change sur place) ; TCG est un lien à part, à droite (une autre appli d'ISIS). Une seule
-// rubrique est visible à la fois.
+// Rubriques de l'en-tête : Hub et Insertion pro sont deux onglets de la bascule (même produit, même
+// compte, le contenu change sur place) ; TCG est un lien à part, à droite (une autre appli d'ISIS).
+// Une seule rubrique est visible à la fois.
 //
-// Le simulateur de salaire est une page du Hub, sans onglet : on y entre par la barre des raccourcis,
-// l'onglet Hub reste choisi et ramène au tableau de bord.
+// L'onglet Insertion pro (clé « stages ») a trois volets, chacun sa rubrique : les offres de l'école
+// (« offres »), les stages faits (« stages ») et le simulateur de salaire (« salaires »). Une barre
+// passe de l'un à l'autre (ui/insertion.js).
 //
 // La bascule n'apparaît que si elle sert : rubrique Stages ouverte, ou jeu ouvert (l'onglet Hub est
 // alors le chemin du retour). Ni elle ni le lien TCG ne sont posés par-dessus le reste de l'en-tête :
@@ -11,6 +12,7 @@
 
 import { $ } from '../core/dom.js';
 import { hubBarColor } from '../core/theme.js';
+import { openLayer, closeLayer } from '../core/nav.js';
 
 /**
  * Chaque rubrique s'enregistre : { el, color?(), transition?(apply, {from, to}), onEnter?(from),
@@ -23,9 +25,13 @@ export function createModes({ app }) {
   const panels = { hub: { el: $('#contenu') } };
   const opener = {}; // onglet → action (Stages : vérifier la session avant d'ouvrir)
   let current = 'hub';
+  let layer = null; // étape d'historique de la rubrique ouverte (core/nav.js) ; le TCG garde la sienne
+  const HASH = { offres: '#offres', stages: '#stages', salaires: '#salaires' };
+  const PRO = new Set(['offres', 'stages', 'salaires']); // volets de l'onglet Insertion pro
+  const listeners = new Set();
 
   const shownTabs = () => Object.keys(tabs).filter((k) => !tabs[k].hidden);
-  const tabOf = (name) => (name === 'salaires' ? 'hub' : name); // page du Hub, sans onglet à elle
+  const tabOf = (name) => (PRO.has(name) ? 'stages' : name);
 
   function sync() {
     const names = shownTabs();
@@ -45,16 +51,31 @@ export function createModes({ app }) {
     const from = current;
     const leaving = panels[from];
     const entering = panels[name];
+    // Retour du navigateur : d'une rubrique, il ramène au Hub au lieu de quitter le site.
+    if (name === 'hub' && layer) {
+      const id = layer;
+      layer = null;
+      closeLayer(id);
+    } else if (from === 'hub' && HASH[name]) {
+      if (location.hash === HASH[name]) history.replaceState(history.state, '', location.pathname + location.search);
+      layer = openLayer(() => {
+        layer = null;
+        set('hub');
+      }, `${location.pathname}${location.search}${HASH[name]}`);
+    } else if (HASH[name] && layer) {
+      history.replaceState(history.state, '', `${location.pathname}${location.search}${HASH[name]}`);
+    }
     const apply = () => {
       current = name;
       for (const [k, p] of Object.entries(panels)) if (p.el) p.el.hidden = k !== name;
       app.classList.toggle('is-tcg', name === 'tcg');
-      app.classList.toggle('is-stg', name === 'stages');
+      app.classList.toggle('is-stg', PRO.has(name));
       app.classList.toggle('is-sal', name === 'salaires');
       theme?.setAttribute('content', entering.color?.() ?? hubBarColor());
       sync();
       leaving.onLeave?.(name);
       entering.onEnter?.(from);
+      listeners.forEach((fn) => fn(name, from));
       window.scrollTo(0, 0);
     };
     const transition = entering.transition ?? leaving.transition;
@@ -87,6 +108,8 @@ export function createModes({ app }) {
     },
     set,
     current: () => current,
+    /** Rubrique affichée changée : fn(nouvelle, ancienne). */
+    onChange: (fn) => listeners.add(fn),
     /** Onglet Stages visible ou non (rubrique ouverte par l'administration). */
     setTab(name, on) {
       if (!tabs[name]) return;

@@ -47,6 +47,7 @@ import { createTCG } from './tcg/app.js';
 import { createStages } from './stages/app.js';
 import { createSalaires } from './salaires/app.js';
 import { createModes } from './ui/modes.js';
+import { createInsertion } from './ui/insertion.js';
 
 // Thème (clair, sombre, ou comme l'appareil) : appliqué tout de suite, choisi dans le menu du compte.
 applyTheme();
@@ -319,6 +320,7 @@ let moodleView;
 let tcg;
 let stages;
 let salaires;
+let insertion; // onglet Insertion pro : volets Offres, Stages faits, Salaires
 let modes;
 
 function setupDashboard() {
@@ -403,6 +405,7 @@ function setupDashboard() {
     moodle: () => moodleView?.openHome(null),
     tcg: () => tcg.enter(),
     stages: () => stages?.enter(),
+    offres: () => stages?.offres.enter(),
     salaires: () => salaires?.enter(),
     dark: () => {
       setTheme('dark');
@@ -491,7 +494,8 @@ function setupDashboard() {
       if (moodleView?.isOpen()) moodleView.close();
       if (schedule.isExpanded()) schedule.collapse();
     },
-    onAvailable: () => bento?.refresh(),
+    onAvailable: () => (bento?.refresh(), insertion?.sync()),
+    onOffers: () => insertion?.sync(),
     // Fréquentation de la rubrique, anonyme comme celle du Hub (jeton du jour, rien de consulté).
     onVisit: () => countPage('stages'),
   });
@@ -511,7 +515,9 @@ function setupDashboard() {
       if (schedule.isExpanded()) schedule.collapse();
     },
     onVisit: () => countPage('salaires'),
+    onAvailable: () => insertion?.sync(),
   });
+  insertion = createInsertion({ modes, stages, salaires });
   setupMenus();
   bento = setupBento();
   stages.checkStatus();
@@ -594,6 +600,7 @@ async function enterDashboard(promoChanged = true) {
   if (promoChanged) stages.refresh();
   if (state.signedIn) stages.signedIn();
   if (location.hash === '#stages' && state.signedIn && stages.available()) stages.enter();
+  if (location.hash === '#offres' && state.signedIn && stages.available()) stages.offres.enter();
   salaires.handleHash();
   syncAdminMenu();
   // Adresse de la messagerie : « Mes apparitions » et, pour l'administrateur, mails d'accord.
@@ -725,6 +732,7 @@ document.addEventListener('keydown', (e) => {
   if (composer?.isOpen()) return; // géré par le compositeur
   if (tcg?.isOpen()) return; // feuilles et ouverture du booster : gérées par le TCG
   if (stages?.isOpen() && !document.activeElement?.closest?.('details.stg-f')) return stages.escape();
+  if (stages?.offres.isOpen() && !document.activeElement?.closest?.('details.stg-f')) return stages.offres.escape();
   if (salaires?.isOpen() && !document.activeElement?.closest?.('details')) return salaires.escape();
   if (moodleView?.isOpen()) return moodleView.close();
   if (mails?.isOpen()) return mails.close();

@@ -8,6 +8,7 @@ import { $, $$, h, icon, toast, restartClass, clipFrom, lockScroll, motionOK, EA
 import { createGrades, f2, fN, f1up, pw, shortDate } from '../core/grades.js';
 import * as UD from '../core/userdata.js';
 import * as D from '../core/dates.js';
+import { semesterAt } from '../portals/classes.js';
 import { modal, closeMenus } from './layout.js';
 
 /** el('span', 'classe', 'texte') : raccourci de la maquette. */
@@ -72,7 +73,9 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       return;
     }
     const y = Number(D.todayKey().slice(0, 4)) - (Number(D.todayKey().slice(5, 7)) < 8 ? 1 : 0); // année universitaire
-    N = createGrades(def, { saved: savedFor(promo), current: savedFor(promo)?.current, today: D.todayKey(), year: `${promo.split(':')[0]} · ${y}-${y + 1}` });
+    // Semestre en cours : celui que l'étudiant a choisi, sinon celui des dates de l'administration.
+    const byDate = semesterAt(promo.split(':')[0], D.todayKey());
+    N = createGrades(def, { saved: savedFor(promo), current: savedFor(promo)?.current ?? (byDate ? `S${byDate.n}` : null), today: D.todayKey(), year: `${promo.split(':')[0]} · ${y}-${y + 1}` });
     if (adeExams) N.setAdeExams(adeExams);
     if (!N.semById(semId)) semId = N.currentSem().id;
     // Enregistrement d'avant cette version, ou évaluation retirée par l'administration : réécrit

@@ -5,6 +5,7 @@ import { $, $$, h, icon, restartClass, clipFrom, lockScroll, motionOK, isTyping,
 import * as D from '../core/dates.js';
 import { prefs } from '../core/store.js';
 import { fetchSchedule } from '../portals/ade.js';
+import { semesterAt } from '../portals/classes.js';
 import { isEval, signalOf } from '../core/evals.js';
 import { hasMemo } from '../core/memos.js';
 import { hasMenu } from './crous.js';
@@ -336,16 +337,20 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     if (empty) {
       const [, m, d] = monday.split('-').map(Number);
       const holiday = (m === 12 && d >= 18) || (m === 1 && d <= 3) || m === 7 || m === 8;
-      note.dataset.kind = holiday ? 'holiday' : 'company';
-      $('[data-week-note-title]', note).textContent = holiday ? 'Vacances' : 'Pas de cours à l’école';
+      const stage = semesterAt(promo, monday)?.stage;
+      note.dataset.kind = holiday && !stage ? 'holiday' : 'company';
+      $('[data-week-note-title]', note).textContent = stage ? 'En stage' : holiday ? 'Vacances' : 'Pas de cours à l’école';
       const text = $('[data-week-note-text]', note);
-      text.textContent = 'Recherche du prochain cours…';
-      nextSchoolWeek(monday).then((mon) => {
-        if (token !== renderToken) return;
-        text.textContent = mon
-          ? `Aucun cours de ${promo} cette semaine. Retour à ISIS le lundi ${D.dayTitle(mon).split(' ').slice(1).join(' ')}.`
-          : `Aucun cours de ${promo} n’est encore prévu dans ADE.`;
-      }, () => (text.textContent = `Aucun cours de ${promo} cette semaine.`));
+      if (stage) text.textContent = `Semestre de stage pour les ${promo} : pas de cours à l’école.`;
+      else {
+        text.textContent = 'Recherche du prochain cours…';
+        nextSchoolWeek(monday).then((mon) => {
+          if (token !== renderToken) return;
+          text.textContent = mon
+            ? `Aucun cours de ${promo} cette semaine. Retour à ISIS le lundi ${D.dayTitle(mon).split(' ').slice(1).join(' ')}.`
+            : `Aucun cours de ${promo} n’est encore prévu dans ADE.`;
+        }, () => (text.textContent = `Aucun cours de ${promo} cette semaine.`));
+      }
     }
     if (dir) restartClass(body, dir > 0 ? 'week-in-right' : 'week-in-left');
     paintRendus();
@@ -447,14 +452,12 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
       const isNow = !el.dataset.lunch && day === key && s <= minutes && minutes < e;
       el.classList.toggle('is-now', isNow);
       el.classList.toggle('is-past', day < key || (day === key && e <= minutes));
-      const live = $('.live', el);
       const bar = $('.bar', el);
+      // Cours en cours : son anneau et sa barre d'avancement suffisent (pas de badge en plus).
       if (!isNow) {
-        live?.remove();
         bar?.remove();
         continue;
       }
-      if (!live) $('.ev-top', el).append(h('span.live', {}, h('span.live-dot', { attrs: { 'aria-hidden': 'true' } }), 'En cours'));
       const fill = $('.bar-fill', el) ?? $('.ev-foot', el).appendChild(h('span.bar', { attrs: { 'aria-hidden': 'true' } }, h('span.bar-fill'))).firstChild;
       fill.style.setProperty('--p', `${(((minutes - s) / (e - s)) * 100).toFixed(1)}%`);
     }

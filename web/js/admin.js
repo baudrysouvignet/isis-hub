@@ -200,21 +200,128 @@ const lines = (text) => text.split(/[\n,;]+/).map((x) => x.trim().toUpperCase())
 const input = (value, attrs = {}) => h('input.input', { type: 'text', value: value ?? '', attrs });
 const field = (label, control, hint) => h('label.adm-field', {}, h('span.label', { text: label }), control, hint ? h('small', { text: hint }) : '');
 
-function trackRow(key = '', label = '', codes = []) {
+// Chaque règle n'apparaît qu'une fois : l'année a ses parcours (identifiant, nom), ses alias et
+// l'année de ses codes ; chaque semestre a son code d'emploi du temps, ses dates, son repère des
+// cours communs et les codes de matières de chaque parcours. Le serveur garde le même format
+// qu'avant : la classe reprend les règles du premier semestre, le second n'enregistre que les siennes.
+
+let tidSeq = 0; // identifiant stable d'un parcours dans l'éditeur (son nom peut changer)
+
+/** Un parcours de l'année : identifiant et nom affiché (ses codes se donnent par semestre). */
+function trackRow(key = '', label = '', onChange) {
+  const k = input(key, { 'data-track-key': '', placeholder: 'ia', maxlength: '24' });
+  const l = input(label, { 'data-track-label': '', placeholder: 'Données de santé & IA', maxlength: '40' });
   const row = h(
-    'div.adm-track',
-    {},
-    field('Parcours (identifiant)', input(key, { 'data-track-key': '', placeholder: 'ia', maxlength: '24' })),
-    field('Nom affiché', input(label, { 'data-track-label': '', placeholder: 'Données de santé & IA', maxlength: '40' })),
-    field('Codes des matières du parcours', h('textarea.input.textarea', { rows: 4, value: codes.join('\n'), data: { trackCodes: '' }, attrs: { placeholder: 'E4-1-DI-1\nE4-1-DI-2' } }), 'Un code par ligne, comme dans la maquette.'),
-    h('button.btn.btn--sm.btn--ghost', { type: 'button', text: 'Retirer le parcours', on: { click: () => row.remove() } }),
+    'div.adm-track.adm-track--slim',
+    { data: { tid: String(++tidSeq) } },
+    field('Parcours (identifiant)', k),
+    field('Nom affiché', l),
+    h('button.btn.btn--sm.btn--ghost', { type: 'button', text: 'Retirer le parcours', on: { click: () => (row.remove(), onChange?.()) } }),
   );
+  k.addEventListener('input', () => onChange?.());
+  l.addEventListener('input', () => onChange?.());
   return row;
 }
 
+/** Numéros des deux semestres d'une année d'après le nom de la classe (FIE4 → 7 et 8), sinon []. */
+const yearSemesters = (key) => {
+  const level = Number(/(\d)\s*$/.exec(key ?? '')?.[1]) || 0;
+  return level ? [2 * level - 1, 2 * level] : [];
+};
+
+/**
+ * Les deux semestres d'une année, tels que l'éditeur les montre : ceux de la classe s'il y en a. Ce
+ * que la classe garde pour toute l'année va au premier : ses codes ADE (le premier au semestre impair,
+ * le second au pair, le surplus au premier), son repère des cours communs et les codes de ses
+ * parcours. Le second ne montre que ses propres règles.
+ */
+function yearRows(key, c) {
+  const nums = yearSemesters(key);
+  const given = [...(c.semesters ?? [])].sort((a, b) => a.n - b.n).map((x) => ({ ...x, resources: [...(x.resources ?? [])], tracks: { ...(x.tracks ?? {}) } }));
+  const rows = [];
+  for (let i = 0; i < Math.max(2, nums.length ? 0 : given.length); i++) {
+    const want = nums[i];
+    rows.push((want ? given.find((x) => x.n === want) : given[i]) ?? (want ? { n: want, resources: [], tracks: {} } : { resources: [], tracks: {} }));
+  }
+  if (nums.length) for (const x of given) if (!nums.includes(x.n)) rows.push(x);
+  const used = new Set(rows.flatMap((x) => x.resources));
+  const left = (c.resources ?? []).filter((r) => !used.has(r));
+  for (const x of rows) if (left.length && !x.resources.length) x.resources = [left.shift()];
+  if (left.length) rows[0].resources.push(...left);
+  rows[0].common ||= c.common ?? '';
+  rows[0].tracks = { ...(c.tracks ?? {}), ...rows[0].tracks };
+  return rows;
+}
+
+const semInit = new WeakMap(); // semestre de l'éditeur → ses règles de départ (repère, codes par parcours)
+
+/** Un semestre : numéro, code d'emploi du temps, dates, « en stage », et ses règles (classCard). */
+function semesterRow(s = {}, pos = 0) {
+  const num = h('input.input', { type: 'text', value: s.n ? `S${s.n}` : '', data: { semN: '' }, attrs: { placeholder: pos ? 'S8' : 'S7', maxlength: '3', 'aria-label': 'Numéro du semestre' } });
+  const title = h('b.adm-sem-t');
+  const paint = () => {
+    const n = num.value.trim().toUpperCase().replace(/^S/, '');
+    title.textContent = n ? `Semestre ${n}` : pos ? 'Second semestre' : 'Premier semestre';
+  };
+  num.addEventListener('input', paint);
+  paint();
+  const row = h(
+    'div.adm-sem',
+    { data: { semPos: String(pos) } },
+    h('div.adm-sem-head', {}, title, h('label.adm-sem-n', {}, h('span.label', { text: 'Numéro' }), num)),
+    field('Code de l’emploi du temps', input((s.resources ?? []).join(', '), { 'data-sem-res': '', placeholder: 'Code ADE, en chiffres', inputmode: 'numeric' }), 'La ressource ADE de ce semestre.'),
+    h('div.adm-grid2', {}, field('Début', h('input.input', { type: 'date', value: s.start ?? '', data: { semStart: '' } })), field('Fin (comprise)', h('input.input', { type: 'date', value: s.end ?? '', data: { semEnd: '' } }))),
+    h('label.check.adm-sem-stage', {}, h('input', { type: 'checkbox', checked: Boolean(s.stage), data: { semStage: '' } }), h('span.check-box', { attrs: { 'aria-hidden': 'true' } }), h('span.check-text', { text: 'En stage : pas de cours' })),
+    h('div.adm-sem-rules'),
+  );
+  semInit.set(row, { common: s.common ?? '', tracks: { ...(s.tracks ?? {}) } });
+  return row;
+}
+
+const semNum = (row) => $('[data-sem-n]', row).value.trim().toUpperCase().replace(/^S/, '');
+
 function classCard(key, c) {
   const mode = h('select.input.select', { data: { mode: '' } }, ...Object.entries(MODES).map(([v, l]) => h('option', { value: v, text: l, selected: v === c.filter })));
-  const tracks = h('div.adm-tracks', {}, ...Object.entries(c.tracks ?? {}).map(([t, codes]) => trackRow(t, classes.trackLabels?.[t] ?? '', codes)));
+  const semRows = yearRows(key, c).map((s, i) => semesterRow(s, i));
+  const semesters = h(
+    'div.adm-sems',
+    {},
+    h('p.adm-sems-h', {}, h('b', { text: 'Les deux semestres de l’année' }), h('small', { text: ' · chacun a son code d’emploi du temps (ADE) et, pour les parcours, son repère des cours communs et les codes de ses matières. Leurs dates servent à l’emploi du temps, à Moodle et aux notes ; sans dates, le premier semestre vaut pour toute l’année.' })),
+    h('div.adm-sems-row', {}, ...semRows),
+  );
+  const trackDefs = () => $$('.adm-track', tracks).map((r) => ({ tid: r.dataset.tid, key: $('[data-track-key]', r).value.trim().toLowerCase(), label: $('[data-track-label]', r).value.trim() }));
+
+  /** Règles de chaque semestre selon le mode et les parcours de l'année (valeurs gardées en route). */
+  function syncRules() {
+    const m = mode.value;
+    const defs = trackDefs();
+    const firstN = semNum(semRows[0]);
+    semRows.forEach((row, i) => {
+      const box = $('.adm-sem-rules', row);
+      const init = semInit.get(row);
+      const vals = {};
+      $$('[data-sem-tid]', box).forEach((ta) => (vals[ta.dataset.semTid] = ta.value));
+      const common = $('[data-sem-common]', box)?.value ?? init.common;
+      const n = semNum(row);
+      const later = i > 0;
+      box.replaceChildren(
+        ...(m === 'fie4'
+          ? [field('Repère des cours communs', input(common, { 'data-sem-common': '', placeholder: later ? `Vide : celui du semestre ${firstN}` : `ISIS-FIE4-SEMESTRE${n || 7}`, maxlength: '60' }), later ? 'Seulement s’il change ce semestre-là.' : 'Repère des séances communes à tous les parcours.')]
+          : []),
+        ...(m === 'fie4' || m === 'fie5'
+          ? defs.map((d) =>
+              field(
+                `Codes du parcours ${d.label || d.key || 'sans nom'}`,
+                h('textarea.input.textarea', { rows: 4, value: vals[d.tid] ?? (init.tracks[d.key] ?? []).join('\n'), data: { semTid: d.tid }, attrs: { placeholder: later ? `Vide : ceux du semestre ${firstN}` : 'E4-1-DI-1\nE4-1-DI-2' } }),
+                later ? 'Seulement s’ils changent ce semestre-là.' : 'Un code par ligne, comme dans la maquette.',
+              ),
+            )
+          : []),
+      );
+    });
+  }
+
+  const tracks = h('div.adm-tracks', {}, ...Object.keys(c.tracks ?? {}).map((t) => trackRow(t, classes.trackLabels?.[t] ?? '', syncRules)));
   const aliases = Object.entries(c.aliases ?? {}).map(([a, b]) => `${a} = ${b}`).join('\n');
   const extra = {
     groupLanguage: h(
@@ -226,20 +333,36 @@ function classCard(key, c) {
       'div.adm-mode',
       {},
       h(
-        'div.adm-grid3',
+        'div.adm-grid2',
         {},
         field('Année dans les codes', input(c.codeYear ?? '', { 'data-code-year': '', inputmode: 'numeric', maxlength: '1', placeholder: '4' }), 'E4-1-… → 4'),
-        field('Repère des événements communs', input(c.common ?? '', { 'data-common': '', placeholder: 'ISIS-FIE4-SEMESTRE7', maxlength: '60' }), 'Mode « parcours et groupe » seulement.'),
         field('Alias de codes', h('textarea.input.textarea', { rows: 3, value: aliases, data: { aliases: '' }, attrs: { placeholder: 'E4-1-PROJET = E4-1-PRJ-1' } }), 'Un par ligne : code ADE = code de la maquette.'),
       ),
+      h('p.adm-sems-h', {}, h('b', { text: 'Parcours de l’année' }), h('small', { text: ' · les codes des matières de chacun se donnent par semestre, plus bas.' })),
       tracks,
-      h('button.btn.btn--sm', { type: 'button', text: 'Ajouter un parcours', on: { click: () => tracks.append(trackRow()) } }),
+      h('button.btn.btn--sm', { type: 'button', text: 'Ajouter un parcours', on: { click: () => (tracks.append(trackRow('', '', syncRules)), syncRules()) } }),
     ),
   };
   const modeBox = h('div');
-  const showMode = () => modeBox.replaceChildren(mode.value === 'groupLanguage' ? extra.groupLanguage : mode.value === 'fie4' || mode.value === 'fie5' ? extra.tracks : '');
+  const showMode = () => {
+    modeBox.replaceChildren(mode.value === 'groupLanguage' ? extra.groupLanguage : mode.value === 'fie4' || mode.value === 'fie5' ? extra.tracks : '');
+    syncRules();
+  };
   mode.addEventListener('change', showMode);
-  showMode();
+  semRows.forEach((row) => $('[data-sem-n]', row).addEventListener('change', syncRules));
+  // Nouvelle classe : ses deux numéros de semestre suivent son nom (FIE4 → S7 et S8) tant qu'ils sont vides.
+  const keyInput = input(key, { 'data-key': '', placeholder: 'FIE4', maxlength: '7' });
+  keyInput.addEventListener('input', () => {
+    const nums = yearSemesters(keyInput.value.trim().toUpperCase());
+    semRows.forEach((row, i) => {
+      const n = $('[data-sem-n]', row);
+      if (nums[i] && !n.value.trim()) {
+        n.value = `S${nums[i]}`;
+        n.dispatchEvent(new Event('input'));
+      }
+    });
+    syncRules();
+  });
   const card = h(
     'details.adm-class',
     { data: { classKey: key } },
@@ -247,14 +370,15 @@ function classCard(key, c) {
     h(
       'div.adm-grid3',
       {},
-      field('Classe', input(key, { 'data-key': '', placeholder: 'FIE4', maxlength: '7' }), 'Lettres puis chiffre, ex. FIE4.'),
+      field('Classe', keyInput, 'Lettres puis chiffre, ex. FIE4.'),
       field('Description', input(c.label, { 'data-label': '', placeholder: '4e année · cycle ingénieur', maxlength: '60' })),
-      field('Ressources ADE', input((c.resources ?? []).join(', '), { 'data-resources': '', placeholder: '2732, 2733' }), 'Numéros des ressources (semestres) dans ADE.'),
     ),
     field('Répartition', mode),
     modeBox,
+    semesters,
     h('button.btn.btn--sm.btn--ghost', { type: 'button', text: `Retirer ${key || 'cette classe'}`, on: { click: () => confirm(`Retirer la classe ${key} ?`) && card.remove() } }),
   );
+  showMode();
   return card;
 }
 
@@ -270,10 +394,14 @@ function renderClasses() {
   );
   $('[data-adm-classes]').replaceChildren(...Object.entries(classes.classes).map(([k, c]) => classCard(k, c)));
   const n = Object.keys(classes.classes).length;
-  $('[data-acc-sub="tt"]').textContent = `${n} ${n > 1 ? 'classes' : 'classe'} · ressources ADE et répartition des séances`;
+  $('[data-acc-sub="tt"]').textContent = `${n} ${n > 1 ? 'classes' : 'classe'} · deux semestres par année, leurs codes d’emploi du temps et leurs règles`;
 }
 
-/** Relit le formulaire ; les erreurs de fond sont vérifiées par le serveur. */
+/**
+ * Relit le formulaire, au format du serveur : la classe reprend le code des deux semestres
+ * (resources), le repère et les codes des parcours du premier (de l'autre s'il n'en a pas) ; un
+ * semestre daté n'enregistre que ce qui diffère. Les erreurs de fond sont vérifiées par le serveur.
+ */
 function readClasses() {
   const out = {
     projectId: Number($('[data-project]').value),
@@ -287,13 +415,33 @@ function readClasses() {
     if (out.classes[key]) throw new Error(`la classe ${key} apparaît deux fois`);
     const c = {
       label: $('[data-label]', card).value.trim(),
-      resources: $('[data-resources]', card).value.split(/[\s,;]+/).filter(Boolean).map(Number),
+      resources: [],
       filter: $('[data-mode]', card).value,
     };
+    const parcours = c.filter === 'fie4' || c.filter === 'fie5';
+    const defs = parcours
+      ? $$('.adm-track', card)
+          .map((r) => ({ tid: r.dataset.tid, key: $('[data-track-key]', r).value.trim().toLowerCase(), label: $('[data-track-label]', r).value.trim() }))
+          .filter((d) => d.key)
+      : [];
+    const sems = $$('.adm-sem', card).map((row) => {
+      const raw = $('[data-sem-res]', row).value;
+      const res = raw.split(/[\s,;]+/).filter(Boolean).map(Number);
+      if (res.some((r) => !Number.isInteger(r) || r <= 0)) throw new Error(`${key} : code d’emploi du temps « ${raw} » à écrire en chiffres`);
+      return {
+        n: Number(semNum(row)),
+        start: $('[data-sem-start]', row).value,
+        end: $('[data-sem-end]', row).value,
+        res,
+        stage: $('[data-sem-stage]', row).checked,
+        common: $('[data-sem-common]', row)?.value.trim().toUpperCase() ?? '',
+        tracks: Object.fromEntries(defs.map((d) => [d.key, lines($(`[data-sem-tid="${d.tid}"]`, row)?.value ?? '')])),
+      };
+    });
+    for (const s of sems) c.resources.push(...s.res.filter((r) => !c.resources.includes(r)));
     if (c.filter === 'groupLanguage' && $('[data-linked]', card)?.checked) c.linkedLanguage = true;
-    if (c.filter === 'fie4' || c.filter === 'fie5') {
+    if (parcours) {
       c.codeYear = Number($('[data-code-year]', card).value);
-      if (c.filter === 'fie4') c.common = $('[data-common]', card).value.trim().toUpperCase();
       c.aliases = {};
       for (const line of $('[data-aliases]', card).value.split('\n')) {
         if (!line.trim()) continue;
@@ -301,15 +449,32 @@ function readClasses() {
         if (!a || !b) throw new Error(`${key} : alias « ${line} » à écrire « ANCIEN = NOUVEAU »`);
         c.aliases[a] = b;
       }
+      if (c.filter === 'fie4') c.common = sems[0]?.common || sems.find((s) => s.common)?.common || '';
       c.tracks = {};
-      for (const row of $$('.adm-track', card)) {
-        const t = $('[data-track-key]', row).value.trim().toLowerCase();
-        if (!t) continue;
-        c.tracks[t] = lines($('[data-track-codes]', row).value);
-        const label = $('[data-track-label]', row).value.trim();
-        if (label) out.trackLabels[t] = label;
+      for (const d of defs) {
+        if (d.label) out.trackLabels[d.key] = d.label;
+        const codes = sems[0]?.tracks[d.key]?.length ? sems[0].tracks[d.key] : (sems.find((s) => s.tracks[d.key]?.length)?.tracks[d.key] ?? []);
+        if (!codes.length) throw new Error(`${key} : parcours ${d.label || d.key} sans code de matière (premier semestre)`);
+        c.tracks[d.key] = codes;
       }
     }
+    c.semesters = [];
+    for (const s of sems) {
+      const own = {};
+      if (c.filter === 'fie4' && s.common && s.common !== c.common) own.common = s.common;
+      for (const d of defs) {
+        const v = s.tracks[d.key];
+        if (v?.length && v.join('\n') !== c.tracks[d.key].join('\n')) (own.tracks ??= {})[d.key] = v;
+      }
+      if (!s.start && !s.end) {
+        if (own.common || own.tracks) throw new Error(`${key}, S${s.n || '?'} : ses propres règles (repère, codes des parcours) valent entre ses dates : donne son début et sa fin`);
+        continue; // pas encore de dates : son code sert toute l'année
+      }
+      if (!Number.isInteger(s.n) || !s.n || !s.start || !s.end) throw new Error(`${key} : un semestre sans numéro (S8) ou sans ses deux dates`);
+      c.semesters.push({ n: s.n, start: s.start, end: s.end, ...(s.res.length && { resources: s.res }), ...(s.stage && { stage: true }), ...own });
+    }
+    c.semesters.sort((a, b) => a.start.localeCompare(b.start));
+    if (!c.semesters.length) delete c.semesters;
     out.classes[key] = c;
   }
   return out;

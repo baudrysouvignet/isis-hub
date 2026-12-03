@@ -157,8 +157,26 @@ button.chip.sync.is-busy { pointer-events: none; opacity: .7; }
 .adm-mode { display: grid; gap: 10px; }
 .adm-tracks { display: grid; gap: 10px; }
 .adm-track { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 1.6fr) auto; gap: 10px; align-items: start; padding: 10px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.adm-track--slim { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: end; } /* identifiant et nom : les codes sont par semestre */
+.adm-sem-rules { display: grid; gap: 10px; }
+.adm-sem-rules:empty { display: none; }
 .top-right .hint { margin-right: 8px; }
 @media (max-width: 759.98px) { .adm-track { grid-template-columns: minmax(0, 1fr); } }
+/* Semestres d'une classe : dates, « en stage », règles propres (repère, codes par parcours). */
+.adm-sems { display: grid; gap: 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+.adm-sems-h { margin: 0; font: 500 13px/1.4 var(--font); color: var(--text-2); }
+.adm-sems-h b { color: var(--text); }
+/* Les deux semestres d'une année, côte à côte (l'un sous l'autre sur téléphone) */
+.adm-sems-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.adm-sem { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.adm-sem-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.adm-sem-t { font: 700 15px/1.2 var(--font); }
+.adm-sem-n { display: inline-flex; align-items: center; gap: 6px; }
+.adm-sem-n .label { font-size: 12px; color: var(--text-3); }
+.adm-sem-n .input { width: 64px; height: 32px; padding: 0 8px; text-align: center; }
+.adm-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.adm-sem-stage { justify-self: start; }
+@media (max-width: 759.98px) { .adm-sems-row { grid-template-columns: minmax(0, 1fr); } }
 
 /* ==========================================================================
    Correctifs multi-navigateurs (Chrome, Firefox, Edge, Safari iOS, Android)
@@ -1726,3 +1744,21 @@ dialog.launch:not([open]) { display: none; }
 .la-sal .la-pill { right: 15%; bottom: -8px; }
 @media (prefers-reduced-motion: reduce) { .la-sal-bars i.is-on { animation: none; } }
 
+
+/* Écran « nouvelle version » 3.4.0 : la carte (anciens stages en vert, offres en bleu) et une offre de l'école (SVG et CSS) */
+.la-ins { position: absolute; inset: 0; }
+.la-ins-past { fill: #7CDDA0; stroke: rgba(4, 23, 11, .35); stroke-width: .8; }
+.la-ins-offer { fill: #FFFFFF; }
+.la-ins-ring { fill: none; stroke: #FFFFFF; stroke-width: 1.8; opacity: .9; }
+.la-ins-ring--big { transform-box: fill-box; transform-origin: center; animation: laPulse 2.6s ease-in-out infinite; }
+.la-ins-card {
+  position: absolute; right: 7%; top: 4px; width: 204px; max-width: 56%; display: grid; gap: 7px;
+  padding: 12px 13px; border-radius: 16px; background: #FFFFFF; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .45); rotate: 3deg;
+}
+.la-ins-top { display: flex; align-items: center; gap: 7px; }
+.la-ins-new { padding: 4px 7px; border-radius: 999px; background: #0B6E7F; color: #FFFFFF; font: 750 9px/1 var(--font); letter-spacing: .02em; font-style: normal; }
+.la-ins-when { width: 34%; height: 6px; background: #E6E3DA; }
+.la-ins-chip { justify-self: start; padding: 4px 8px; border-radius: 999px; background: #E5F4EA; color: #17803D; font: 700 10px/1 var(--font); }
+.la-ins-go { justify-self: stretch; padding: 7px 10px; border-radius: 9px; background: #0B6E7F; color: #FFFFFF; font: 700 10.5px/1 var(--font); text-align: center; }
+.la-ins .la-pill { right: 36%; bottom: -4px; rotate: -3deg; }
+@media (prefers-reduced-motion: reduce) { .la-ins-ring--big { animation: none; } }

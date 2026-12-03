@@ -167,14 +167,12 @@ export function createSalaires(o) {
     el: page,
     onEnter() {
       open = true;
-      history.replaceState(null, '', `${location.pathname}${location.search}#salaires`);
       if (motionOK()) page.animate({ opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, { duration: 300, easing: EASE });
       o.onVisit?.();
       show();
     },
     onLeave(to) {
       open = false;
-      if (location.hash === '#salaires') history.replaceState(null, '', location.pathname + location.search);
       if (to === 'hub') requestAnimationFrame(() => lastFocus?.focus?.({ preventScroll: true }));
     },
   });

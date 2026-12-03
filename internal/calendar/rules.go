@@ -34,6 +34,73 @@ type Class struct {
 	Tracks         map[string][]string `json:"tracks"`
 	// CodeYear : chiffre de l'année dans les codes de matières (E4-…, A5-…), pour les parcours.
 	CodeYear int `json:"codeYear,omitempty"`
+	// Semesters : les semestres de l'année et leurs dates (administration). Un cours suit les règles
+	// du semestre de son jour : le S8 n'a pas les matières du S7.
+	Semesters []Semester `json:"semesters,omitempty"`
+}
+
+// Semester : un semestre d'une classe. Common et Tracks, s'ils sont donnés, remplacent ceux de la
+// classe pour les cours de ces dates (parcours par parcours). Stage : pas de cours attendus.
+type Semester struct {
+	N         int                 `json:"n"`                   // numéro : 7 pour le S7
+	Start     string              `json:"start"`               // AAAA-MM-JJ
+	End       string              `json:"end"`                 // AAAA-MM-JJ, compris
+	Resources []int               `json:"resources,omitempty"` // sa ressource ADE (un semestre = une ressource)
+	Stage     bool                `json:"stage,omitempty"`
+	Common    string              `json:"common,omitempty"`
+	Tracks    map[string][]string `json:"tracks,omitempty"`
+}
+
+// AllResources : les ressources ADE à lire pour la classe : les siennes, puis celles de ses semestres,
+// chacune une fois.
+func (c Class) AllResources() []int {
+	seen := map[int]bool{}
+	var out []int
+	add := func(rs []int) {
+		for _, r := range rs {
+			if !seen[r] {
+				seen[r] = true
+				out = append(out, r)
+			}
+		}
+	}
+	add(c.Resources)
+	for _, s := range c.Semesters {
+		add(s.Resources)
+	}
+	return out
+}
+
+// SemesterAt : le semestre de la classe qui contient ce jour (AAAA-MM-JJ), ou nil.
+func (c Class) SemesterAt(day string) *Semester {
+	for i := range c.Semesters {
+		if s := &c.Semesters[i]; s.Start <= day && day <= s.End {
+			return s
+		}
+	}
+	return nil
+}
+
+// At : les règles de la classe pour un cours de ce jour (celles de son semestre, s'il en a).
+func (c Class) At(day string) Class {
+	s := c.SemesterAt(day)
+	if s == nil {
+		return c
+	}
+	if s.Common != "" {
+		c.Common = s.Common
+	}
+	if len(s.Tracks) > 0 {
+		tracks := make(map[string][]string, len(c.Tracks))
+		for t, codes := range c.Tracks {
+			tracks[t] = codes
+		}
+		for t, codes := range s.Tracks {
+			tracks[t] = codes
+		}
+		c.Tracks = tracks
+	}
+	return c
 }
 
 type Season struct {
@@ -85,10 +152,11 @@ func (d Data) Validate() error {
 		if strings.TrimSpace(c.Label) == "" || utf8.RuneCountInString(c.Label) > 60 || hasControl(c.Label) {
 			return fmt.Errorf("%s : description obligatoire (60 caractères au plus)", key)
 		}
-		if len(c.Resources) == 0 || len(c.Resources) > 10 {
-			return fmt.Errorf("%s : entre 1 et 10 ressources ADE", key)
+		all := c.AllResources()
+		if len(all) == 0 || len(all) > 10 {
+			return fmt.Errorf("%s : entre 1 et 10 ressources ADE (classe et semestres)", key)
 		}
-		for _, r := range c.Resources {
+		for _, r := range all {
 			if r < 1 || r > 9_999_999 {
 				return fmt.Errorf("%s : ressource ADE invalide (%d)", key, r)
 			}
@@ -100,6 +168,9 @@ func (d Data) Validate() error {
 			if !codeRE.MatchString(a) || !codeRE.MatchString(b) {
 				return fmt.Errorf("%s : alias invalide %q → %q", key, a, b)
 			}
+		}
+		if err := c.validateSemesters(key); err != nil {
+			return err
 		}
 		switch c.Filter {
 		case "all", "groupLanguage":
@@ -131,6 +202,49 @@ func (d Data) Validate() error {
 			}
 		default:
 			return fmt.Errorf("%s : mode de répartition inconnu", key)
+		}
+	}
+	return nil
+}
+
+// validateSemesters : numéros, dates (dans l'ordre, sans chevauchement), règles propres.
+func (c Class) validateSemesters(key string) error {
+	if len(c.Semesters) > 4 {
+		return fmt.Errorf("%s : 4 semestres au plus", key)
+	}
+	seen := map[int]bool{}
+	for i, s := range c.Semesters {
+		at := fmt.Sprintf("%s, S%d", key, s.N)
+		switch {
+		case s.N < 1 || s.N > 10:
+			return fmt.Errorf("%s : semestre entre S1 et S10", key)
+		case seen[s.N]:
+			return fmt.Errorf("%s : S%d en double", key, s.N)
+		case !dateRE.MatchString(s.Start) || !dateRE.MatchString(s.End) || s.Start > s.End:
+			return fmt.Errorf("%s : dates invalides (AAAA-MM-JJ, début avant fin)", at)
+		case i > 0 && s.Start <= c.Semesters[i-1].End:
+			return fmt.Errorf("%s : commence avant la fin du semestre précédent", at)
+		case !markerRE.MatchString(s.Common):
+			return fmt.Errorf("%s : repère des événements communs invalide", at)
+		case s.Common != "" && c.Filter != "fie4":
+			return fmt.Errorf("%s : repère des événements communs sans objet pour ce mode", at)
+		}
+		seen[s.N] = true
+		if len(s.Tracks) > 0 && c.Filter != "fie4" && c.Filter != "fie5" {
+			return fmt.Errorf("%s : ce mode n'a pas de parcours", at)
+		}
+		for t, codes := range s.Tracks {
+			if _, ok := c.Tracks[t]; !ok {
+				return fmt.Errorf("%s : parcours inconnu %q", at, t)
+			}
+			if len(codes) == 0 || len(codes) > 200 {
+				return fmt.Errorf("%s : parcours %s sans matière", at, t)
+			}
+			for _, code := range codes {
+				if !codeRE.MatchString(code) {
+					return fmt.Errorf("%s : code de matière invalide %q", at, code)
+				}
+			}
 		}
 	}
 	return nil

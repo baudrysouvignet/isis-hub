@@ -215,3 +215,106 @@ func TestLabelsWithoutControlCharacters(t *testing.T) {
 		t.Fatalf("nom de calendrier sur plusieurs lignes : %v", err)
 	}
 }
+
+// Semestres (administration) : un cours suit les règles du semestre de son jour. Le S8 des FIE4 a
+// ses matières (E4-2-…) et son repère des cours communs ; sans semestre, rien ne change.
+func TestSemesterRules(t *testing.T) {
+	c := Class{
+		Label: "FIE4", Resources: []int{2732, 2733}, Filter: "fie4", Common: "ISIS-FIE4-SEMESTRE7", CodeYear: 4,
+		Tracks: map[string][]string{"ia": {"E4-1-DSIA-1"}, "dev": {"E4-1-IDSNS-1"}},
+		Semesters: []Semester{
+			{N: 7, Start: "2026-09-01", End: "2027-01-24"},
+			{N: 8, Start: "2027-01-25", End: "2027-06-30", Common: "ISIS-FIE4-SEMESTRE8", Tracks: map[string][]string{"ia": {"E4-2-DSIA-1"}}},
+		},
+	}
+	ia := Choice{Track: "ia", Group: 1}
+	cases := []struct {
+		name, day, summary, desc string
+		want                     bool
+	}{
+		{"S7 : matière du parcours", "2026-10-05", "E4-1-DSIA-1 Gouvernance de données", "", true},
+		{"S7 : matière du S8 pas encore là", "2026-10-05", "E4-2-DSIA-1 Base de données", "", false},
+		{"S8 : sa matière", "2027-02-10", "E4-2-DSIA-1 Base de données", "", true},
+		{"S8 : l'ancienne matière du S7 ne revient pas", "2027-02-10", "E4-1-DSIA-1 Gouvernance", "", false},
+		{"S8 : cours commun du S8", "2027-02-10", "Conférence", "ISIS-FIE4-SEMESTRE8", true},
+		{"S8 : repère du S7 hors de son semestre", "2027-02-10", "Conférence", "ISIS-FIE4-SEMESTRE7", false},
+		{"hors semestres : règles de la classe", "2027-08-10", "E4-1-DSIA-1 Rattrapage", "", true},
+	}
+	for _, k := range cases {
+		if got := Keep(c.At(k.day), ia, k.summary, k.desc); got != k.want {
+			t.Errorf("%s : %v, attendu %v", k.name, got, k.want)
+		}
+	}
+	// Parcours sans règle propre au S8 : il garde ses matières de la classe.
+	if !Keep(c.At("2027-02-10"), Choice{Track: "dev", Group: 1}, "E4-1-IDSNS-1 Développement mobile", "") {
+		t.Error("parcours sans règle de semestre : matières de la classe perdues")
+	}
+	if s := c.SemesterAt("2027-01-25"); s == nil || s.N != 8 {
+		t.Errorf("semestre du 25 janvier : %+v", s)
+	}
+	if c.SemesterAt("2026-08-15") != nil {
+		t.Error("hors semestres : aucun")
+	}
+	// Jour d'un cours : heure de Paris (minuit passé en UTC la veille compris).
+	for in, want := range map[string]string{"20270124T233000Z": "2027-01-25", "20270125T071500Z": "2027-01-25", "20270125T081500": "2027-01-25", "20270125": "2027-01-25", "TZID=Europe/Paris:20270125T081500": "2027-01-25"} {
+		if got := DayOf(in); got != want {
+			t.Errorf("DayOf(%q) = %q, attendu %q", in, got, want)
+		}
+	}
+}
+
+func TestSemesterValidation(t *testing.T) {
+	base := func() Data {
+		return Data{ProjectID: 10, Season: Season{First: "2026-08-01", Last: "2027-08-31"}, TrackLabels: map[string]string{"ia": "IA"}, Classes: map[string]Class{
+			"FIE4": {Label: "FIE4", Resources: []int{1}, Filter: "fie4", Common: "X", CodeYear: 4, Tracks: map[string][]string{"ia": {"E4-1-A-1"}}},
+		}}
+	}
+	with := func(s ...Semester) Data {
+		d := base()
+		c := d.Classes["FIE4"]
+		c.Semesters = s
+		d.Classes["FIE4"] = c
+		return d
+	}
+	ok := with(Semester{N: 7, Start: "2026-09-01", End: "2027-01-24"}, Semester{N: 8, Start: "2027-01-25", End: "2027-06-30", Tracks: map[string][]string{"ia": {"E4-2-A-1"}}})
+	if err := ok.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for name, d := range map[string]Data{
+		"chevauchement":     with(Semester{N: 7, Start: "2026-09-01", End: "2027-02-01"}, Semester{N: 8, Start: "2027-01-25", End: "2027-06-30"}),
+		"fin avant début":   with(Semester{N: 7, Start: "2027-01-24", End: "2026-09-01"}),
+		"date illisible":    with(Semester{N: 7, Start: "1 sept.", End: "2027-01-24"}),
+		"numéro hors S1-10": with(Semester{N: 11, Start: "2026-09-01", End: "2027-01-24"}),
+		"en double":         with(Semester{N: 7, Start: "2026-09-01", End: "2026-10-01"}, Semester{N: 7, Start: "2026-10-02", End: "2027-01-24"}),
+		"parcours inconnu":  with(Semester{N: 8, Start: "2027-01-25", End: "2027-06-30", Tracks: map[string][]string{"bio": {"E4-2-A-1"}}}),
+		"code invalide":     with(Semester{N: 8, Start: "2027-01-25", End: "2027-06-30", Tracks: map[string][]string{"ia": {"pas un code"}}}),
+	} {
+		if d.Validate() == nil {
+			t.Errorf("%s : accepté", name)
+		}
+	}
+}
+
+// Un semestre = une ressource ADE (FIA3 : S5 3528, S6 3571) : la classe lit les siennes puis celles de
+// ses semestres, chacune une fois ; elle peut n'en avoir aucune à elle.
+func TestSemesterResources(t *testing.T) {
+	c := Class{Resources: []int{2732}, Semesters: []Semester{{N: 7, Resources: []int{2732}}, {N: 8, Resources: []int{3571}}}}
+	if got := c.AllResources(); !reflect.DeepEqual(got, []int{2732, 3571}) {
+		t.Fatalf("ressources : %v", got)
+	}
+	d := Data{ProjectID: 10, Season: Season{First: "2026-08-01", Last: "2027-08-31"}, Classes: map[string]Class{
+		"FIA3": {Label: "FIA3", Filter: "all", Semesters: []Semester{{N: 5, Start: "2026-09-01", End: "2027-01-24", Resources: []int{3528}}, {N: 6, Start: "2027-01-25", End: "2027-06-30", Resources: []int{3571}}}},
+	}}
+	if err := d.Validate(); err != nil {
+		t.Fatalf("ressources par semestre seulement : %v", err)
+	}
+	empty := d
+	empty.Classes = map[string]Class{"FIA3": {Label: "FIA3", Filter: "all", Semesters: []Semester{{N: 5, Start: "2026-09-01", End: "2027-01-24"}}}}
+	if empty.Validate() == nil {
+		t.Fatal("classe sans aucune ressource acceptée")
+	}
+	s := &Service{ADEBase: "https://ade.test", data: d}
+	if u := s.adeURL(d.Classes["FIA3"]); !strings.Contains(u, "resources=3528,3571&projectId=10") {
+		t.Fatalf("adresse ADE : %s", u)
+	}
+}

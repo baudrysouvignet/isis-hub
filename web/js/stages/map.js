@@ -1,7 +1,8 @@
 // Rubrique Stages : carte de France en SVG (régions, puis départements, puis villes). On clique une
 // région pour y entrer, un département, puis une ville. Couleurs par nombre de stages (5 paliers),
-// une pastille par ville dont la taille suit le nombre de stages. Aucune image, aucune requête :
-// la géométrie vient de geo.js (Lambert 93).
+// une pastille par ville dont la taille suit le nombre de stages. Une ville où l'école propose des
+// offres a un anneau bleu (une pastille bleue si personne n'y a encore fait de stage). Aucune image,
+// aucune requête : la géométrie vient de geo.js (Lambert 93).
 
 import { motionOK } from '../core/dom.js';
 
@@ -103,8 +104,10 @@ export function createFranceMap(host, geo, { onPick }) {
     const max = Math.max(1, ...bubbles.map((b) => b.n));
     for (const b of bubbles) {
       const big = level.kind === 'fr' ? 6 : level.kind === 'reg' ? 12 : 16;
-      const r = ((level.kind === 'fr' ? 2.6 : 4) + big * Math.sqrt(b.n / max)) * k;
+      const weight = b.n || Math.max(1, max * 0.12); // ville où il n'y a que des offres : bien visible
+      const r = ((level.kind === 'fr' ? 2.6 : 4) + big * Math.sqrt(weight / max)) * k;
       b.c.setAttribute('r', r.toFixed(2));
+      b.ring?.setAttribute('r', (r + 2.6 * k).toFixed(2));
       b.hit.setAttribute('r', Math.max(r, 11 * k).toFixed(2));
       if (b.t) {
         b.t.setAttribute('font-size', (12 * k).toFixed(2));
@@ -131,29 +134,33 @@ export function createFranceMap(host, geo, { onPick }) {
   function drawBubbles() {
     gBub.replaceChildren();
     gLab.querySelectorAll('.sm-plab').forEach((e) => e.remove());
-    const shown = data.places.filter((p) => p.n > 0 && p.x !== undefined).sort((a, b) => b.n - a.n);
-    const labelled = new Set(shown.filter(inLevel).slice(0, level.kind === 'fr' ? 0 : level.kind === 'reg' ? 9 : 40).map((p) => p.id));
-    bubbles = shown.map((p) => {
+    // Les villes qui ont des offres passent devant (dessinées en dernier, nommées en premier).
+    const shown = data.places.filter((p) => (p.n > 0 || p.o > 0) && p.x !== undefined).sort((a, b) => b.n - a.n);
+    const named = [...shown].sort((a, b) => (b.o > 0) - (a.o > 0) || b.n - a.n);
+    const labelled = new Set(named.filter(inLevel).slice(0, level.kind === 'fr' ? 0 : level.kind === 'reg' ? 9 : 40).map((p) => p.id));
+    const said = (p) => [p.n ? `${p.n} stage${p.n > 1 ? 's' : ''}` : '', p.o ? `${p.o} offre${p.o > 1 ? 's' : ''} de l’école` : ''].filter(Boolean).join(', ');
+    bubbles = [...shown.filter((p) => !p.o), ...shown.filter((p) => p.o)].map((p) => {
       const focusable = level.kind !== 'fr' && inLevel(p);
       const g = svgEl('g', {
-        class: `sm-bub${inLevel(p) ? '' : ' is-out'}${p.id === selPlace ? ' is-sel' : ''}`,
+        class: `sm-bub${inLevel(p) ? '' : ' is-out'}${p.id === selPlace ? ' is-sel' : ''}${p.o ? (p.n ? ' has-offer' : ' is-offer') : ''}`,
         'data-place': p.id,
         role: focusable ? 'button' : null,
         tabindex: focusable ? '0' : null,
-        'aria-label': focusable ? `${p.name} : ${p.n} stage${p.n > 1 ? 's' : ''}` : null,
+        'aria-label': focusable ? `${p.name} : ${said(p)}` : null,
         'aria-hidden': focusable ? null : 'true',
       });
       const hit = svgEl('circle', { class: 'sm-hit', cx: p.x, cy: p.y });
       const c = svgEl('circle', { class: 'sm-dot', cx: p.x, cy: p.y });
-      g.append(hit, c);
+      const ring = p.o && p.n ? svgEl('circle', { class: 'sm-ring', cx: p.x, cy: p.y }) : null;
+      g.append(...[hit, ring, c].filter(Boolean));
       gBub.append(g);
       let t = null;
       if (labelled.has(p.id)) {
-        t = svgEl('text', { class: `sm-plab${p.id === selPlace ? ' is-sel' : ''}` });
-        t.textContent = level.kind === 'fr' ? p.name : `${p.name} · ${p.n}`;
+        t = svgEl('text', { class: `sm-plab${p.id === selPlace ? ' is-sel' : ''}${p.o ? ' has-offer' : ''}` });
+        t.textContent = level.kind === 'fr' ? p.name : [p.name, p.n || null, p.o ? `${p.o} offre${p.o > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ');
         gLab.append(t);
       }
-      return { ...p, c, hit, t, g };
+      return { ...p, c, ring, hit, t, g };
     });
     sizeMarks();
   }

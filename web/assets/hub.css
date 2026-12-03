@@ -639,7 +639,7 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
 .ev.is-past:hover, .ev.is-past:focus-within { opacity: 1; filter: none; }
 /* Cours en cours : un anneau fixe. Il « respirait » (ombre animée) : le navigateur redessinait alors
    tout le cours 60 fois par seconde, pendant toute la séance (carte graphique occupée en continu).
-   Le badge « En cours » et la ligne de l'heure suffisent à le signaler. */
+   Sa barre d'avancement et la ligne de l'heure suffisent à le signaler. */
 .ev.is-now {
   z-index: 2;
   box-shadow: 0 0 0 2px var(--brand), 0 12px 30px -12px color-mix(in srgb, var(--brand) 60%, transparent);
@@ -683,10 +683,6 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
 .exam--signal {
   background: var(--exam-soft); color: var(--exam);
   border: 1px dashed color-mix(in srgb, var(--exam) 65%, transparent); padding: 0 6px;
-}
-.live {
-  display: inline-flex; align-items: center; gap: 6px; height: 19px; padding: 0 7px; border-radius: 5px;
-  background: var(--brand); color: var(--brand-ink); font: 700 11px/1 var(--font);
 }
 .ev-foot { display: flex; align-items: center; gap: 8px; margin-top: auto; min-width: 0; }
 .ev-moodle {

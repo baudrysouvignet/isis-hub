@@ -33,6 +33,10 @@ export const api = {
   index: () => call('index'),
   /** Contacts d'une structure, avec leurs adresses (rien n'est noté). */
   structure: (id) => call(`structure/${encodeURIComponent(id)}`),
+  /** Offre de l'école lue sur Alumni ({ id, at }) : le serveur garde la plus récente, et la rend. */
+  offerSeen: (mark) => post('offers/seen', mark),
+  /** Villes des offres ([{ city, zip }]) → lieux sur la carte, dans le même ordre (null : introuvable). */
+  offerPlaces: (cities) => post('offers/places', { cities }),
 };
 
 /** Administration (session /admin). */

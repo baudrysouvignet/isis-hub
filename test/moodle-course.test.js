@@ -45,3 +45,16 @@ test('semestres de la classe : deux par année, celui en cours selon le mois', a
   assert.deepEqual(semestersOf('FIE1', new Date(2027, 2, 1)), { list: [1, 2], current: 2 });
   assert.equal(semestersOf(''), null);
 });
+
+test('semestres de la classe : celui en cours d’après les dates de l’administration', async () => {
+  const { semestersOf } = await import('../web/js/portals/moodle-course.js');
+  const { setClasses } = await import('../web/js/portals/classes.js');
+  setClasses({ classes: { FIE4: { filter: 'fie4', semesters: [{ n: 7, start: '2026-09-01', end: '2027-01-31' }, { n: 8, start: '2027-02-08', end: '2027-06-30' }] } } });
+  assert.equal(semestersOf('FIE4', new Date(2027, 0, 20)).current, 7, 'fin janvier : encore le S7 (le mois aurait dit S7 aussi)');
+  assert.equal(semestersOf('FIE4', new Date(2027, 1, 3)).current, 8, 'entre deux semestres : le prochain (le mois aurait dit S8)');
+  assert.equal(semestersOf('FIE4', new Date(2026, 7, 20)).current, 7, 'avant la rentrée : le premier');
+  assert.equal(semestersOf('FIE4', new Date(2027, 1, 20)).current, 8);
+  setClasses({ classes: { FIE4: { filter: 'fie4', semesters: [{ n: 7, start: '2026-09-01', end: '2027-02-14' }, { n: 8, start: '2027-02-15', end: '2027-06-30' }] } } });
+  assert.equal(semestersOf('FIE4', new Date(2027, 1, 10)).current, 7, 'S7 prolongé en février : les dates l’emportent sur le mois');
+  setClasses(null);
+});
