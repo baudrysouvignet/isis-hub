@@ -35,12 +35,12 @@ function connected(signedIn) {
 }
 
 /**
- * Rubrique ouverte (stages, salaires, tcg, notes, mails) : comptée une fois par chargement de la
+ * Rubrique ouverte (stages, salaires, notes, mails) : comptée une fois par chargement de la
  * page, avec le même jeton du jour. Le serveur compte les comptes distincts de chaque rubrique et
  * les rubriques ouvertes ensemble ce jour-là, sans rien savoir de qui il s'agit ni de ce qui y est
  * consulté ; les jetons du jour sont oubliés le lendemain.
  */
-const PAGES = new Set(['stages', 'salaires', 'tcg', 'notes', 'mails']);
+const PAGES = new Set(['stages', 'salaires', 'notes', 'mails']);
 export async function countPage(page) {
   if (!PAGES.has(page) || sent.has(page)) return;
   sent.add(page);

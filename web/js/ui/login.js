@@ -79,17 +79,18 @@ export function createLogin({ onSubmit, onSkip }) {
     err.hidden = true;
     [id, pw].forEach((f) => f.removeAttribute('aria-invalid'));
     busy(true);
+    // Le mot de passe ne reste dans la page que le temps de cette lecture : le champ est vidé tout
+    // de suite, pendant la connexion comme après (à retaper si elle échoue).
     const password = pw.value;
+    pw.value = '';
     try {
       await onSubmit(id.value.trim(), password);
-      pw.value = '';
     } catch (error) {
       if (error.name === 'LoginRefused') {
         [id, pw].forEach((f) => f.setAttribute('aria-invalid', 'true'));
         showError(error.message);
-        pw.value = '';
-        pw.focus();
       } else showError(`Connexion impossible : ${error.message}`);
+      pw.focus();
     } finally {
       busy(false);
     }

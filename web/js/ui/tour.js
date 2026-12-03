@@ -12,8 +12,7 @@ const STEPS = [
   { sel: '#notes', t: 'Tes notes, tes moyennes', p: 'Moyennes par UE et par semestre, rattrapages repérés, mode simulation. Tout est chiffré : personne d’autre ne les lit.' },
   { sel: '#moodle', t: 'Le bon cours au bon moment', p: 'Le cours en cours, ou le prochain, est mis en avant. Tape « / » pour chercher parmi tous tes cours.' },
   { sel: '[data-menu="view-menu"]', t: 'À ta façon', p: 'Affiche ou masque les tuiles : le reste de la grille s’adapte.' },
-  { sel: '#tab-stg', t: 'Les stages d’ISIS', p: 'Les entreprises où des étudiants d’ISIS ont fait leur stage, sur une carte : missions, périodes et contacts.' },
-  { sel: '.tcg-go', t: 'Le TCG de la promo', p: 'Le jeu de cartes des étudiants : des boosters chaque jour, et des cartes créées par la promo.' },
+  { sel: '#tab-stg', t: 'Insertion pro', p: 'Les offres de stage de l’école, les stages des anciens étudiants sur une carte, et le simulateur de salaire.' },
   { sel: '[data-avatar-btn]', t: 'Ta sécurité', p: 'Dans ton compte › Sécurité : ta connexion, ce que fait la page, ce qui est gardé, et des contrôles en direct.', go: 'C’est parti' },
 ];
 

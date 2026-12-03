@@ -1,5 +1,5 @@
-// Package cas valide un ticket de service auprès du CAS de l'université (INUC) et dit si le compte
-// est celui d'un étudiant.
+// Package cas valide un ticket de service auprès du CAS de l'université (INUC) et rend
+// l'identifiant du compte.
 //
 // Le serveur ISIS Hub ne voit jamais la connexion de l'étudiant (le chiffrement se fait dans la
 // page). Pour prouver une identité, la page, déjà connectée au CAS, demande un ticket de service
@@ -24,55 +24,18 @@ import (
 // ENTService : le service pour lequel le ticket est demandé (enregistré auprès du CAS de l'INUC).
 const ENTService = "https://ent.univ-jfc.fr/uPortal/Login"
 
-// StudentDomain : domaine des adresses étudiantes de l'université.
-const StudentDomain = "etud.univ-jfc.fr"
-
 // TicketRE : forme d'un ticket de service.
 var TicketRE = regexp.MustCompile(`^ST-[A-Za-z0-9._-]{8,256}$`)
 
-// Identity : ce que l'université répond pour un ticket. Mail et Affiliations ne sont remplis que si
-// le CAS publie ces attributs pour le service (CAS 3) ; sinon seul User est connu.
+// Identity : ce que le Hub retient de la réponse de l'université pour un ticket : l'identifiant, et
+// rien d'autre (ni adresse, ni affiliation, même si le CAS les publie).
 type Identity struct {
-	User         string
-	Mail         string
-	Affiliations []string
-}
-
-// StudentMail : adresse étudiante de l'université (…@etud.univ-jfc.fr).
-func StudentMail(addr string) bool {
-	addr = strings.ToLower(strings.TrimSpace(addr))
-	at := strings.LastIndexByte(addr, '@')
-	return at > 0 && addr[at+1:] == StudentDomain && !strings.ContainsAny(addr[:at], " @")
-}
-
-// Student : le compte est-il celui d'un étudiant ? L'université fait foi quand elle le dit (adresse
-// ou affiliation dans la réponse du CAS). Sinon, on se fie à l'adresse que la page a lue dans la
-// messagerie universitaire (declared) : c'est la même adresse que celle de l'ENT, mais elle n'est
-// pas prouvée par le CAS.
-func (id Identity) Student(declared string) bool {
-	if id.Mail != "" {
-		return StudentMail(id.Mail)
-	}
-	if len(id.Affiliations) > 0 {
-		for _, a := range id.Affiliations {
-			if strings.EqualFold(strings.TrimSpace(a), "student") {
-				return true
-			}
-		}
-		return false
-	}
-	return StudentMail(declared)
+	User string
 }
 
 type response struct {
 	Success *struct {
-		User       string `xml:"user"`
-		Attributes struct {
-			Items []struct {
-				XMLName xml.Name
-				Value   string `xml:",chardata"`
-			} `xml:",any"`
-		} `xml:"attributes"`
+		User string `xml:"user"`
 	} `xml:"authenticationSuccess"`
 	Failure *struct {
 		Code string `xml:"code,attr"`
@@ -102,6 +65,38 @@ func Validator(casBase, service string) func(ctx context.Context, ticket string)
 	}
 }
 
+// Errors de Limit : ticket mal formé (rien n'est demandé au CAS), ou trop de validations en cours.
+var (
+	ErrTicket = errors.New("ticket mal formé")
+	ErrBusy   = errors.New("CAS occupé, réessaie dans un instant")
+)
+
+// Limit : au plus n validations à la fois auprès du CAS, pour tout le serveur ; une demande attend
+// sa place au plus wait. Un ticket mal formé est refusé tout de suite, sans prendre de place ni
+// solliciter le CAS. Remplace les plafonds globaux par période (« 3000 par quart d'heure ») : un
+// tiers pouvait les épuiser avec des tickets bidon et bloquer tout le monde ; ici, il ne fait
+// qu'attendre son tour, et le CAS de l'université ne reçoit jamais plus de n demandes à la fois.
+// Les limites par visiteur restent celles de chaque API.
+func Limit(validate func(ctx context.Context, ticket string) (Identity, error), n int, wait time.Duration) func(ctx context.Context, ticket string) (Identity, error) {
+	slots := make(chan struct{}, n)
+	return func(ctx context.Context, ticket string) (Identity, error) {
+		if !TicketRE.MatchString(ticket) {
+			return Identity{}, ErrTicket
+		}
+		t := time.NewTimer(wait)
+		defer t.Stop()
+		select {
+		case slots <- struct{}{}:
+		case <-t.C:
+			return Identity{}, ErrBusy
+		case <-ctx.Done():
+			return Identity{}, ctx.Err()
+		}
+		defer func() { <-slots }()
+		return validate(ctx, ticket)
+	}
+}
+
 func parse(r io.Reader) (Identity, error) {
 	var out response
 	if err := xml.NewDecoder(r).Decode(&out); err != nil {
@@ -110,19 +105,5 @@ func parse(r io.Reader) (Identity, error) {
 	if out.Success == nil || strings.TrimSpace(out.Success.User) == "" {
 		return Identity{}, errors.New("ticket refusé par le CAS")
 	}
-	id := Identity{User: strings.TrimSpace(out.Success.User)}
-	for _, a := range out.Success.Attributes.Items {
-		v := strings.TrimSpace(a.Value)
-		switch strings.ToLower(a.XMLName.Local) {
-		case "mail", "email":
-			if id.Mail == "" {
-				id.Mail = v
-			}
-		case "edupersonaffiliation", "edupersonprimaryaffiliation":
-			if v != "" {
-				id.Affiliations = append(id.Affiliations, v)
-			}
-		}
-	}
-	return id, nil
+	return Identity{User: strings.TrimSpace(out.Success.User)}, nil
 }

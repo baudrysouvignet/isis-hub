@@ -52,7 +52,10 @@ export function connect() {
     let infos = await readSessionInfos();
     if (infos === undefined) infos = await readSessionInfos();
     if (!infos) throw await lost(infos === undefined ? 'réponse inattendue' : '');
-    if (mine === epoch) session = infos; // ouverte avant une déconnexion : ne remplace rien
+    // Ouverte avant une déconnexion : ne remplace rien, et l'identité du compte d'avant n'est
+    // rendue à personne (elle s'afficherait chez la personne suivante).
+    if (mine !== epoch) throw new Error('session de messagerie renouvelée entre-temps');
+    session = infos;
     return { email: infos.defaultEmail ?? '', name: infos.formatedName ?? '', login: infos.login ?? '' };
   })();
   connecting = attempt;
@@ -327,8 +330,10 @@ let recentCache = null; // { at, list } : en mémoire seulement, jamais enregist
  */
 export async function recentRecipients() {
   if (recentCache && Date.now() - recentCache.at < 10 * 60_000) return recentCache.list;
+  const mine = epoch;
   const { ids } = await listInbox('sent');
   const sent = await getMails(ids.slice(0, 60), 'sent');
+  if (mine !== epoch) throw new Error('session de messagerie renouvelée entre-temps'); // compte d'avant
   const seen = new Map();
   for (const m of sent) {
     for (const p of [...m.to, ...m.cc]) {

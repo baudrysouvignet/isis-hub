@@ -31,7 +31,7 @@ func contentService(t *testing.T) (*Service, *ContentStore, *http.Cookie, string
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(Config{Store: store, Content: content, AdminUsers: []string{"bsouvign"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}})
+	s := New(Config{Store: store, Content: content, AdminUsers: []string{"pbernard"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}})
 	return s, content, adminCookie(t, s), dir
 }
 

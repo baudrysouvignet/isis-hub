@@ -288,8 +288,8 @@ func newSvc(t *testing.T, dir string, now *time.Time) *Service {
 			}
 			return cas.Identity{User: parts[1]}, nil
 		},
-		IsAdmin:        func(r *http.Request) bool { return strings.Contains(r.Header.Get("Cookie"), "hub_admin=ok") },
-		IsAdminUser:    func(login string) bool { return login == "bsouvign" },
+		IsAdmin:        func(r *http.Request) bool { c, err := r.Cookie("hub_admin"); return err == nil && c.Value == "ok" },
+		IsAdminUser:    func(login string) bool { return login == "pbernard" },
 		AllowedOrigins: []string{origin},
 	}).Init()
 }
@@ -323,7 +323,9 @@ func TestFlow(t *testing.T) {
 
 	// Aperçu de l'administrateur avant l'ouverture.
 	boss := &client{t: t, svc: svc}
-	boss.must("POST", "/api/salaires/join", map[string]any{"ticket": "ST-bsouvign-123456789"}, 200)
+	boss.must("POST", "/api/salaires/join", map[string]any{"ticket": "ST-pbernard-123456789"}, 200)
+	boss.must("POST", "/api/salaires/estimate", profile, 404) // aperçu : session d'administration exigée
+	boss.admin = true
 	boss.must("POST", "/api/salaires/estimate", profile, 200)
 	lea.must("POST", "/api/salaires/join", map[string]any{"ticket": "ST-lmartin-123456789"}, 404)
 
@@ -362,7 +364,7 @@ func TestFlow(t *testing.T) {
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
 		b, _ := os.ReadFile(filepath.Join(dir, e.Name()))
-		if bytes.Contains(b, []byte("lmartin")) || bytes.Contains(b, []byte("bsouvign")) {
+		if bytes.Contains(b, []byte("lmartin")) || bytes.Contains(b, []byte("pbernard")) {
 			t.Fatalf("identifiant gardé dans %s", e.Name())
 		}
 	}

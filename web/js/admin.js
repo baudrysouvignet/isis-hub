@@ -1,6 +1,6 @@
 // Administration d'ISIS Hub, par rubrique : Vue d'ensemble (fréquentation, parcours, à traiter),
-// Retours des étudiants, Contenu du Hub (raccourcis, ambiance, emplois du temps, notes), Carrière
-// (Stages, simulateur de salaire) et TCG.
+// Retours des étudiants, Contenu du Hub (raccourcis, ambiance, emplois du temps, notes) et Carrière
+// (Stages, simulateur de salaire).
 //
 // Cette page n'est servie qu'avec une session administrateur, ouverte par le CAS de l'université
 // pour un identifiant de ADMIN_USERS (voir internal/feedback/cas.go). La session est un cookie
@@ -11,7 +11,6 @@
 
 import { $, $$, h, icon, toast, motionOK, EASE } from './core/dom.js';
 import { setupGradesAdmin } from './admin-grades.js';
-import { setupTcgAdmin } from './admin-tcg.js';
 import { setupCareer } from './admin-career.js';
 import { setupOverview } from './admin-overview.js';
 import { setupFeedback } from './admin-feedback.js';
@@ -52,7 +51,6 @@ const IC = {
   inbox: ['M3 13l3-8h12l3 8v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M3 13h5l1.5 2.5h5L16 13h5'],
   grid: ['M3.5 3.5h7v9h-7zM13.5 3.5h7v5h-7zM3.5 15.5h7v5h-7zM13.5 11.5h7v9h-7z'],
   career: ['M3 7h18v13H3z', 'M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7M3 12.5h18'],
-  cards: ['M4.5 7.5l9-2.5 3.5 13-9 2.5z', 'M15 4.5l4.5 1.2-2.6 9.8'],
   arrowUp: ['M12 19V5M6 11l6-6 6 6'],
   arrowDown: ['M12 5v14M6 13l6 6 6-6'],
 };
@@ -74,7 +72,6 @@ const RUBRIQUES = [
   { id: 'retours', name: 'Retours des étudiants', nav: 'Retours', short: 'Retours', icon: 'inbox' },
   { id: 'hub', name: 'Contenu du Hub', short: 'Hub', icon: 'grid' },
   { id: 'carriere', name: 'Carrière', short: 'Carrière', icon: 'career' },
-  { id: 'tcg', name: 'TCG', short: 'TCG', icon: 'cards' },
 ];
 // Anciennes adresses (onglets jusqu'à la 3.0) : la rubrique qui les contient désormais.
 const OLD = { feedback: ['retours'], stats: ['vue'], stages: ['carriere'], links: ['hub', 'links'], ambiance: ['hub', 'amb'], classes: ['hub', 'tt'], grades: ['hub', 'gr'] };
@@ -88,11 +85,10 @@ for (const nav of $$('[data-adm-nav]'))
   }
 
 /** Pastille « à traiter » d'une rubrique (0 : cachée). */
-function setBadge(id, n, hot = false) {
+function setBadge(id, n) {
   for (const b of badges[id] ?? []) {
     b.hidden = !n;
     b.textContent = n > 99 ? '99+' : String(n);
-    b.classList.toggle('is-hot', hot);
     b.setAttribute('aria-label', `${n} à traiter`);
   }
 }
@@ -132,7 +128,6 @@ addEventListener('hashchange', () => go());
 
 function onShow(id, firstTime) {
   if (id === 'vue' && !firstTime) overview.load();
-  if (id === 'tcg') tcgAdmin.show();
   if (id === 'carriere') career.show();
 }
 
@@ -143,14 +138,12 @@ $('[data-adm-logout]').addEventListener('click', async () => {
 
 // ------------------------------------------------------------ à traiter (vue d'ensemble, pastilles)
 
-const todo = { retours: 0, tcg: 0, stages: 0, salaires: 0 };
+const todo = { retours: 0, stages: 0, salaires: 0 };
 function syncTodo() {
   setBadge('retours', todo.retours);
-  setBadge('tcg', todo.tcg, true);
   setBadge('carriere', todo.stages + todo.salaires);
   overview.setTodo([
     { n: todo.retours, title: `${todo.retours} ${todo.retours > 1 ? 'retours nouveaux' : 'retour nouveau'}`, sub: 'Lire et répondre', href: '#retours', icon: 'inbox' },
-    { n: todo.tcg, title: `${todo.tcg} ${todo.tcg > 1 ? 'éléments' : 'élément'} du TCG à traiter`, sub: 'Cartes à valider, signalements', href: '#tcg', icon: 'spark' },
     { n: todo.stages, title: `${todo.stages} ${todo.stages > 1 ? 'fiches de stage incomplètes' : 'fiche de stage incomplète'}`, sub: 'Compléter', href: '#carriere', icon: 'briefcase' },
     { n: todo.salaires, title: `${todo.salaires} ${todo.salaires > 1 ? 'éléments' : 'élément'} du sondage à vérifier`, sub: 'Réponses imprécises, conseils à relire', href: '#carriere', icon: 'chart' },
   ]);
@@ -176,15 +169,6 @@ const career = setupCareer({
     todo.salaires = c.salaires;
     syncTodo();
   },
-});
-// TCG : lancement, vagues, modération des cartes (admin-tcg.js).
-const tcgAdmin = setupTcgAdmin({
-  root: $('[data-tcg-admin]'),
-  onCount: (n) => {
-    todo.tcg = n;
-    syncTodo();
-  },
-  onLeave: leave,
 });
 
 // ------------------------------------------------------------ contenu du Hub : répartition des emplois du temps
@@ -617,7 +601,6 @@ async function load() {
   $('[data-adm-user]').textContent = me.user;
   // Sur cet appareil, le Hub montrera « Accéder à l'administration » dans le menu de ce compte.
   if (me.user) prefs.set('admin-of', me.user.toLowerCase());
-  tcgAdmin.counts();
   career.counts();
   syncTodo();
   await feedback.load().catch((err) => toast(`Retours indisponibles : ${err.message}`, 'alert'));

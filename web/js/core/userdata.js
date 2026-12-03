@@ -26,6 +26,8 @@ let pushTimer = null;
 let pushing = null;
 let status = 'off'; // 'off' | 'syncing' | 'ok' | 'error'
 let pulled = false; // la sauvegarde du serveur a été lue au moins une fois depuis la connexion
+let mayCreate = false; // connexion voulue : la prochaine écriture peut remplacer une sauvegarde effacée
+let createProof = null; // preuve de création rendue avec la clé de compte (net/sync.js)
 const listeners = new Set();
 const statusListeners = new Set();
 
@@ -100,9 +102,10 @@ async function pushNow() {
     setStatus('syncing');
     try {
       for (let attempt = 0; attempt < 4; attempt++) {
-        const res = await sync.push(cred, remoteV, local);
+        const res = await sync.push(cred, remoteV, local, { fresh: mayCreate && remoteV === 0, create: createProof });
         if (res.ok) {
           remoteV = res.v;
+          mayCreate = false;
           setStatus('ok');
           return;
         }
@@ -114,6 +117,7 @@ async function pushNow() {
       }
       throw new Error('conflits répétés');
     } catch (err) {
+      if (err instanceof sync.Deleted) return void erased();
       setStatus('error');
       throw err;
     } finally {
@@ -123,11 +127,36 @@ async function pushNow() {
   return pushing;
 }
 
-/** Branche la sauvegarde avec le secret de l'appareil (tiré de la clé de compte). */
-export async function connect(secret) {
+/**
+ * Sauvegarde effacée (410) : la copie de cet appareil l'est aussi, jamais renvoyée. Sans connexion
+ * voulue, la sauvegarde est débranchée et son secret oublié ; après une connexion (mayCreate), elle
+ * repart vide et se recrée à la prochaine modification.
+ */
+function erased() {
+  local = { sections: {} };
+  persist();
+  listeners.forEach((fn) => fn([...SECTIONS]));
+  if (mayCreate) {
+    remoteV = 0;
+    pulled = true;
+    setStatus('ok');
+    return;
+  }
+  disconnect({ wipeLocal: true });
+  vault?.forgetSync?.();
+}
+
+/**
+ * Branche la sauvegarde avec le secret de l'appareil (tiré de la clé de compte). `fresh` : juste
+ * après une connexion (clé de compte reçue du serveur) ; seule une telle connexion peut recréer une
+ * sauvegarde effacée, et elle repart vide.
+ */
+export async function connect(secret, { fresh = false, create = null } = {}) {
   cred = await sync.credentials(secret);
+  createProof = create;
   visitKey = await sync.visitKey(secret).catch(() => null);
   examKey = await sync.examKey(secret).catch(() => null);
+  mayCreate = fresh;
   setStatus('syncing');
   try {
     const remote = await sync.pull(cred);
@@ -139,6 +168,7 @@ export async function connect(secret) {
     if (!remote || needsPush(sanitizeLocal(remote.value))) await pushNow();
     else setStatus('ok');
   } catch (err) {
+    if (err instanceof sync.Deleted) return void erased();
     setStatus('error');
     throw err;
   }
@@ -150,12 +180,14 @@ export async function refresh() {
   try {
     const remote = await sync.pull(cred);
     if (!remote || remote.v === remoteV) return;
+    if (!cred) return; // débranchée entre-temps
     remoteV = remote.v;
     const touched = merge(sanitizeLocal(remote.value));
     persist();
     if (touched.length) listeners.forEach((fn) => fn(touched));
     if (needsPush(sanitizeLocal(remote.value))) await pushNow();
-  } catch {
+  } catch (err) {
+    if (err instanceof sync.Deleted) return void erased();
     setStatus('error');
   }
 }
@@ -168,6 +200,8 @@ export function disconnect({ wipeLocal = true } = {}) {
   examKey = null;
   remoteV = 0;
   pulled = false;
+  mayCreate = false;
+  createProof = null;
   setStatus('off');
   if (wipeLocal) {
     local = { sections: {} };

@@ -22,7 +22,7 @@ import { peek, put } from '../net/cache.js';
 import { textToFragment } from '../portals/sanitize.js';
 import { seen, markSeen } from '../core/seen.js';
 import { onUserData } from '../core/userdata.js';
-import { sic, logo, plural, dayLabel, initials, AWAY } from './kit.js';
+import { sic, logo, plural, dayLabel, initials, AWAY, mapLevel, zoneNav } from './kit.js';
 import { citiesToAsk, placeOffers, offersIn, isNew, hasNewOffer, newest, sameCompanies, ago, sectorOf, colorOf } from './offers.js';
 
 const MIN = 60e3;
@@ -161,8 +161,17 @@ export function createOffres(c) {
   }
 
   // ---------------------------------------------------------------- pastille « nouvelle offre »
+  /**
+   * La marque du serveur (la plus récente offre vue par quelqu'un) ne compte que si cette offre est
+   * dans la liste lue sur Alumni, avec la date qu'Alumni lui donne : une marque inventée (numéro ou
+   * date) n'allume aucune pastille et ne cache aucune vraie nouvelle offre.
+   */
+  function server() {
+    const o = S.server && S.list?.find((x) => x.id === S.server.id);
+    return o?.at ? { id: o.id, at: o.at } : null;
+  }
   /** Une offre plus récente que la dernière vue par cet étudiant. */
-  const hasNew = () => c.available() && hasNewOffer(S.server, seen('offers'));
+  const hasNew = () => c.available() && hasNewOffer(server(), seen('offers'));
 
   function seeMark(mark) {
     const cur = seen('offers');
@@ -180,7 +189,7 @@ export function createOffres(c) {
         if (res?.offer?.id) S.server = { id: res.offer.id, at: res.offer.at };
       } catch {}
     }
-    if (open) seeMark(newest(S.server, mark));
+    if (open) seeMark(newest(server(), mark));
     else c.changed();
   }
   onUserData(() => c.changed()); // vue sur un autre appareil
@@ -205,16 +214,9 @@ export function createOffres(c) {
     return [...list].sort(by);
   };
 
-  const DEP = () => new Map(geo?.DEPTS.map((d) => [d.c, d]) ?? []);
-  const REG = () => new Map(geo?.REGIONS.map((r) => [r.c, r]) ?? []);
-  function zoneName(z) {
-    if (z.kind === 'reg') return REG().get(z.code)?.n ?? '';
-    if (z.kind === 'dep') return `${DEP().get(z.code)?.n ?? ''} (${z.code})`;
-    if (z.kind === 'place') return placeOf(z.id)?.n ?? '';
-    if (z.kind === 'away') return AWAY[z.code].label;
-    return 'Toute la France';
-  }
-  const mapLevel = (z) => (z.kind === 'place' ? { kind: 'dep', code: z.dep } : z.kind === 'away' ? { kind: 'fr' } : z);
+  // Carte : zones, fil d'Ariane, remonter d'un niveau (kit.js, commun avec les stages des anciens).
+  const nav = zoneNav(() => geo, (id) => placeOf(id));
+  const zoneName = nav.name;
   function pick(sel) {
     if (sel.kind === 'place') {
       const p = placeOf(sel.id);
@@ -224,13 +226,11 @@ export function createOffres(c) {
     render();
     if (matchMedia('(max-width: 899.98px)').matches && sel.kind === 'place') els.title.scrollIntoView({ behavior: motionOK() ? 'smooth' : 'auto', block: 'start' });
   }
+  const go = (zone) => ((st.zone = zone), render());
   function up() {
-    const z = st.zone;
-    if (z.kind === 'place') st.zone = { kind: 'dep', code: z.dep };
-    else if (z.kind === 'dep') st.zone = { kind: 'reg', code: DEP().get(z.code)?.r };
-    else if (z.kind === 'reg' || z.kind === 'away') st.zone = { kind: 'fr' };
-    else return false;
-    render();
+    const z = nav.parent(st.zone);
+    if (!z) return false;
+    go(z);
     return true;
   }
 
@@ -320,22 +320,8 @@ export function createOffres(c) {
     return out;
   }
 
-  function renderCrumbs() {
-    const z = st.zone;
-    const trail = [{ label: 'France', zone: { kind: 'fr' } }];
-    if (z.kind === 'away') trail.push({ label: AWAY[z.code].label, zone: z });
-    const reg = z.kind === 'reg' ? z.code : z.kind === 'dep' ? DEP().get(z.code)?.r : z.kind === 'place' ? z.reg : null;
-    const dep = z.kind === 'dep' ? z.code : z.kind === 'place' ? z.dep : null;
-    if (reg) trail.push({ label: REG().get(reg)?.n ?? '', zone: { kind: 'reg', code: reg } });
-    if (dep) trail.push({ label: DEP().get(dep)?.n ?? '', zone: { kind: 'dep', code: dep } });
-    if (z.kind === 'place') trail.push({ label: placeOf(z.id)?.n ?? '', zone: z });
-    const list = h('ol.stg-crumbs-l');
-    trail.forEach((t, i) => {
-      const here = i === trail.length - 1;
-      list.append(h('li', {}, here ? h('span.stg-crumb.is-here', { text: t.label, attrs: { 'aria-current': 'location' } }) : h('button.stg-crumb', { type: 'button', text: t.label, on: { click: () => ((st.zone = t.zone), render()) } })));
-    });
-    els.crumbs.replaceChildren(trail.length > 1 ? h('button.icon-btn.stg-crumbs-back', { type: 'button', attrs: { 'aria-label': 'Remonter d’un niveau' }, on: { click: up } }, icon('back', 'ic ic--sm')) : sic('map'), list);
-  }
+  const renderCrumbs = () => els.crumbs.replaceChildren(...nav.crumbs(st.zone, go));
+
 
   const where = (x) => (x.p.zone === 'monde' ? `${x.p.n} · ${x.p.pays}` : x.p.zone === 'inconnu' ? x.city || 'Lieu non précisé' : x.p.dep ? `${x.p.n} (${x.p.dep})` : x.p.n);
   const extLink = (label, href, cls = 'a.btn.btn--ghost.btn--sm') => h(cls, { href, target: '_blank', rel: 'noopener noreferrer' }, label, icon('ext', 'ic ic--sm'));
@@ -576,7 +562,7 @@ export function createOffres(c) {
       c.o.onVisit?.();
       if (motionOK()) page.animate({ opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, { duration: 300, easing: EASE });
       if (S.prev === undefined) S.prev = seen('offers') ?? null; // « Nouveau » : depuis la dernière visite
-      seeMark(S.server);
+      seeMark(server());
       build();
       render({ instant: true });
       load();

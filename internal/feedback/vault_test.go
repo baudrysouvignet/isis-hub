@@ -92,8 +92,26 @@ func TestVaultLifecycle(t *testing.T) {
 	if code, _ := vaultCall(s, map[string]any{"op": "delete", "id": vID, "auth": vAuth}); code != http.StatusNoContent {
 		t.Fatalf("suppression : %d", code)
 	}
-	if code, _ := vaultCall(s, map[string]any{"op": "read", "id": vID, "auth": vAuth}); code != http.StatusNotFound {
-		t.Fatal("le coffre doit avoir disparu")
+	// B-08 : effacée, la sauvegarde laisse une pierre tombale sans donnée. Un autre appareil qui relit
+	// ou réécrit (version 0, avec sa vieille copie) reçoit 410 et efface sa copie ; seule une
+	// création voulue après une connexion (fresh) la remplace.
+	if code, _ := vaultCall(s, map[string]any{"op": "read", "id": vID, "auth": vAuth}); code != http.StatusGone {
+		t.Fatalf("lecture d'une sauvegarde effacée : %d, attendu 410", code)
+	}
+	if code, _ := vaultCall(s, map[string]any{"op": "write", "id": vID, "auth": vAuth, "v": 0, "data": data}); code != http.StatusGone {
+		t.Fatalf("recréation par un autre appareil : %d, attendu 410", code)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(dir, VaultDir, vID[:2], vID+".json")); strings.Contains(string(raw), data) {
+		t.Fatalf("la pierre tombale garde des données : %s", raw)
+	}
+	if code, _ := vaultCall(s, map[string]any{"op": "delete", "id": vID, "auth": vBad}); code != http.StatusForbidden {
+		t.Fatalf("la pierre tombale garde sa preuve : %d", code)
+	}
+	if code, out := vaultCall(s, map[string]any{"op": "write", "id": vID, "auth": vAuth, "v": 0, "data": data, "fresh": true}); code != http.StatusOK || out["v"].(float64) != 1 {
+		t.Fatalf("création voulue après connexion : %d %v", code, out)
+	}
+	if code, out := vaultCall(s, map[string]any{"op": "read", "id": vID, "auth": vAuth}); code != http.StatusOK || out["data"] != data {
+		t.Fatalf("nouvelle sauvegarde : %d %v", code, out)
 	}
 }
 
@@ -169,7 +187,7 @@ func TestGradesAdminAndPublic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := New(Config{Store: store, Content: content, AdminUsers: []string{"bsouvign"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}})
+	api := New(Config{Store: store, Content: content, AdminUsers: []string{"pbernard"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}})
 	payload := map[string]any{"class": "FIA4", "grades": sampleGrades()}
 	if rec := call(api, "POST", "/api/admin/grades", payload, map[string]string{"X-Hub-Admin": "1"}); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("sans session : %d", rec.Code)
@@ -198,7 +216,7 @@ func TestGradesDisabledStaysPrivate(t *testing.T) {
 	dir := t.TempDir()
 	store, _ := Open(dir)
 	content, _ := OpenContent(dir, calendar.Data{})
-	api := New(Config{Store: store, Content: content, AdminUsers: []string{"bsouvign"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}})
+	api := New(Config{Store: store, Content: content, AdminUsers: []string{"pbernard"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}})
 	cookie := adminCookie(t, api)
 	admin := map[string]string{"X-Hub-Admin": "1"}
 
@@ -250,7 +268,7 @@ func TestVaultPepperAndMigration(t *testing.T) {
 	dir := t.TempDir()
 	data := base64.StdEncoding.EncodeToString([]byte("chiffré"))
 	plain, _ := OpenVaultStore(dir)
-	if _, err := plain.Write(vID, vAuth, 0, data); err != nil {
+	if _, err := plain.Write(vID, vAuth, 0, data, false); err != nil {
 		t.Fatal(err)
 	}
 	peppered, _ := OpenVaultStore(dir, "poivre-de-test-assez-long-pour-servir")
@@ -275,7 +293,7 @@ func TestVaultPepperAndMigration(t *testing.T) {
 	if len(found) != 1 || strings.Contains(found[0], vID) || strings.Contains(found[0], authHash(vAuth)) {
 		t.Fatalf("ni l'id ni l'empreinte simple de la preuve ne doivent rester : %v", found)
 	}
-	if _, err := peppered.Write(vID, vAuth, rec.V, data); err != nil {
+	if _, err := peppered.Write(vID, vAuth, rec.V, data, false); err != nil {
 		t.Fatalf("écriture après conversion : %v", err)
 	}
 }
@@ -286,18 +304,18 @@ func TestVaultQuotasAndPurge(t *testing.T) {
 	dir := t.TempDir()
 	v, _ := OpenVaultStore(dir)
 	data := base64.StdEncoding.EncodeToString(make([]byte, 3000))
-	if rec, err := v.Write(vID, vAuth, 5, data); err != errConflict || rec.V != 0 {
+	if rec, err := v.Write(vID, vAuth, 5, data, false); err != errConflict || rec.V != 0 {
 		t.Fatalf("id inconnu, version 5 : conflit vide attendu, reçu %v", err)
 	}
 	if c, _ := v.Stats(); c != 0 {
 		t.Fatal("rien ne doit être compté")
 	}
 	v.MaxBytes = 5000
-	if _, err := v.Write(vID, vAuth, 0, data); err != nil {
+	if _, err := v.Write(vID, vAuth, 0, data, false); err != nil {
 		t.Fatal(err)
 	}
 	other := strings.Repeat("ab", 32)
-	if _, err := v.Write(other, vAuth, 0, data); err != errVaultFull {
+	if _, err := v.Write(other, vAuth, 0, data, false); err != errVaultFull {
 		t.Fatalf("volume dépassé : « plein » attendu, reçu %v", err)
 	}
 	if c, b := v.Stats(); c != 1 || b <= 0 {
@@ -305,7 +323,7 @@ func TestVaultQuotasAndPurge(t *testing.T) {
 	}
 	v.now = func() time.Time { return time.Now().AddDate(-2, 0, 0) }
 	v.MaxBytes = 1 << 30
-	v.Write(other, vAuth, 0, data) // écrit il y a 2 ans
+	v.Write(other, vAuth, 0, data, false) // écrit il y a 2 ans
 	again, _ := OpenVaultStore(dir)
 	if c, _ := again.Stats(); c != 1 {
 		t.Fatalf("l'enregistrement abandonné doit être purgé, reste %d", c)
@@ -319,7 +337,7 @@ func TestVaultCreationsPerDay(t *testing.T) {
 	s, _ := vaultAPI(t)
 	data := base64.StdEncoding.EncodeToString([]byte("x"))
 	for i := 0; i < 200; i++ {
-		s.vaultCreates.allow("192.0.2.1") // créations déjà faites aujourd'hui depuis cette adresse
+		s.vaultCreates.Allow("192.0.2.1") // créations déjà faites aujourd'hui depuis cette adresse
 	}
 	if code, _ := vaultCall(s, map[string]any{"op": "write", "id": vID, "auth": vAuth, "v": 0, "data": data}); code != http.StatusTooManyRequests {
 		t.Fatalf("201e création du jour : 429 attendu, reçu %d", code)

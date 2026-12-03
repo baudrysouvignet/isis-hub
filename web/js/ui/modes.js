@@ -1,23 +1,19 @@
 // Rubriques de l'en-tête : Hub et Insertion pro sont deux onglets de la bascule (même produit, même
-// compte, le contenu change sur place) ; TCG est un lien à part, à droite (une autre appli d'ISIS).
-// Une seule rubrique est visible à la fois.
+// compte, le contenu change sur place). Une seule rubrique est visible à la fois.
 //
 // L'onglet Insertion pro (clé « stages ») a trois volets, chacun sa rubrique : les offres de l'école
 // (« offres »), les stages faits (« stages ») et le simulateur de salaire (« salaires »). Une barre
 // passe de l'un à l'autre (ui/insertion.js).
 //
-// La bascule n'apparaît que si elle sert : rubrique Stages ouverte, ou jeu ouvert (l'onglet Hub est
-// alors le chemin du retour). Ni elle ni le lien TCG ne sont posés par-dessus le reste de l'en-tête :
-// tout est dans le flux (hub.css, « En-tête »), rien ne passe sous rien, tout reste cliquable.
+// La bascule n'apparaît que si elle sert (un volet d'Insertion pro ouvert par l'administration). Elle
+// n'est pas posée par-dessus le reste de l'en-tête : tout est dans le flux (hub.css, « En-tête »),
+// rien ne passe sous rien, tout reste cliquable.
 
 import { $ } from '../core/dom.js';
 import { hubBarColor } from '../core/theme.js';
 import { openLayer, closeLayer } from '../core/nav.js';
 
-/**
- * Chaque rubrique s'enregistre : { el, color?(), transition?(apply, {from, to}), onEnter?(from),
- * onLeave?(to) }. `transition` (le cercle du TCG) enveloppe le changement d'affichage.
- */
+/** Chaque rubrique s'enregistre : { el, color?(), onEnter?(from), onLeave?(to) }. */
 export function createModes({ app }) {
   const sw = $('[data-mode-sw]');
   const tabs = { hub: $('#tab-hub'), stages: $('#tab-stg') };
@@ -25,7 +21,7 @@ export function createModes({ app }) {
   const panels = { hub: { el: $('#contenu') } };
   const opener = {}; // onglet → action (Stages : vérifier la session avant d'ouvrir)
   let current = 'hub';
-  let layer = null; // étape d'historique de la rubrique ouverte (core/nav.js) ; le TCG garde la sienne
+  let layer = null; // étape d'historique de la rubrique ouverte (core/nav.js)
   const HASH = { offres: '#offres', stages: '#stages', salaires: '#salaires' };
   const PRO = new Set(['offres', 'stages', 'salaires']); // volets de l'onglet Insertion pro
   const listeners = new Set();
@@ -35,14 +31,13 @@ export function createModes({ app }) {
 
   function sync() {
     const names = shownTabs();
-    sw.hidden = !(names.length > 1 || current === 'tcg');
+    sw.hidden = names.length < 2;
     const at = names.indexOf(tabOf(current));
     sw.style.setProperty('--tabs', String(names.length));
     sw.style.setProperty('--at', String(Math.max(0, at)));
-    sw.classList.toggle('is-none', at < 0); // dans le jeu : aucun onglet choisi
     for (const [k, t] of Object.entries(tabs)) {
       t.setAttribute('aria-selected', String(k === tabOf(current)));
-      t.tabIndex = k === current || (at < 0 && k === 'hub') ? 0 : -1;
+      t.tabIndex = k === tabOf(current) ? 0 : -1;
     }
   }
 
@@ -68,7 +63,6 @@ export function createModes({ app }) {
     const apply = () => {
       current = name;
       for (const [k, p] of Object.entries(panels)) if (p.el) p.el.hidden = k !== name;
-      app.classList.toggle('is-tcg', name === 'tcg');
       app.classList.toggle('is-stg', PRO.has(name));
       app.classList.toggle('is-sal', name === 'salaires');
       theme?.setAttribute('content', entering.color?.() ?? hubBarColor());
@@ -78,9 +72,7 @@ export function createModes({ app }) {
       listeners.forEach((fn) => fn(name, from));
       window.scrollTo(0, 0);
     };
-    const transition = entering.transition ?? leaving.transition;
-    if (transition) transition(apply, { from, to: name });
-    else apply();
+    apply();
   }
 
   const go = (name) => (opener[name] ? opener[name]() : set(name));

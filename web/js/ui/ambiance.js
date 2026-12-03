@@ -1,6 +1,5 @@
 // Ambiance de saison du Hub (décor choisi par l'administration). Ce module n'est chargé que si
-// l'ambiance est active (api/content), ou en aperçu sur l'appareil de l'administrateur. Jamais
-// dans le jeu (TCG) : tout s'arrête et se cache quand on y passe.
+// l'ambiance est active (api/content), ou en aperçu sur l'appareil de l'administrateur.
 //
 // Neige : un calque <canvas> fixe au-dessus de la page, qui ne capte ni clic ni toucher. Elle est
 // pleine en haut de la page, puis de plus en plus légère plus bas, pour que tout reste lisible. Une
@@ -407,7 +406,7 @@ function decor(app) {
     draw(onScreen());
   };
 
-  const visible = () => !document.hidden && !app.classList.contains('is-tcg');
+  const visible = () => !document.hidden;
   function sync() {
     if (stopped) return;
     const on = visible();
@@ -464,7 +463,7 @@ function decor(app) {
     makeSprites();
     drawStill();
   });
-  // Passage au jeu (classe is-tcg) : tout s'arrête ; retour au Hub : la neige reprend.
+  // Changement de rubrique (classes de .app) : les décors suivent les tuiles affichées.
   const watch = new MutationObserver(() => {
     refreshTiles();
     sync();

@@ -5,9 +5,8 @@ téléphone. Tout est lu **en direct sur les portails de l'université**, et le 
 de ce qui transite par lui. Le serveur conserve seulement : les retours que les étudiants
 choisissent d'envoyer depuis « Une idée ? » (seule donnée qui peut être reliée à quelqu'un, et
 seulement sans « Envoyer anonymement »), une sauvegarde chiffrée et anonyme de ce qu'ils créent dans
-le Hub, et des compteurs de fréquentation anonymes. Le TCG (réservé aux étudiants) garde davantage,
-et le dit dans l'écran Transparence. La rubrique Stages et le simulateur de salaire ne gardent rien
-sur qui les consulte : seulement les fichiers déposés par l'administration, et leurs ouvertures
+le Hub, et des compteurs de fréquentation anonymes. La rubrique Stages et le simulateur de salaire
+ne gardent rien sur qui les consulte : seulement les fichiers déposés par l'administration, et leurs ouvertures
 comptées comme les visites du Hub.
 
 ```bash
@@ -62,15 +61,46 @@ Les autres verrous :
 - **Cache chiffré** : cours Moodle, correspondances et notes sont mis en cache par matière (cours
   suivis 6 h, correspondance 7 jours, notes 30 min) pour ne pas solliciter Moodle à chaque clic. Le
   cache est chiffré avec la même clé que la session et effacé à la déconnexion.
-- **Presque rien côté serveur** : ni compte, ni base de données, ni journal. Seuls les retours
-  « Une idée ? » sont gardés (fichier `feedback.json` du volume `/data`), sans adresse IP ; l'auteur
-  est celui que la page déclare (non vérifié) ou anonyme. « Mes propositions » marche sans compte :
-  la page garde un jeton secret, le serveur n'en conserve que l'empreinte. Le conteneur tourne en lecture
-  seule, sans privilège, dans une image `scratch` qui ne contient que le binaire (8 Mo).
+- **Presque rien côté serveur** : ni compte, ni base de données, ni journal (le serveur n'écrit que
+  sa ligne de démarrage). Ce que le volume `/data` contient est détaillé dans
+  [Ce que le serveur garde](#ce-que-le-serveur-garde) ; aucune adresse IP n'y figure. Le conteneur
+  tourne en lecture seule, sans privilège, dans une image `scratch` qui ne contient que le binaire.
+- **Identité prouvée par l'université, sans mot de passe** : pour la clé de la sauvegarde, Insertion
+  pro, le simulateur et l'administration, la page envoie un ticket de l'ENT à usage unique ; le
+  serveur le fait valider par le CAS (au plus 8 validations à la fois pour tout le serveur : un tiers
+  qui envoie des tickets bidon attend son tour, il ne bloque personne). Un ticket mal formé est
+  refusé sans rien demander au CAS.
+- **Déconnexion complète** : « Se déconnecter » (ou une session universitaire expirée) ferme aussi
+  les sessions ouvertes par le serveur (administration, Insertion pro, simulateur), vide le
+  brouillon de mail et oublie les cookies de tous les portails. Au démarrage sans session CAS, les
+  cookies restés d'un compte précédent sont effacés.
+- **Démarrage refusé s'il manque un verrou** : sans `VAULT_PEPPER` (32 caractères au moins) ou sans
+  `PUBLIC_ORIGIN` en https, le serveur ne démarre pas (sauf `DEV=1` sur un poste de développement).
 
 Le prix de cette architecture : le mot de passe se tape dans ISIS Hub et non sur la page du CAS. Il
 ne part que dans la requête chiffrée adressée à `auth.univ-jfc.fr`, mais il faut faire confiance au
 code servi. D'où les moyens de vérification ci-dessous.
+
+## Ce que le serveur garde
+
+Tout est dans le volume `/data` (fichiers en 600, écrits d'un seul coup). Rien n'y désigne une
+personne, sauf les retours signés et les sessions d'administration.
+
+| Fichier | Contenu | Durée |
+| --- | --- | --- |
+| `vault3/` | sauvegardes chiffrées dans la page (AES-GCM), rangées sous HMAC(poivre, id) ; preuve d'accès sous HMAC(poivre, auth) ; mois de la dernière écriture | 18 mois sans usage |
+| `vault3/` (pierre tombale) | après « Supprimer mes données » : la seule preuve, sans donnée, pour que les autres appareils effacent leur copie | 18 mois |
+| `feedback.json` | retours « Une idée ? » : texte, type, rubrique, statut, réponse ; identifiant si signé ; jour seulement et aucune info technique si anonyme ; empreinte du jeton « Mes propositions » | jusqu'à suppression en administration |
+| `stats.json` | compteurs par jour (visites, comptes distincts, classes, appareils, rubriques, combinaisons) ; jetons du jour en cours seulement | jetons : le jour même |
+| `exams.json` | votes « examen » : jeton propre à la séance, par classe | 2 jours après la séance |
+| `stages-state.json`, `salaires-state.json` | rubrique ouverte ou non ; sessions : empreinte du jeton et date d'expiration, rien d'autre (20 000 au plus) | 30 jours |
+| `stages-offers.json` | la dernière offre de l'école vue par quelqu'un (numéro, date) et les villes situées (données publiques de geo.api.gouv.fr) | 6 mois pour l'offre |
+| `stages.json`, `salaires.json` | fichiers déposés par l'administration (stages anonymisés, réponses du sondage réduites aux tranches) | jusqu'au prochain dépôt |
+| `content.json`, `classes.json`, `grades.json`, `crous.json` | raccourcis, ambiance, emplois du temps, maquettes de notes, menus publics | — |
+
+En mémoire seulement, jamais écrits : les sessions d'administration (8 h), les limites de débit
+par adresse, les quotas par compte (sous une empreinte HMAC avec une clé tirée au démarrage), les
+villes introuvables (un jour).
 
 ## Vérifier par soi-même
 
@@ -204,35 +234,36 @@ code servi. D'où les moyens de vérification ci-dessous.
   la semaine, répartitions par classe, appareil et application / navigateur). La page
   envoie « première ouverture du jour sur cet appareil : oui / non », la classe (sans groupe ni
   parcours), téléphone / tablette / ordinateur, application installée ou navigateur et, pour un
-  étudiant connecté, un **jeton du jour** : HMAC du jour avec une clé tirée (HKDF) de sa sauvegarde
-  chiffrée, que le serveur ne connaît pas. Même compte → même jeton toute la journée sur tous ses
-  appareils, donc compté une fois ; d'un jour à l'autre, aucun lien ; impossible d'en déduire la
-  personne ou sa sauvegarde. Le serveur ne garde que des compteurs par jour, jamais croisés entre
+  étudiant connecté, un **jeton du jour** : HMAC du jour avec une clé tirée (HKDF) de la clé de son
+  compte. Même compte → même jeton toute la journée sur tous ses appareils, donc compté une fois ;
+  d'un jour à l'autre, aucun lien. Le serveur ne garde pas de quoi relier un jeton à quelqu'un ; seule
+  sa clé maîtresse (`VAULT_PEPPER`) permettrait de recalculer le jeton d'un identifiant donné, et les
+  jetons sont oubliés le lendemain. Le serveur ne garde que des compteurs par jour, jamais croisés entre
   eux (`stats.json`), et oublie les jetons au changement de jour. Ni identifiant ni adresse IP.
   Comptage par compte depuis le 18 novembre 2026 ; avant, seulement les appareils et ouvertures.
 - **Fréquentation par rubrique et parcours** (depuis la 3.1.0) : à l'ouverture de Stages, du
-  simulateur de salaire, du TCG, des notes ou des mails en grand, la page envoie `/api/ping` avec
+  simulateur de salaire, des notes ou des mails en grand, la page envoie `/api/ping` avec
   `page` et le même jeton du jour, une fois par chargement. Le serveur compte les ouvertures et les
   comptes distincts de chaque rubrique et, pour chaque jeton du jour, retient les rubriques ouvertes
   ce jour-là (quelques bits) : il en tire le nombre de comptes par combinaison (« hub+stages+salaires
-  : 12 »). La *Vue d'ensemble* en déduit les parcours du jour (Hub → Stages → simulateur, Hub → TCG…).
+  : 12 »). La *Vue d'ensemble* en déduit les parcours du jour (Hub → Stages → simulateur, Hub → notes…).
   Jetons et rubriques sont oubliés au changement de jour ; il ne reste que des totaux, jamais
   croisés avec la classe ou l'appareil, et rien de ce qui est consulté.
 - **Plein écran** de l'emploi du temps : toujours en vue semaine, sans le choix Jours / Semaine.
 
 ### Administration
 
-`/admin` **n'existe que pour les identifiants de `ADMIN_USERS`** (ex. `bsouvign`) : pour tous les
+`/admin` **n'existe que pour les identifiants de `ADMIN_USERS`** (ex. `lmartin`) : pour tous les
 autres, l'adresse renvoie à l'accueil. Pas de mot de passe propre à ISIS Hub. Un administrateur
 connecté au Hub a l'entrée « Accéder à l'administration » dans le menu de son compte, une fois qu'il
 a ouvert l'administration sur cet appareil (la page s'en souvient localement ; elle ne connaît pas la
 liste `ADMIN_USERS` et ne demande rien au serveur). La première fois : `/admin`.
 
-Cinq rubriques (barre de gauche, barre du bas sur téléphone), avec une pastille « à traiter » :
+Quatre rubriques (barre de gauche, barre du bas sur téléphone), avec une pastille « à traiter » :
 
 - **Vue d'ensemble** : étudiants (ou ouvertures) par jour, aujourd'hui, pic, part sans connexion ;
   chaque rubrique avec sa courbe et son évolution ; les **parcours** (parmi les étudiants venus sur
-  le Hub, combien ont ouvert Stages, puis le simulateur ; le TCG, les notes, les mails) et les
+  le Hub, combien ont ouvert Stages, puis le simulateur ; les notes, les mails) et les
   rubriques ouvertes ensemble ; qui vient (classe, appareil, application, jour de la semaine). Un
   jour touché sur la courbe montre ses propres parcours et répartitions.
 - **Retours des étudiants** : filtres par statut, recherche, réponse visible dans « Mes propositions »,
@@ -244,7 +275,6 @@ Cinq rubriques (barre de gauche, barre du bas sur téléphone), avec une pastill
   **éditeur des lignes importées** : fiches de stage incomplètes (ville, missions, dates, maître de
   stage), réponses du sondage à vérifier, conseils à relire. Rien ne part avant « Publier », et le
   serveur revérifie alors le fichier entier.
-- **TCG** : la console du jeu (lancement, vagues, validation, signalements).
 
 Comment l'identité est prouvée sans que le serveur voie la connexion : la page de l'administrateur,
 déjà connectée au CAS, demande un ticket de service pour l'**ENT** (service enregistré auprès du CAS ;
@@ -431,219 +461,6 @@ maquette « ISIS Hub · maquette Salaires ».
 champs, l'indice de la catégorie dans `dims` ; `adv`, les indices dans `adv`. La carte reprend la
 géométrie de la rubrique Stages. Code : `internal/salaires` (serveur), `web/js/salaires` (page).
 
-## TCG de la promo
-
-Jeu de cartes à collectionner dont **toutes les cartes viennent des étudiants**. Il faut être
-connecté au Hub pour y jouer : chaque étudiant a un seul compte de jeu.
-
-**Réservé aux étudiants.** Un compte est étudiant si son adresse est `…@etud.univ-jfc.fr`. Le Hub la
-lit dans la messagerie, et un compte du personnel ne voit rien du jeu : ni lien, ni entrée de menu,
-ni lien `#tcg` ; il a accès au reste du Hub. Le serveur vérifie de son côté à l'entrée dans le jeu
-(`StudentOnly`) : l'université fait foi si le CAS publie l'adresse ou l'affiliation du compte,
-sinon c'est l'adresse lue par la page qui compte. Les identifiants de `ADMIN_USERS` gardent leur
-accès. Pour la même raison, seules des adresses étudiantes peuvent être indiquées sur une photo :
-c'est dans le jeu que la personne donne son accord.
-
-1. **Lancement depuis `/admin`, onglet *Cartes TCG*** : programmer la vague 1 (dates des
-   propositions, du jury de lancement et de la sortie ; 10 propositions par jour par défaut pour
-   cette vague, puis le réglage de la saison, 3), puis cocher « TCG visible des étudiants ». Le
-   lien **TCG** de l'en-tête (à droite, « Autre appli d'ISIS ») apparaît alors avec « bientôt », et
-   la page d'attente affiche le compte à rebours jusqu'à la date de sortie de la vague 1. On
-   revient au Hub par l'onglet *Hub* de la bascule. Passé « propositions jusqu'au », l'atelier
-   ferme : plus de bouton « Proposer une carte » ni de formulaire, seulement le suivi de ses
-   cartes, et le serveur refuse toute carte envoyée après la date. Les propositions rouvrent avec
-   la vague suivante.
-2. **Propositions** : photo recadrée et compressée **dans la page** (960 × 720 et vignette 320 × 240,
-   WebP sinon JPEG, métadonnées retirées), titre de 28 caractères, deux phrases, catégorie, deux
-   engagements sur la photo. Le serveur revérifie tout (nature et dimensions de l'image, EXIF retiré).
-   Suivi sans spoiler (« Mes cartes envoyées ») : le serveur ne renvoie à l'auteur que le titre et
-   l'avancement de chaque carte (validation, accords « 2 / 3 » sans dire qui, jury, en jeu), la
-   vignette affichée floutée, et pour une carte bloquée le motif et le message ; jamais la
-   description, la rareté ni le nombre de tirages. « Relancer » prépare un message pour les
-   personnes indiquées (partage du téléphone, sinon copié).
-   Quota du jour **par compte** (tous appareils) : le serveur compte les envois de la journée sous
-   l'empreinte de l'identifiant ; ni le retrait d'une carte en attente ni « Quitter le TCG » ne
-   rendent de proposition le même jour, et ce compteur est oublié le lendemain. Seule exception :
-   retirer une carte **bloquée** par la modération rend une proposition le jour même (le compteur
-   baisse d'un, sans passer sous 0).
-3. **Modération** (onglet *Cartes TCG*) : on valide par défaut (touche V), on bloque (touche B) avec
-   un motif et un message bienveillant visible par l'auteur ; points à vérifier repérés
-   automatiquement ; correction du texte ; suspension des propositions d'un joueur. **Mode file**
-   (bouton « Mode file » ou touche F) : une carte à la fois en plein écran (grande carte, texte,
-   signaux repérés, personnes indiquées par l'auteur, modifiables), gros boutons Valider / Bloquer
-   (motif en un geste, touches 1 à 7), passage seul à la suivante, compteur restant et « Annuler »
-   de la dernière décision (touche Z : la carte revient à valider, tant qu'aucun mail d'accord n'est
-   parti et que le jury ne l'a pas classée).
-   **Deck** (depuis la 3.1.3) : toutes les cartes imprimées, par vague et numéro, avec une recherche
-   (titre, auteur, numéro), en jeu ou retirées. **Retirer du jeu** masque la carte pour tout le monde,
-   même chez celles et ceux qui l'ont déjà tirée : collections, décompte de la vague, « Je cherche »,
-   échanges (refusée sur la table, même déjà posée) et tirage. Les exemplaires restent enregistrés :
-   « Remettre en jeu » les rend à leurs propriétaires, tant que la photo n'est pas effacée (30 jours).
-   **Accord retiré** : quand une personne sur la photo refuse ou retire son accord, même pour une
-   carte déjà en jeu et tirée, la carte est retirée (ou bloquée) aussitôt et un bandeau prévient
-   l'administration en haut de la console (exemplaires tirés, joueurs qui l'avaient), jusqu'à « Vu ».
-4. **Jury** : pendant ses dates, une série de « Tu préfères ? » par jour (5 cartes validées, 7 duels
-   au plus, auteurs masqués, jamais les siennes ; 7 séries au plus). Une série envoyée est close :
-   le serveur ne renvoie plus ses cartes ni l'ordre choisi, et refuse de la reclasser. **Aperçu de l'impression** : cartes classées par le jury, rareté
-   prévue (les plus attendues deviennent les plus rares), rareté forçable carte par carte.
-5. **Sortie** : à la date prévue la vague s'imprime seule (ou « Imprimer maintenant ») ; sans carte
-   validée, la sortie est repoussée d'un jour. Avec « Une vague chaque semaine », la vague suivante
-   est programmée aussitôt.
-6. **Jeu** : deux boosters de 4 cartes par cycle de 24 h : le premier quand on veut, le second 3 h
-   après, et le cycle suivant 24 h après le premier booster du précédent (un second booster pas
-   ouvert à temps ne se garde pas) : 8 cartes par jour. Exemplaires numérotés : Rare 25, Épique 10,
-   Légendaire 3, Unique 1 (réglables, saison et vague) ; ils sont répartis sur 14 jours après la
-   sortie au lieu de partir le premier jour. Le rythme compte les boosters attendus par jour : le
-   plus grand de la moyenne des 7 derniers jours, des boosters du jour et de 1,5 par joueur venu ces
-   7 jours (plus les boosters bonus valables) ; ce plancher évite, le jour du lancement, que les
-   premiers à ouvrir raflent les cartes numérotées. Collection, « Je cherche », signalements,
-   échanges en face à face (QR code ou code à 4 caractères, table en direct, échange atomique côté
-   serveur).
-   **Répliques** : quand tous les exemplaires numérotés d'une carte sont tirés, elle sort encore en
-   « Réplique », au même rythme moyen que ses vrais exemplaires (Run ÷ (boosters par jour × 14)) : même
-   carte et même photo, finition mate (cadre désaturé et immobile, liseré pointillé, onde au lieu de
-   l'holographie), étiquette « Réplique », sans numéro. Une réplique compte pour compléter la collection mais
-   est rangé à part (`Player.Replicas`, jamais dans `Owned`) : aucun échange, double ni correspondance
-   ne peut le voir.
-7. **Meilleurs créateurs** : podium des 3 premiers et place de chacun (accueil du jeu, page
-   d'attente). Score calculé par le serveur (`internal/tcg/leaderboard.go`) et jamais envoyé : une
-   carte vaut selon sa rareté (commune 1, rare 5, épique 9, légendaire 15, unique 25) : celle de son
-   impression, et avant l'impression celle que lui donne l'aperçu de la prochaine vague (le calcul de
-   l'impression, d'après le jury), dès 2 classements au jury ; avant, ou si elle n'est pas retenue,
-   1. Une carte commune ou non retenue que le jury de sa vague place dans son dernier quart (au
-   moins 3 classements, score négatif) vaut −1. Cartes bloquées, retirées, refusées par une personne
-   sur la photo et propositions en attente : 0. Même score, même place (ex æquo sur la même marche).
-   La page dit ce qui compte et à quel point (jauges), sans chiffre, pour ne rien dévoiler de la
-   rareté. L'administration voit le détail des scores (onglet « Détail des scores » du TCG).
-   Équilibrage simulé : `TCG_SIM=1 go test ./internal/tcg/ -run TestScoreSimulation -v`.
-8. **Récompenses de lancement** (`internal/tcg/rewards.go`) : chaque soir du jury de la vague 1 où
-   la promo a voté, à minuit, le **podium du jour** compte : les points gagnés dans la journée (score
-   à minuit moins score à la minuit d'avant, reconstitués d'après la date de validation de chaque
-   carte et la date des séries du jury) ; chaque journée repart de zéro. 1er → booster bonus de 5
-   cartes, 2e → 4, 3e → 3, du 4e au 13e → 1, ex æquo compris ; chaque participant (une carte validée
-   ou une série du jury) reçoit 2 cartes. Les 3 meilleurs soirs d'un joueur comptent. Attribués
-   d'eux-mêmes à la sortie de la vague 1, valables 24 h, au même taux de tirage que les boosters du
-   jour, et comptés d'avance dans le rythme des cartes numérotées. Pendant le jury, les joueurs voient
-   le podium du jour à côté du classement global, et ce qu'ils ont gagné à ce jour ; l'administration
-   voit le tableau complet. Équilibrage simulé avec le vrai code :
-   `TCG_SIM=1 go test ./internal/tcg/ -run 'TestLaunchSimulation|TestDailyPodiumSimulation' -v`.
-   Avant le lancement, l'administration peut **essayer une ouverture** (booster du jour ou bonus,
-   avec une réplique) depuis la page d'attente : raretés inventées, rien n'est enregistré.
-   Rythme des raretés simulé (110 boosters par jour) : `TCG_SIM=1 go test ./internal/tcg/ -run TestDropRates -v`.
-   **Podium « Depuis le début »** (3.1.3, `internal/tcg/top.go`) : une seule fois, à l'installation de
-   la version (jeu en cours), les trois premiers du classement des créateurs depuis le début reçoivent
-   un booster bonus avec **une épique garantie** : 5 cartes pour le 1er, 4 pour le 2e, 3 pour le 3e
-   (ex æquo : même booster), valable 7 jours. Les autres cartes se tirent au taux habituel, de toute
-   rareté ; l'épique est un exemplaire numéroté libre, de préférence d'une carte que le joueur n'a
-   pas, sinon une réplique d'épique. La date du don (`topAt`) empêche de le refaire. Simulation
-   (`TCG_SIM=1 go test ./internal/tcg/ -run TestTopPodiumSimulation -v`, 90 joueurs, 30 tirages) :
-   le podium passe de 2 à 3 épiques en moyenne au jour 20, les autres joueurs ne perdent rien de
-   mesurable (−0,04 épique), et les 3 épiques garanties prennent moins de 2 % du stock d'épiques.
-   **Calendrier de l'Avent** (3.2.0, `internal/tcg/advent.go`) : du 1er au 24 décembre, une fenêtre
-   par jour à minuit (heure de Paris), sur l'accueil du jeu, en plus des boosters du jour. Le même
-   calendrier pour tous, écrit dans le code : 1 carte la plupart des jours, 2 cartes les 2, 7, 12, 16
-   et 21, un booster de 4 cartes les 9 et 18, deux boosters le 24 (42 cartes sur le mois). Chaque
-   tirage se fait au taux d'un booster (`draw`), et le contenu ne se découvre qu'en ouvrant (sauf le
-   24). Une fenêtre ratée s'ouvre encore 2 jours (`adventGrace`). Seul le serveur l'active
-   (`Game.Advent`) ; le joueur ne garde que ses fenêtres ouvertes (`advent`), l'administration voit
-   combien de joueurs ont ouvert chaque fenêtre. Le rythme des cartes numérotées compte d'avance les
-   cartes du jour (× 1,3 par joueur actif). Simulation
-   (`TCG_SIM=1 go test ./internal/tcg/ -run TestAdventSimulation -v`, 90 joueurs, 20 tirages) :
-   stock numéroté tiré à J7 34,0 % et à J14 92,1 % (33,9 % et 91,1 % sans calendrier) ; sans ce
-   réglage, 40,7 % dès J7. Cartes du calendrier sur le mois : 42 pour qui vient presque tous les
-   jours, 40,3 pour qui vient souvent, 27,5 pour qui vient de temps en temps.
-9. **Vidéo et musique** (`internal/tcg/media.go`), seulement pour les vagues où l'administration
-   les ouvre : une **vidéo de 2 s** à la place de la photo (découpée et recadrée dans la page,
-   640 × 480, 800 kbit/s, MP4 ou WebM, **sans son** ; environ 170 Ko, la photo de la carte est sa
-   première image) et une **musique** choisie dans une bibliothèque que l'administration remplit
-   elle-même (morceaux libres de droits : jamais envoyés par les joueurs). La vidéo se joue sans son
-   sur les grandes cartes ; la musique seulement si l'on appuie sur lecture.
-
-**Ce que le serveur garde** (`tcg.json` du volume `/data`, droits 600, copie quotidienne dans
-`tcg-backups/`, 14 jours) : pseudo, collection, propositions, votes, signalements et échanges de
-chaque joueur, rattachés à une **empreinte** de l'identifiant universitaire (HMAC avec un secret tiré
-de `VAULT_PEPPER`) ; l'identifiant n'est jamais écrit. Sessions de jeu : cookie HttpOnly limité à
-`/api/tcg/`, seul son hachage est gardé. Un `tcg.json` abîmé est mis de côté et la dernière copie
-reprise ; sans copie, le serveur refuse de démarrer plutôt que d'écraser le jeu. « Quitter le TCG »
-(Transparence) efface les données de jeu de l'étudiant.
-
-**Statistiques** (`/admin` → *Cartes TCG* → *Statistiques*) : joueurs inscrits et venus (aujourd'hui,
-7 et 30 jours), jurés et séries classées, boosters ouverts, échanges, créateurs ; une courbe sur 30
-jours (venus, boosters, séries, propositions, inscriptions, échanges) et un tableau par vague
-(cartes, jurés, séries, boosters ouverts pendant la vague, exemplaires tirés, répliques, découvertes,
-collectionneurs). Pour cela, le serveur ne garde que des **compteurs par jour** (400 jours) et un
-compteur de boosters par vague : aucun pseudo, rien qui dise qui est venu ou a voté.
-
-**Captures d'écran** (`web/js/tcg/shield.js`) : aucun site ne peut empêcher la capture d'écran d'un
-téléphone, ni dans le navigateur ni installé sur l'écran d'accueil (seule une appli Android native
-le peut). Le jeu fait le reste : cartes floutées dès que la page n'est plus au premier plan (aperçu
-des applis, volet d'Android et sa tuile « Capture », outil Capture de Windows), dès que les touches
-des raccourcis de capture sont enfoncées sur ordinateur (⌘ ⇧ 3/4/5, ⊞ ⇧ S, Ctrl ⇧) et après
-Impr. écran ; pas d'« Enregistrer l'image » ni d'impression. Partout où une carte s'affiche
-(collection, « Mes apparitions », jury, ouverture d'un booster). Rien n'est envoyé au serveur.
-
-### Images : Cloudflare R2
-
-Sans configuration, les photos sont gardées dans `DATA_DIR/tcg-img`. Pour les mettre dans R2
-(10 Go gratuits ; une carte pèse environ 60 à 120 Ko, photo et vignette comprises, soit plus de
-80 000 cartes) :
-
-1. Tableau de bord Cloudflare → **R2 Object Storage** → *Create bucket* (ex. `isis-hub-tcg`), en
-   laissant l'accès public **désactivé** : c'est le serveur qui lit et sert les images.
-2. **Account ID** : sur la page d'accueil de R2, colonne de droite (« Account ID »), 32 caractères.
-3. *Manage R2 API Tokens* → *Create API token* → droits **Object Read & Write**, limité à ce seau.
-   Cloudflare affiche une seule fois l'**Access Key ID** et le **Secret Access Key**.
-4. Dans le `.env` du serveur : `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`,
-   `R2_SECRET_ACCESS_KEY` (ne jamais les mettre dans le dépôt). Vérifier, puis redémarrer :
-
-```bash
-docker compose -f compose.prod.yaml run --rm isis-hub r2check
-```
-
-La ligne de démarrage du serveur indique `images du TCG : r2` (ou `local`).
-
-### Tester le TCG en local
-
-**Données de démo (essai local `compose.test.yaml` seulement, jamais en production)** : 24 joueurs
-fictifs (identifiants `demo-NN`, qu'aucune connexion universitaire n'ouvre), 48 cartes avec des
-photos générées (40 validées, 6 à valider pour le mode file, 2 bloquées), le jury de la vague 1
-ouvert depuis 3 soirs (podiums et récompenses de lancement visibles) et des exemplaires réduits
-(Rare 2, Épique 1, Légendaire 1) pour voir vite des répliques une fois la vague imprimée
-(`internal/tcg/demo_test.go`, compilé seulement par `go test`). Le générateur refuse un jeu déjà
-lancé, un jeu de plus de 30 joueurs, ou un second passage. Serveur de test arrêté :
-
-```bash
-docker compose -f compose.test.yaml stop
-CGO_ENABLED=0 GOOS=linux GOARCH=$(docker image inspect isis-hub:test --format '{{.Architecture}}') go test -c -o tcgdemo.test ./internal/tcg/
-docker run --rm --user 65532:65532 -v isis-hub-test_isis-hub-test-data:/data -v "$PWD/tcgdemo.test:/tcgdemo.test:ro" --env-file .env.test -e TCG_DEMO_DIR=/data --entrypoint /tcgdemo.test isis-hub:test -test.run '^TestDemoSeed$' -test.v
-rm tcgdemo.test && docker compose -f compose.test.yaml start
-```
-
-Pour tout recommencer : `docker compose -f compose.test.yaml down -v` (efface les données de test).
-
-Faux CAS (accepte tout ticket `ST-<identifiant>-…`, jamais en production) et serveur de
-développement. Dans la page, le jeu se rejoint avec un vrai ticket CAS ; en local, rejoindre depuis
-la console du navigateur : `fetch('api/tcg/join', {method: 'POST', headers: {'Content-Type':
-'application/json', 'X-Hub-TCG': '1'}, body: JSON.stringify({ticket: 'ST-lmartin-123456789', pseudo:
-'Léa M.'})})`, et ouvrir l'administration avec `api/admin/cas` et le ticket `ST-bsouvign-123456789`.
-
-```bash
-python3 -I test/fakecas.py   # écoute 127.0.0.1:8098, développement seulement
-```
-
-```bash
-CAS_URL=http://127.0.0.1:8098 ADMIN_USERS=bsouvign DATA_DIR=/tmp/hub-tcg go run ./cmd/isis-hub
-```
-
-Pour tester R2 avant la production, mettre les quatre variables `R2_*` d'un seau de test dans
-l'environnement et lancer `go run ./cmd/isis-hub r2check`. Les tests automatiques déroulent tout le
-parcours par l'API (lancement depuis l'administration, propositions avec et sans photo, modération,
-jury, impression à la date, boosters, signalement, échange, redémarrage et sauvegardes) :
-
-```bash
-go test ./internal/tcg/
-```
-
 ## Mettre en ligne
 
 ### Avec un proxy inverse existant (production)
@@ -704,7 +521,7 @@ production : autre adresse, autre volume, autre secret.
 cp .env.test.example .env.test
 ```
 
-Remplir `.env.test` (`ADMIN_USERS`, un `VAULT_PEPPER` propre à l'essai, `R2_*` facultatifs), puis :
+Remplir `.env.test` (`ADMIN_USERS`, un `VAULT_PEPPER` propre à l'essai), puis :
 
 ```bash
 docker compose -f compose.test.yaml up -d --build
@@ -714,70 +531,8 @@ docker compose -f compose.test.yaml up -d --build
 docker compose -f compose.test.yaml logs
 ```
 
-La ligne de démarrage dit `images du TCG : r2` ou `local`. Ouvrir http://localhost:8090 (pas
-127.0.0.1), se connecter, puis `/admin` → *Cartes TCG*. Pour tout effacer :
+Ouvrir http://localhost:8090 (pas 127.0.0.1), se connecter, puis `/admin`. Pour tout effacer :
 `docker compose -f compose.test.yaml down -v`.
-
-### Mettre le TCG en production (2.0.0)
-
-Rien n'apparaît aux étudiants tant que le TCG n'est pas rendu visible dans l'administration : la
-mise en ligne peut se faire à tout moment.
-
-1. **Sauvegarder le volume** sur le serveur (avant toute mise à jour) :
-   `docker run --rm --volumes-from isis-hub -v "$PWD":/b alpine tar czf /b/isis-hub-data-$(date +%F).tgz -C /data .`
-2. **`.env` du serveur** : ajouter `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`,
-   `R2_SECRET_ACCESS_KEY`. **Ne jamais changer `VAULT_PEPPER`** : les sauvegardes des étudiants et
-   les comptes du TCG en dépendent.
-3. **Construire et envoyer l'image** (sur ta machine) : `./build` (les tests tournent pendant la
-   construction ; une image ne sort que s'ils passent).
-4. **Sur le serveur** : `docker compose -f compose.prod.yaml run --rm isis-hub r2check`, puis
-   `docker compose -f compose.prod.yaml pull && docker compose -f compose.prod.yaml up -d`.
-   À l'arrêt de l'ancien conteneur, tout est écrit sur le disque avant qu'il ne s'arrête.
-5. **Vérifier** : `go run ./cmd/isis-hub verify https://<domaine>/`. Dans `/admin` (reconnexion
-   nécessaire : les sessions d'administration ne survivent pas à un redémarrage), onglet *Cartes
-   TCG* : « Photos · Cloudflare R2 ».
-6. **Lancer** : programmer la vague 1 (dates, 10 propositions par jour), puis « TCG visible des
-   étudiants ». L'écran de la version 2.0.0 attend ce moment pour s'afficher aux étudiants.
-
-### Déménager le TCG sur son propre site (préparation)
-
-Le jeu partira sur un site à lui. Rien n'y est chiffré en bloc, mais rien n'y dit qui joue : un
-compte est rangé sous l'empreinte de l'identifiant et, quand la page du Hub l'a lue dans la
-messagerie, sous celle de l'adresse étudiante (`internal/tcg/move.go`). Le nouveau site retrouvera
-donc un compte par cette adresse, ou par un **code de récupération** (125 bits tirés au hasard),
-créé après validation par le CAS. Le serveur garde son empreinte (pour le reconnaître) et une copie
-chiffrée avec la clé du jeu : le joueur le revoit quand il veut (menu de l'avatar › *Sécurité* ›
-*Code de récupération TCG*, toujours après un ticket CAS neuf), et rien ne vient du mot de passe. Sur le
-nouveau site, « Souhaitez-vous lier un compte existant ? » prendra ce code, puis le joueur y choisira
-un identifiant et un mot de passe. L'onglet *Cartes TCG* de l'administration compte les comptes retrouvables (des totaux, jamais
-qui) et choisit la phase :
-
-| Phase | Ce qui se passe |
-|---|---|
-| Préparation | Rien pour les joueurs ; l'administrateur voit l'encart, pour l'essayer. |
-| Annonce | Chacun voit la date. À sa connexion (Hub ou jeu), un code lui est créé et montré, et la page lui redemande de le garder tant qu'il ne l'a pas confirmé. Le jeu continue. |
-| Migration | Lecture seule : plus de boosters, d'échanges, de propositions, de votes ni de nouveaux joueurs, l'administration non plus, aucune vague imprimée ni image effacée. C'est le moment de l'export. |
-| Déménagé | Toujours figé ; l'encart envoie vers le nouveau site. |
-
-Revenir à une phase précédente remet le jeu en marche : la bascule reste réversible.
-
-```bash
-docker compose -f compose.prod.yaml exec -T isis-hub /isis-hub tcg-export - > isis-tcg.tar.gz
-docker compose -f compose.prod.yaml exec -T isis-hub /isis-hub tcg-verify - < isis-tcg.tar.gz
-docker compose -f compose.prod.yaml exec isis-hub /isis-hub tcg-key
-```
-
-- `tcg-export` : `tcg.json` octet pour octet, les sauvegardes du jour et les images rangées en local
-  (avec R2, elles restent dans le seau), puis un manifeste : taille et SHA-256 de chaque fichier,
-  joueurs, cartes, exemplaires. Rien n'est écrasé.
-- `tcg-verify` : relit l'archive sans rien écrire, recompte le jeu et contrôle la clé (`TCG_KEY`,
-  sinon celle de `VAULT_PEPPER`). Une archive tronquée, modifiée ou incomplète est refusée.
-- `tcg-key` : la clé du jeu (64 caractères), pour `TCG_KEY` du nouveau site. Elle n'est **jamais**
-  dans l'archive : seule, l'archive ne permet pas d'essayer des identifiants. Le poivre, lui, ne
-  quitte pas le Hub.
-
-L'import (`tcg.Import`, pour le nouveau site) relit tout avant d'écrire, refuse une autre clé et
-n'écrase jamais un jeu existant.
 
 ### Après la mise en ligne
 
@@ -785,12 +540,17 @@ n'écrase jamais un jeu existant.
 go run ./cmd/isis-hub verify https://hub.exemple.fr/
 ```
 
-Variables : `PUBLIC_ORIGIN` (origine publique, seule page autorisée à utiliser le relais et l'API),
-`ADMIN_USERS`, `VAULT_PEPPER` (secret du coffre anonyme, **obligatoire en production** : généré une
-fois avec `openssl rand -base64 48`, jamais changé, jamais dans le dossier de données ; les
-sauvegardes existantes sont converties à leur première utilisation), `VAULT_MAX_BYTES` (volume total
-des sauvegardes, 2 Gio), `TRUST_PROXY=1` derrière un proxy, `MAX_CONNS_PER_IP` (96 : tout un campus
-peut sortir par une adresse), `MAX_CONNS` (2000), `MAX_STREAMS` (16 connexions par WebSocket). `CAS_URL` ne sert qu'aux tests (faux CAS).
+Variables : `PUBLIC_ORIGIN` (origine publique en https, seule page autorisée à utiliser le relais et
+l'API ; **obligatoire**), `ADMIN_USERS`, `VAULT_PEPPER` (secret du coffre, **obligatoire**, 32
+caractères au moins : généré une fois avec `openssl rand -base64 48`, jamais changé, jamais dans le
+dossier de données), `VAULT_MAX_BYTES` (volume total des sauvegardes, 2 Gio), `TRUST_PROXY=1`
+derrière un proxy, `MAX_CONNS_PER_IP` (96 : tout un campus peut sortir par une adresse),
+`MAX_CONNS` (2000), `MAX_STREAMS` (16 connexions par WebSocket). `CAS_URL` ne sert qu'aux tests
+(faux CAS) ; `DEV=1` lève les deux obligations sur un poste de développement.
+
+Derrière un proxy inverse (Nginx Proxy Manager, Caddy…), couper son journal d'accès pour ce site
+(`access_log off;`) : sinon il relierait adresse IP, heure et adresse de chaque requête, ce que le
+serveur du Hub, lui, ne garde jamais.
 
 Toutes les connexions arrivent à l'université depuis l'adresse IP du serveur, et un formulaire de
 mot de passe hors du domaine universitaire ressemble à de l'hameçonnage : **prévenir la DSI avant
@@ -799,10 +559,11 @@ d'ouvrir le site à d'autres étudiants.**
 ## Développer
 
 ```bash
-go run ./cmd/isis-hub
+DEV=1 go run ./cmd/isis-hub
 ```
 
-Puis ouvrir http://localhost:8080. Les fichiers de `web/` sont intégrés au binaire : relancer après
+Puis ouvrir http://localhost:8080. `DEV=1` permet de démarrer sans `VAULT_PEPPER` ni
+`PUBLIC_ORIGIN` ; sans lui, le serveur refuse de démarrer s'il manque l'un des deux. Les fichiers de `web/` sont intégrés au binaire : relancer après
 une modification. Aucune étape de construction côté page (modules ES servis tels quels).
 
 ```bash
@@ -827,8 +588,8 @@ internal/feedback/  retours « Une idée ? », raccourcis, répartition des clas
                     sauvegarde anonyme (vault.go), fréquentation, administration (CAS)
 internal/calendar/  calendriers filtrés par groupe, langue, parcours (abonnement des agendas)
 internal/crous/     menu du midi du Resto U' de Castres (Croustillant, secours CROUS), relu toutes les 15 min
-internal/tcg/       TCG de la promo : joueurs, cartes, vagues, jury, boosters, échanges, images (R2 ou disque)
-internal/stages/    rubrique Stages : fichier déposé, sessions (ticket CAS, sans identifiant), recherche sans e-mail
+internal/stages/    Insertion pro : fichier des stages déposé, sessions (ticket CAS, sans identifiant), recherche sans
+                    e-mail ; offres d'Alumni : la dernière offre vue (globale) et les villes situées (données publiques)
 internal/salaires/  simulateur de salaire : import du sondage réduit aux tranches, calculs et seuils de discrétion, sessions
 internal/cas/       validation d'un ticket CAS par l'université, compte étudiant ou non
 web/data/           classes.json : ressources ADE et règles de filtrage, lues par la page et le serveur
@@ -836,10 +597,9 @@ web/                la page (servie telle quelle)
   js/net/           moteur TLS, cookies et redirections, coffre de session chiffré
   js/portals/       CAS, ADE, Moodle, messagerie, correspondance des cours, nettoyage des mails
   js/ui/            écrans et tuiles
-  js/tcg/           TCG de la promo (accueil, ouverture du booster, collection, création, jury, échanges, QR code)
-  js/stages/        rubrique Stages (carte de France, recherche, fiches)
+  js/stages/        Insertion pro : offres de l'école (lues sur Alumni), stages des anciens (carte, recherche, fiches)
   js/salaires/      simulateur de salaire (page, carte, graphiques ; les calculs sont faits par le serveur)
-  js/admin*.js      administration : cadre et rubriques, vue d'ensemble, retours, carrière (éditeur), TCG, notes
+  js/admin*.js      administration : cadre et rubriques, vue d'ensemble, retours, carrière (éditeur), notes
   assets/           styles (hub.css = maquette, intacte), police, icônes
   vendor/libcurl/   libcurl.js 0.7.5 (curl + mbedTLS en WebAssembly, LGPL-3.0)
 deploy/Caddyfile    frontal HTTPS (compose.yaml)
@@ -857,7 +617,6 @@ maquettes de l'année). `web/data/classes.json` n'est que la répartition par d�
 les ressources : ouvrir ADE, déplier *Trainees > ISIS >
 ISIS-FIA-ANNEE1-2-3* et lire l'identifiant des lignes dans l'inspecteur
 (`id="Direct Planning Tree_3612"` → `3612`).
-# isis-hub
 
 ## Licence
 

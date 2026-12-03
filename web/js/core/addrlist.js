@@ -1,5 +1,5 @@
 // Liste d'adresses collée dans un champ « À », « Cc » ou « Cci » : une liste copiée depuis Outlook,
-// BlueMind, un tableur ou un mail (« Baudry SOUVIGNET <baudry.souvignet@etud.univ-jfc.fr>, Léa… »).
+// BlueMind, un tableur ou un mail (« Léa MARTIN <lea.martin@etud.univ-jfc.fr>, Jean… »).
 // Code pur (testé sous Node) : rend les destinataires reconnus et le texte qui n'en était pas un.
 //
 // Formats reconnus, mélangés si besoin :
@@ -46,7 +46,7 @@ export function parseAddresses(text) {
   const people = [];
   const seen = new Set();
   const rest = [];
-  let pending = ''; // « SOUVIGNET » avant « Baudry <adresse> » (virgule dans un nom sans guillemets)
+  let pending = ''; // « BERNARD » avant « Paul <adresse> » (virgule dans un nom sans guillemets)
   for (const t of tokens(String(text ?? ''))) {
     let email = '';
     let name = '';
@@ -69,7 +69,7 @@ export function parseAddresses(text) {
     }
     name = cleanName(name);
     if (pending) {
-      // « SOUVIGNET, Baudry » : on remet le nom dans l'ordre affiché par l'annuaire.
+      // « BERNARD, Paul » : on remet le nom dans l'ordre affiché par l'annuaire.
       name = name ? `${cleanName(pending)}, ${name}` : cleanName(pending);
       pending = '';
     }

@@ -1,16 +1,15 @@
 package salaires
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"isishub/internal/disk"
+	"isishub/internal/httpx"
 )
 
 // Fichiers, dans le dossier de données :
@@ -27,15 +26,10 @@ const (
 	sessionTTL = 30 * 24 * time.Hour
 )
 
-type session struct {
-	Expires time.Time `json:"exp"`
-	Admin   bool      `json:"admin,omitempty"`
-}
-
 type state struct {
-	Enabled  bool               `json:"enabled"`
-	Uploaded time.Time          `json:"uploaded,omitzero"`
-	Sessions map[string]session `json:"sessions"`
+	Enabled  bool           `json:"enabled"`
+	Uploaded time.Time      `json:"uploaded,omitzero"`
+	Sessions httpx.Sessions `json:"sessions"`
 }
 
 // Store : les réponses, le moteur de calcul et l'état du simulateur.
@@ -55,7 +49,7 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, now: time.Now, st: state{Sessions: map[string]session{}}}
+	s := &Store{dir: dir, now: time.Now, st: state{Sessions: httpx.Sessions{}}}
 	b, err := os.ReadFile(filepath.Join(dir, stateFile))
 	switch {
 	case err == nil:
@@ -63,7 +57,7 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 		if s.st.Sessions == nil {
-			s.st.Sessions = map[string]session{}
+			s.st.Sessions = httpx.Sessions{}
 		}
 	case !errors.Is(err, os.ErrNotExist):
 		return nil, err
@@ -119,44 +113,13 @@ func (s *Store) install(d *Dataset) {
 	s.info, _ = json.Marshal(in)
 }
 
-func writeAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
-}
-
 func (s *Store) saveState() error {
-	now := s.now()
-	for k, v := range s.st.Sessions {
-		if now.After(v.Expires) {
-			delete(s.st.Sessions, k)
-		}
-	}
+	s.st.Sessions.Sweep(s.now())
 	b, err := json.Marshal(s.st)
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(s.dir, stateFile), b)
+	return disk.WriteFile(filepath.Join(s.dir, stateFile), b)
 }
 
 // Put installe des réponses (déjà décodées) après les avoir validées.
@@ -170,7 +133,7 @@ func (s *Store) Put(d *Dataset) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := writeAtomic(filepath.Join(s.dir, dataFile), b); err != nil {
+	if err := disk.WriteFile(filepath.Join(s.dir, dataFile), b); err != nil {
 		return err
 	}
 	s.install(d)
@@ -252,48 +215,32 @@ func (s *Store) Estimate(f Profile, target int) (Estimate, bool) {
 
 // ------------------------------------------------------------ sessions
 
-func hashToken(tok string) string {
-	sum := sha256.Sum256([]byte(tok))
-	return hex.EncodeToString(sum[:])
-}
-
-// NewSession ouvre une session et rend son jeton (le serveur n'en garde que l'empreinte).
-func (s *Store) NewSession(admin bool) (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	tok := base64.RawURLEncoding.EncodeToString(b)
+// NewSession ouvre une session et rend son jeton (le serveur n'en garde que l'empreinte). Rien de
+// la personne.
+func (s *Store) NewSession() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.st.Sessions[hashToken(tok)] = session{Expires: s.now().Add(sessionTTL), Admin: admin}
+	tok, err := s.st.Sessions.Open(s.now(), sessionTTL)
+	if err != nil {
+		return "", err
+	}
 	return tok, s.saveState()
 }
 
-// Session rend la session d'un jeton et son empreinte (limites de débit, en mémoire).
-func (s *Store) Session(tok string) (session, string, bool) {
-	if tok == "" {
-		return session{}, "", false
-	}
+// Session : la session du jeton est-elle valable ? Rend son empreinte (limites de débit, en mémoire).
+func (s *Store) Session(tok string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h := hashToken(tok)
-	v, ok := s.st.Sessions[h]
-	if !ok || s.now().After(v.Expires) {
-		return session{}, "", false
-	}
-	return v, h, true
+	return s.st.Sessions.Get(tok, s.now())
 }
 
 // EndSession oublie une session.
 func (s *Store) EndSession(tok string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h := hashToken(tok)
-	if _, ok := s.st.Sessions[h]; !ok {
+	if !s.st.Sessions.End(tok) {
 		return nil
 	}
-	delete(s.st.Sessions, h)
 	return s.saveState()
 }
 

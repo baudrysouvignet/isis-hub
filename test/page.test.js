@@ -273,3 +273,16 @@ test('PDF : affiché dans la page seulement si le navigateur sait le faire (sino
   assert.equal(inlinePdf({ userAgent: 'Mozilla/5.0 (Linux; Android 9) SamsungBrowser/12' }), false, 'vieux navigateur Android');
   assert.equal(inlinePdf({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 15_0)' }), true);
 });
+
+test('redirection : un corps (mot de passe, message) ne suit jamais vers un autre hôte', async () => {
+  const { raw, calls } = fakeRaw({
+    'https://auth.univ-jfc.fr/cas/login': { status: 307, location: 'https://moodle.univ-jfc.fr/x' },
+    'https://auth.univ-jfc.fr/ok': { status: 302, location: 'https://moodle.univ-jfc.fr/x' },
+    'https://moodle.univ-jfc.fr/x': { status: 200, body: 'ok' },
+  });
+  const http = createClient({ raw, jar: new CookieJar(), allowedHosts: ALLOWED });
+  await assert.rejects(http('https://auth.univ-jfc.fr/cas/login', { method: 'POST', body: 'password=secret' }), /Redirection refusée/);
+  assert.equal(calls.length, 1, 'le formulaire n’est jamais renvoyé à moodle');
+  // 302 après un POST : le navigateur repart en GET, sans corps : permis.
+  assert.equal((await http('https://auth.univ-jfc.fr/ok', { method: 'POST', body: 'x' })).status, 200);
+});

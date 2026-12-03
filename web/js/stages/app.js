@@ -18,7 +18,7 @@ import { prefs } from '../core/store.js';
 import { modal, copyButton } from '../ui/layout.js';
 import { api, StagesError } from './api.js';
 import { createModel, blank, yearLabel, DURATIONS, STATUTS } from './model.js';
-import { sic, logo, monthLabel, plural, dayLabel, initials, AWAY } from './kit.js';
+import { sic, logo, monthLabel, plural, dayLabel, initials, AWAY, mapLevel, zoneNav } from './kit.js';
 import { whenKnown } from '../core/seen.js';
 import { withOffers } from './offers.js';
 import { createOffres } from './offres.js';
@@ -315,8 +315,9 @@ export function createStages(o) {
     els.fcount.textContent = String(n);
   }
 
-  const DEP = () => new Map(geo.DEPTS.map((d) => [d.c, d]));
-  const REG = () => new Map(geo.REGIONS.map((r) => [r.c, r]));
+  // Carte : zones, fil d'Ariane, remonter d'un niveau (kit.js, commun avec les offres).
+  const nav = zoneNav(() => geo, (id) => placeOf(id));
+  const DEP = nav.deps;
   function pick(sel) {
     if (sel.kind === 'place') {
       const p = placeOf(sel.id);
@@ -326,53 +327,20 @@ export function createStages(o) {
     render();
     if (matchMedia('(max-width: 899.98px)').matches && sel.kind === 'place') els.title.scrollIntoView({ behavior: motionOK() ? 'smooth' : 'auto', block: 'start' });
   }
-  const mapLevel = (z) => (z.kind === 'place' ? { kind: 'dep', code: z.dep } : z.kind === 'away' ? { kind: 'fr' } : z);
-  function zoneName(z) {
-    if (z.kind === 'reg') return REG().get(z.code).n;
-    if (z.kind === 'dep') return `${DEP().get(z.code).n} (${z.code})`;
-    if (z.kind === 'place') return placeOf(z.id).n;
-    if (z.kind === 'away') return AWAY[z.code].label;
-    return 'Toute la France';
-  }
+  const zoneName = nav.name;
   const placeLine = (p) =>
-    !p ? '' : p.zone === 'monde' || p.zone === 'om' ? `${p.n} · ${p.pays}` : p.zone === 'inconnu' ? 'Lieu non renseigné' : `${p.n} · ${DEP().get(p.dep)?.n ?? ''} (${p.dep})`;
+    !p ? '' : p.zone === 'monde' || p.zone === 'om' ? `${p.n} · ${p.pays}` : p.zone === 'inconnu' ? 'Lieu non renseigné' : `${p.n} · ${nav.dep(p.dep)?.n ?? ''} (${p.dep})`;
 
+  const go = (zone) => ((st.zone = zone), (st.page = 0), render());
   /** Remonter d'un niveau (ville → département → région → France). */
   function up() {
-    const z = st.zone;
-    if (z.kind === 'place') st.zone = { kind: 'dep', code: z.dep };
-    else if (z.kind === 'dep') st.zone = { kind: 'reg', code: DEP().get(z.code).r };
-    else if (z.kind === 'reg' || z.kind === 'away') st.zone = { kind: 'fr' };
-    else return false;
-    st.page = 0;
-    render();
+    const z = nav.parent(st.zone);
+    if (!z) return false;
+    go(z);
     return true;
   }
 
-  function renderCrumbs() {
-    const z = st.zone;
-    const trail = [{ label: 'France', zone: { kind: 'fr' } }];
-    if (z.kind === 'away') trail.push({ label: AWAY[z.code].label, zone: z });
-    const reg = z.kind === 'reg' ? z.code : z.kind === 'dep' ? DEP().get(z.code).r : z.kind === 'place' ? z.reg : null;
-    const dep = z.kind === 'dep' ? z.code : z.kind === 'place' ? z.dep : null;
-    if (reg) trail.push({ label: REG().get(reg).n, zone: { kind: 'reg', code: reg } });
-    if (dep) trail.push({ label: DEP().get(dep).n, zone: { kind: 'dep', code: dep } });
-    if (z.kind === 'place') trail.push({ label: placeOf(z.id).n, zone: z });
-    const list = h('ol.stg-crumbs-l');
-    trail.forEach((t, i) => {
-      const here = i === trail.length - 1;
-      list.append(
-        h(
-          'li',
-          {},
-          here
-            ? h('span.stg-crumb.is-here', { text: t.label, attrs: { 'aria-current': 'location' } })
-            : h('button.stg-crumb', { type: 'button', text: t.label, on: { click: () => ((st.zone = t.zone), (st.page = 0), render()) } }),
-        ),
-      );
-    });
-    els.crumbs.replaceChildren(trail.length > 1 ? h('button.icon-btn.stg-crumbs-back', { type: 'button', attrs: { 'aria-label': 'Remonter d’un niveau' }, on: { click: up } }, icon('back', 'ic ic--sm')) : sic('map'), list);
-  }
+  const renderCrumbs = () => els.crumbs.replaceChildren(...nav.crumbs(st.zone, go));
 
   function renderAway(counts) {
     els.away.replaceChildren(
@@ -793,7 +761,8 @@ export function createStages(o) {
     /** Déconnexion : session et données oubliées, retour au Hub. */
     async signedOut() {
       if (open) o.modes.set('hub');
-      if (ix || model) await api.leave().catch(() => {});
+      // Toujours : la session (cookie) peut exister sans que la rubrique ait été ouverte ici.
+      await api.leave().catch(() => {});
       model = ix = null;
       contacts.clear();
       failed = null;

@@ -28,6 +28,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"isishub/internal/httpx"
 )
 
 var (
@@ -147,11 +149,6 @@ func token() (raw, hash string) {
 	return raw, hex.EncodeToString(sum[:])
 }
 
-func hashToken(t string) string {
-	sum := sha256.Sum256([]byte(t))
-	return hex.EncodeToString(sum[:])
-}
-
 type NewItem struct {
 	Type   string `json:"type"`
 	Zone   string `json:"zone"`
@@ -199,6 +196,12 @@ func (s *Store) Add(in NewItem) (int, string, error) {
 	}
 	raw, hash := token()
 	now := time.Now().UTC().Truncate(time.Second)
+	// Retour anonyme : ni l'heure (seulement le jour), ni le navigateur et l'écran. Rapprochés du
+	// journal d'un proxy, ils suffiraient à retrouver qui l'a envoyé (S-19).
+	if in.Author == "" {
+		now = now.Truncate(24 * time.Hour)
+		in.Tech = ""
+	}
 	s.items = append(s.items, Item{
 		ID: id, Created: now, Updated: now, Type: in.Type, Zone: in.Zone, Title: in.Title, Desc: in.Desc,
 		Tech: in.Tech, Author: in.Author, Status: "new", TokenHash: hash,
@@ -215,7 +218,7 @@ func (s *Store) Mine(tokens []string) []Public {
 	want := map[string]bool{}
 	for _, t := range tokens {
 		if len(t) >= 32 && len(t) <= 64 {
-			want[hashToken(t)] = true
+			want[httpx.HashToken(t)] = true
 		}
 	}
 	s.mu.Lock()

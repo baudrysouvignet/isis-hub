@@ -6,10 +6,9 @@
 import * as UD from './userdata.js';
 import { prefs } from './store.js';
 
-// tcg : a déjà rejoint le TCG (un nouvel appareil s'y reconnecte sans repasser par l'accueil du jeu).
 // alumni : a choisi d'afficher les offres de l'école (lues sur Alumni avec sa session, voir stages/).
 // offers : dernière offre de l'école vue dans Stages ({ id, at }), pour la pastille « nouvelle offre ».
-const LOCAL = { tour: 'tourDone', install: 'installSeen', changelog: 'changelogSeen', tcg: 'tcgJoined', alumni: 'alumniOn', offers: 'offersSeen' };
+const LOCAL = { tour: 'tourDone', install: 'installSeen', changelog: 'changelogSeen', alumni: 'alumniOn', offers: 'offersSeen' };
 
 /** Valeur enregistrée (true, ou numéro de version pour les nouveautés), sinon null. */
 export function seen(key) {
@@ -52,6 +51,12 @@ export function adoptLocal() {
   if (!UD.isReady()) return;
   const s = UD.get('seen');
   const cur = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
+  // « tcg » (a rejoint le jeu) : le TCG a quitté le Hub en 4.0.0, la marque quitte la sauvegarde.
+  if ('tcg' in cur) {
+    const { tcg, ...rest } = cur;
+    UD.set('seen', rest);
+    return adoptLocal();
+  }
   const add = {};
   for (const [key, pref] of Object.entries(LOCAL)) {
     const v = prefs.get(pref, null);

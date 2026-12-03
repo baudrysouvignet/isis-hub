@@ -2,7 +2,7 @@
 
 import { $, $$, toast } from './core/dom.js';
 import * as D from './core/dates.js';
-import { prefs } from './core/store.js';
+import { prefs, dropObsolete } from './core/store.js';
 import { applyTheme, setTheme, themeOf, onThemeChange } from './core/theme.js';
 import { openVault } from './net/vault.js';
 import { initCache, clearCache } from './net/cache.js';
@@ -43,7 +43,6 @@ import { setupFeedback } from './ui/feedback.js';
 import { fetchContent, renderLinks } from './ui/content.js';
 import { setupTransparency, versionLabel } from './ui/transparency.js';
 import { startTour, tourActive } from './ui/tour.js';
-import { createTCG } from './tcg/app.js';
 import { createStages } from './stages/app.js';
 import { createSalaires } from './salaires/app.js';
 import { createModes } from './ui/modes.js';
@@ -62,6 +61,7 @@ if (window.top !== window.self) throw new Error('ISIS Hub refuse de s’afficher
 
 const app = $('.app');
 useTransport(http);
+dropObsolete(); // restes du TCG sur cet appareil (core/store.js)
 
 await loadClasses();
 const savedPromo = prefs.get('promo');
@@ -80,6 +80,9 @@ const vault = await openVault();
 jar.replace(await vault.load());
 jar.onchange = () => vault.save(jar.toJSON());
 state.signedIn = hasCasSession(jar);
+// Plus de session CAS : les cookies qui restent (Moodle, messagerie, Alumni…) sont ceux du compte
+// d'avant. Gardés, ils ouvriraient ses portails à la personne qui se connecte ensuite.
+if (!state.signedIn) jar.clear();
 // Cache des portails (Moodle par matière…), chiffré comme la session ; vide sans session.
 initCache(state.signedIn ? await vault.loadCache() : {}, (entries) => vault.saveCache(entries));
 // Données personnelles (notes, examens marqués, règles de mails) : chiffrées sur l'appareil, puis
@@ -102,14 +105,18 @@ const sameBits = (a, b) => Boolean(a && b) && a.length === b.length && a.every((
  * Sauvegarde anonyme : son secret vient de la clé de compte, que le serveur ne donne qu'après avoir
  * fait valider un ticket CAS par l'université (feedback/vaultkey.go). Rien n'est tiré du mot de passe.
  */
-const fetchSecret = async () => accountSecret(await accountKey(await adminTicket()));
+/** Secret de la sauvegarde (tiré de la clé de compte) et preuve de création : { bits, c }. */
+const fetchSecret = async () => {
+  const { k, c } = await accountKey(await adminTicket());
+  return { bits: await accountSecret(k), c };
+};
 
 /** Ouverture de la page : branche la sauvegarde avec le secret gardé sur l'appareil. */
 async function connectSaved() {
   const saved = await vault.loadSync();
   // Connecté sans sauvegarde branchée : la clé de compte suffit, pas besoin du mot de passe.
   if (!saved) return state.signedIn ? startSync() : undefined;
-  if (saved.scheme === 3) return UD.connect(saved.bits);
+  if (saved.scheme === 3) return UD.connect(saved.bits, { create: saved.c });
   // Secret d'avant la 3.1.2 : il dérivait du mot de passe, il est effacé tout de suite. Connecté au
   // CAS, la page prend le secret de la clé de compte et renvoie ses données (gardées sur l'appareil).
   vault.forgetSync();
@@ -124,14 +131,13 @@ async function connectSaved() {
 async function startSync({ sameAccount = false } = {}) {
   try {
     const saved = await vault.loadSync();
-    const bits = await fetchSecret();
-    const known = prefs.get('student')?.u;
-    const other =
-      (saved?.scheme === 3 && !sameBits(saved.bits, bits)) ||
-      (!sameAccount && saved?.scheme !== 3 && known && known.toLowerCase() !== (state.username || '').toLowerCase());
+    const { bits, c } = await fetchSecret();
+    // Données d'un autre compte sur cet appareil : effacées, jamais fusionnées. Un secret d'avant la
+    // 3.1.2 ne dit pas à qui il était : effacé aussi, sauf reprise sur place du même compte.
+    const other = saved?.scheme === 3 ? !sameBits(saved.bits, bits) : Boolean(saved) && !sameAccount;
     if (other) UD.disconnect({ wipeLocal: true });
-    await vault.saveSync(bits);
-    await UD.connect(bits);
+    await vault.saveSync(bits, c);
+    await UD.connect(bits, { fresh: true, create: c });
   } catch {
     // sauvegarde injoignable : la tuile Notes le dit et propose de réessayer
   }
@@ -267,32 +273,11 @@ const guessPromo = () => state.promo ?? (classOf(savedPromo) ? savedPromo : 'FIA
 
 async function loadUser() {
   state.user ??= await mail.connect();
-  noteStudent();
   return state.user;
-}
-
-// TCG réservé aux étudiants : reconnus à l'adresse de leur messagerie (…@etud.univ-jfc.fr). Un
-// compte du personnel voit le Hub, mais rien du jeu. Avant que la messagerie ne réponde, la dernière
-// réponse connue pour ce compte (pas de bouton qui apparaît puis disparaît). Le serveur vérifie de
-// son côté (internal/tcg, StudentOnly).
-const STUDENT_MAIL = /@etud\.univ-jfc\.fr$/i;
-function isStudent() {
-  if (!state.signedIn) return false;
-  const email = state.user?.email;
-  if (email) return STUDENT_MAIL.test(email);
-  const known = prefs.get('student');
-  return Boolean(known && known.u === state.username && known.ok);
-}
-function noteStudent() {
-  if (!state.user?.email) return;
-  prefs.set('student', { u: state.username, ok: STUDENT_MAIL.test(state.user.email) });
-  tcg?.syncAccess();
 }
 
 function renderHeader() {
   app.dataset.auth = state.signedIn ? 'in' : 'out';
-  $$('[data-tcg-leave]').forEach((b) => (b.hidden = !state.signedIn));
-  tcg?.syncAccess(); // lien TCG : étudiants connectés seulement
   const detail = state.promo ? choiceLabel(state.promo, state.choice) : '';
   $$('[data-class-chip]').forEach((el) => (el.textContent = state.promo ?? ''));
   $$('[data-class-label]').forEach((el) => (el.textContent = [state.promo, detail].filter(Boolean).join(' · ')));
@@ -317,7 +302,6 @@ let changelog;
 let bento;
 let rendus;
 let moodleView;
-let tcg;
 let stages;
 let salaires;
 let insertion; // onglet Insertion pro : volets Offres, Stages faits, Salaires
@@ -403,18 +387,18 @@ function setupDashboard() {
   // Écran « nouvelle version » : où mène « Accéder » (launch.go.to dans core/changelog.js).
   const launchTargets = {
     moodle: () => moodleView?.openHome(null),
-    tcg: () => tcg.enter(),
     stages: () => stages?.enter(),
     offres: () => stages?.offres.enter(),
     salaires: () => salaires?.enter(),
+    security: () => transparency.open(),
     dark: () => {
       setTheme('dark');
       toast('Mode sombre activé · menu du compte → Thème pour revenir à Auto', 'check');
     },
   };
   // Une version qui présente une fonction fermée pour ce compte (Stages ou simulateur pas encore
-  // ouverts, TCG pour un compte du personnel) attend : ni écran, ni ligne du journal à son sujet.
-  const opened = { tcg: () => Boolean(tcg?.visible()), stages: () => Boolean(stages?.available()), salaires: () => Boolean(salaires?.available()) };
+  // ouverts) attend : ni écran, ni ligne du journal à son sujet.
+  const opened = { stages: () => Boolean(stages?.available()), salaires: () => Boolean(salaires?.available()) };
   changelog = setupChangelog({ onLaunch: (to) => launchTargets[to]?.(), canLaunch: (what) => opened[what]?.() ?? true });
   $$('[data-compose]').forEach((b) => b.addEventListener('click', () => composer.open()));
   moodleView = createMoodleView({
@@ -442,43 +426,8 @@ function setupDashboard() {
   });
   courses = createMoodle({ matcher, schedule, onSessionLost: sessionLost, onLogin: openLogin, onCourses: (list) => moodleView.setEnrolled(list) });
   rendus = createDeadlines({ onSessionLost: sessionLost, onLogin: openLogin });
-  // Rubriques de l'en-tête : Hub et Stages (bascule), TCG (lien à part, autre appli d'ISIS).
+  // Rubriques de l'en-tête : Hub et Insertion pro (bascule).
   modes = createModes({ app });
-  // « Retour au Hub » du menu du compte (pseudo) : sur téléphone, l'onglet Hub de la bascule peut
-  // manquer de place dans le jeu ; ce chemin du retour est toujours là (visible dans le jeu seulement).
-  $('[data-back-hub]')?.addEventListener('click', () => modes.set('hub'));
-  // TCG de la promo : lien TCG de l'en-tête, pour les étudiants. L'identité est prouvée par un
-  // ticket CAS (pour l'ENT, comme l'administration) que le serveur fait valider par l'université.
-  tcg = createTCG({
-    onVisit: () => countPage('tcg'),
-    app,
-    modes,
-    allowed: isStudent,
-    isSignedIn: () => state.signedIn,
-    userName: () => state.user?.name || '',
-    // Connexion demandée depuis le jeu : on y revient après (« #tcg », lu par enterDashboard).
-    onLogin: (hash = '#tcg') => {
-      history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
-      openLogin();
-    },
-    getTicket: adminTicket,
-    // Personnes sur la photo : adresse de la messagerie (pour retrouver mes apparitions), envoi des
-    // mails d'accord depuis la messagerie de l'administrateur, et sa session d'administration.
-    userEmail: () => state.user?.email || '',
-    sendMail: (msg) => mail.send(msg),
-    searchContacts: (q, n) => mail.searchContacts(q, n),
-    recentRecipients: () => mail.recentRecipients(),
-    adminSession: openAdminSession,
-    beforeOpen: () => {
-      closeMenus();
-      mails.close();
-      notes.close();
-      if (moodleView?.isOpen()) moodleView.close();
-      if (schedule.isExpanded()) schedule.collapse();
-      // Prénom (nom dans le jeu) et adresse (cartes où l'on m'a indiqué), lus dans la messagerie.
-      if (state.signedIn) loadUser().then(() => tcg?.mailReady(), () => {});
-    },
-  });
   // Rubrique Stages : fermée tant que l'administration ne l'ouvre pas (tuile et onglet cachés).
   stages = createStages({
     app,
@@ -560,9 +509,8 @@ async function welcome() {
   adoptLocal();
   const newcomer = !seen('tour');
   if (newcomer) setTimeout(() => !document.querySelector('dialog[open]') && state.screen === 'dash' && startTour(app), 600);
-  // La 2.0.0 attend de savoir si le TCG est ouvert, la 3.0.0 si la rubrique Stages l'est, la 3.1.0
-  // si le simulateur de salaire l'est.
-  await Promise.all([tcg?.whenReady(), stages?.whenReady(), salaires?.whenReady()]);
+  // Une version qui présente Stages ou le simulateur attend de savoir s'ils sont ouverts.
+  await Promise.all([stages?.whenReady(), salaires?.whenReady()]);
   changelog.maybeShow({ newcomer });
   install.maybeOffer(); // après la visite guidée : installer l'application sur le téléphone
 }
@@ -594,8 +542,6 @@ async function enterDashboard(promoChanged = true) {
     courses.showSignedOut(false);
     rendus.showSignedOut(false);
   }
-  // Lien vers le jeu : « #tcg », ou « #echange=K7Q2 » (QR code d'un échange en face à face).
-  if (!tcg.handleHash() && state.signedIn) tcg.signedIn();
   // Rubrique Stages et simulateur : « #stages » ou « #salaires » (retour après connexion) les ouvre.
   if (promoChanged) stages.refresh();
   if (state.signedIn) stages.signedIn();
@@ -603,8 +549,6 @@ async function enterDashboard(promoChanged = true) {
   if (location.hash === '#offres' && state.signedIn && stages.available()) stages.offres.enter();
   salaires.handleHash();
   syncAdminMenu();
-  // Adresse de la messagerie : « Mes apparitions » et, pour l'administrateur, mails d'accord.
-  if (state.signedIn) loadUser().then(() => tcg.mailReady(), () => {});
 }
 
 function openLogin() {
@@ -614,14 +558,23 @@ function openLogin() {
 
 /** Un portail n'accepte plus la session : on repasse en mode déconnecté, sans rien perdre d'autre. */
 let lostOnce = false;
+/**
+ * Sessions que le serveur du Hub a ouvertes pour cet appareil : administration (8 h), Stages et
+ * simulateur (30 jours). Fermées à la déconnexion comme à la perte de la session : sur un poste
+ * partagé, la personne suivante n'hérite d'aucune.
+ */
+function endServerSessions() {
+  composer?.reset(); // brouillon, destinataires et pièces jointes oubliés sans demander
+  const admin = fetch('api/admin/logout', { method: 'POST', headers: { 'X-Hub-Admin': '1' }, credentials: 'same-origin', cache: 'no-store' }).catch(() => {});
+  return Promise.all([admin, stages?.signedOut(), salaires?.signedOut()]);
+}
+
 function sessionLost() {
   if (lostOnce) return;
   lostOnce = true;
   state.signedIn = false;
   state.user = null;
-  tcg?.leave(); // pas connecté = pas de TCG
-  stages?.signedOut(); // ni de stages
-  salaires?.signedOut(); // ni de simulateur
+  endServerSessions(); // pas connecté : ni administration, ni stages, ni simulateur
   jar.clear();
   vault.clear();
   clearCache();
@@ -657,11 +610,7 @@ async function logout() {
   vault.forgetSync();
   forgetLocal();
   prefs.set('feedback', null); // « Mes propositions » : rien ne reste pour la personne suivante
-  await tcg?.signedOut(); // session de jeu de cet appareil oubliée (cookie effacé par le serveur)
-  tcg?.leave();
-  await stages?.signedOut(); // session de la rubrique Stages oubliée, données effacées de la page
-  await salaires?.signedOut(); // session du simulateur oubliée
-  prefs.set('student', null);
+  await endServerSessions(); // administration, Stages et simulateur : sessions fermées, pages vidées
   welcomed = false;
   resetMailPrefs();
   notes?.load(state.promo, state.choice);
@@ -685,52 +634,12 @@ async function logout() {
 // ------------------------------------------------------------ Transparence
 
 const transparency = setupTransparency({ sessionPlace: () => vault.place, syncId: UD.syncId });
-// « Quitter le TCG » (Transparence) : les données de jeu de l'étudiant sont effacées du serveur.
-$$('[data-tcg-leave]').forEach((b) =>
-  b.addEventListener('click', async () => {
-    if (!tcg) return;
-    if (!confirm('Quitter le TCG ? Ta collection, tes votes, tes propositions pas encore imprimées et ton pseudo sont effacés du serveur. Les cartes déjà imprimées restent dans le jeu, sans ton nom. C’est définitif.')) return;
-    try {
-      const done = await tcg.leaveGame();
-      toast(done ? 'Tu as quitté le TCG : tes données de jeu sont effacées.' : 'Tu n’as pas de compte de jeu sur ce Hub.', 'check');
-    } catch (err) {
-      toast(`Impossible pour l’instant : ${err.message}`, 'alert');
-    }
-  }),
-);
-
-// « Supprimer mes données sauvegardées » (Transparence) : appareil et sauvegarde anonyme.
-$$('[data-erase-data]').forEach((b) =>
-  b.addEventListener('click', async () => {
-    if (!confirm('Effacer tes notes saisies, séances marquées examen, étiquettes et règles de mails, sur cet appareil et dans la sauvegarde ? C’est définitif.')) return;
-    try {
-      await withdrawVotes(state.promo); // votes anonymes des séances à venir retirés aussi
-      await UD.eraseEverywhere();
-      await infinite.disable();
-      vault.forgetSync();
-      notes?.load(state.promo, state.choice);
-      schedule?.rerender();
-      toast('Tes données sauvegardées ont été effacées.', 'check');
-    } catch (err) {
-      toast(`Effacement impossible : ${err.message}`, 'alert');
-    }
-  }),
-);
-let versionText = '';
-setupFeedback({
-  username: () => (state.signedIn ? state.username || state.user?.email?.split('@')[0] || '' : ''),
-  version: () => versionText,
-});
-$$('[data-open-transparence]').forEach((b) => b.addEventListener('click', () => transparency.open()));
-versionLabel().then((label) => (versionText = label));
-
 // Échap ferme le calque le plus haut.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (anyMenuOpen()) return closeMenus();
   if (document.querySelector('dialog[open]') || tourActive()) return; // géré par « cancel » du dialog
   if (composer?.isOpen()) return; // géré par le compositeur
-  if (tcg?.isOpen()) return; // feuilles et ouverture du booster : gérées par le TCG
   if (stages?.isOpen() && !document.activeElement?.closest?.('details.stg-f')) return stages.escape();
   if (stages?.offres.isOpen() && !document.activeElement?.closest?.('details.stg-f')) return stages.offres.escape();
   if (salaires?.isOpen() && !document.activeElement?.closest?.('details')) return salaires.escape();
@@ -765,7 +674,6 @@ watchUpdates({
         notes?.isOpen() ||
         moodleView?.isOpen() ||
         document.querySelector('dialog[open]') ||
-        document.querySelector('.op, .tsh-layer, .ttb') || // booster en cours d'ouverture, feuille ou table d'échange du TCG
         tourActive() ||
         (state.screen === 'login' && [...document.querySelectorAll('[data-screen="login"] input')].some((i) => i.value)),
     ),

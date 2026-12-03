@@ -28,6 +28,9 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"isishub/internal/disk"
+	"isishub/internal/httpx"
 )
 
 const (
@@ -259,7 +262,7 @@ func (e *ExamStore) Flush() error {
 	if err != nil {
 		return err
 	}
-	if err := writeAtomic(e.path, raw); err != nil {
+	if err := disk.WriteFile(e.path, raw); err != nil {
 		return err
 	}
 	e.dirty = false
@@ -271,35 +274,35 @@ func (e *ExamStore) Flush() error {
 // GET /api/exams?class=FIE4 : séances signalées de la classe et seuil en vigueur.
 func (s *Service) handleExams(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		fail(w, http.StatusMethodNotAllowed, "GET attendu")
+		httpx.Fail(w, http.StatusMethodNotAllowed, "GET attendu")
 		return
 	}
 	class := r.URL.Query().Get("class")
 	if !classKeyRE.MatchString(class) {
-		fail(w, http.StatusBadRequest, "classe invalide")
+		httpx.Fail(w, http.StatusBadRequest, "classe invalide")
 		return
 	}
-	if !s.examReads.allow(s.clientIP(r)) {
-		fail(w, http.StatusTooManyRequests, "trop de demandes")
+	if !s.examReads.Allow(s.web.ClientIP(r)) {
+		httpx.Fail(w, http.StatusTooManyRequests, "trop de demandes")
 		return
 	}
 	if s.cfg.Exams == nil {
-		reply(w, http.StatusOK, map[string]any{"threshold": examThreshold, "signals": map[string]ExamSignal{}})
+		httpx.Reply(w, http.StatusOK, map[string]any{"threshold": examThreshold, "signals": map[string]ExamSignal{}})
 		return
 	}
 	signals, threshold := s.cfg.Exams.Signals(class)
-	reply(w, http.StatusOK, map[string]any{"threshold": threshold, "signals": signals})
+	httpx.Reply(w, http.StatusOK, map[string]any{"threshold": threshold, "signals": signals})
 }
 
 // POST /api/exams/vote : ajoute ou retire le vote anonyme d'un étudiant connecté.
 func (s *Service) handleExamVote(w http.ResponseWriter, r *http.Request) {
 	var in ExamVote
-	if !s.readJSON(w, r, 1<<10, &in) {
+	if !s.web.ReadJSON(w, r, 1<<10, &in) {
 		return
 	}
-	ip := s.clientIP(r)
-	if !s.examVotes.allow(ip) {
-		fail(w, http.StatusTooManyRequests, "trop de votes, réessaie plus tard")
+	ip := s.web.ClientIP(r)
+	if !s.examVotes.Allow(ip) {
+		httpx.Fail(w, http.StatusTooManyRequests, "trop de votes, réessaie plus tard")
 		return
 	}
 	if s.cfg.Exams == nil {
@@ -307,12 +310,12 @@ func (s *Service) handleExamVote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Adresse gardée en mémoire seulement, pour les limites ; jamais écrite ni liée au vote.
-	admit := func() bool { return s.examNew.allow(ip) && s.examPerEvent.allow(ip+"|"+in.Class+"|"+in.UID) }
+	admit := func() bool { return s.examNew.Allow(ip) && s.examPerEvent.Allow(ip+"|"+in.Class+"|"+in.UID) }
 	switch err := s.cfg.Exams.Vote(in, admit); {
 	case errors.Is(err, ErrInvalid):
-		fail(w, http.StatusBadRequest, "vote invalide")
+		httpx.Fail(w, http.StatusBadRequest, "vote invalide")
 	case errors.Is(err, ErrExamFull):
-		fail(w, http.StatusServiceUnavailable, "trop de votes pour l’instant")
+		httpx.Fail(w, http.StatusServiceUnavailable, "trop de votes pour l’instant")
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}

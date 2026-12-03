@@ -98,7 +98,7 @@ test('mail « Bienvenue sur <cours> » d’une inscription faite dans le Hub : s
   let t = Date.UTC(2026, 10, 22, 15, 13);
   const la = createLoginAlerts({ now: () => t, userAgent: '' });
   const mk = (subject, at, address = 'ne.pas.repondre@univ-jfc.fr') => ({ subject, date: new Date(at), from: { address } });
-  const body = (name) => async () => ({ content: `<p>Bonjour Baudry, vous êtes inscrit au cours ${name}</p><p>Vous lisez ceci dans un courriel ?</p>` });
+  const body = (name) => async () => ({ content: `<p>Bonjour Léa, vous êtes inscrit au cours ${name}</p><p>Vous lisez ceci dans un courriel ?</p>` });
   assert.equal(la.pendingEnrol(), false);
   la.noteEnrol('FIA4-1-LA-3 - Sociologie de la santé', t);
   assert.equal(la.pendingEnrol(), true);

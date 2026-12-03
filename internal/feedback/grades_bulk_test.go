@@ -20,7 +20,7 @@ func TestGradesBulk(t *testing.T) {
 	dir := t.TempDir()
 	store, _ := Open(dir)
 	content, _ := OpenContent(dir, calendar.Data{})
-	api := New(Config{Store: store, Content: content, AdminUsers: []string{"bsouvign"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}})
+	api := New(Config{Store: store, Content: content, AdminUsers: []string{"pbernard"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}})
 	cookie := adminCookie(t, api)
 	admin := map[string]string{"X-Hub-Admin": "1"}
 	for _, k := range []string{"FIA4", "FIE4"} {

@@ -2,6 +2,7 @@ package feedback
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"isishub/internal/cas"
 )
 
 const testPepper = "poivre-de-test-assez-long-pour-servir"
@@ -26,12 +29,12 @@ func keyAPI(t *testing.T) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(Config{Vault: cur, VaultKey: key, CASValidate: func(_ context.Context, ticket string) (string, error) {
+	return New(Config{Vault: cur, VaultKey: key, CASValidate: func(_ context.Context, ticket string) (cas.Identity, error) {
 		parts := strings.Split(ticket, "-")
 		if len(parts) < 3 || parts[1] == "faux" {
-			return "", errors.New("refusé")
+			return cas.Identity{}, errors.New("refusé")
 		}
-		return parts[1], nil
+		return cas.Identity{User: parts[1]}, nil
 	}})
 }
 
@@ -147,5 +150,56 @@ func TestVaultAccountKeyFile(t *testing.T) {
 	c, _ := VaultAccountKey(dir, "poivre")
 	if string(a) != string(b) || string(a) == string(c) {
 		t.Fatal("clé du serveur instable ou indépendante du poivre")
+	}
+}
+
+// Le serveur tire de k le même emplacement que la page (net/sync.js : accountSecret puis
+// credentials). Valeur de référence calculée par le code de la page (WebCrypto, sous Node).
+func TestSyncIDMatchesPage(t *testing.T) {
+	k, _ := base64.RawURLEncoding.DecodeString("q2nFJ4kX7v0b9QwYp5rT1sL8mN3cA6dE0fG2hH4jK8o")
+	id, err := syncID(k)
+	if err != nil || id != "7d56125a07d70945690a3698aa5bb83922ed2351c3d4c81b0f3fc043af91ff47" {
+		t.Fatalf("syncID = %q %v", id, err)
+	}
+}
+
+// #2 / S-27 : créer une sauvegarde exige la preuve rendue avec la clé de compte ; sans elle, ou
+// avec celle d'un autre emplacement, refusé. Lire ou écrire une sauvegarde existante n'en a pas besoin.
+func TestVaultCreateNeedsProof(t *testing.T) {
+	s := keyAPI(t)
+	code, out := keyCall(s, map[string]any{"ticket": "ST-lmartin-123456789"})
+	if code != 200 || out["c"] == nil {
+		t.Fatalf("clé de compte : %d %v", code, out)
+	}
+	k, _ := base64.RawURLEncoding.DecodeString(out["k"].(string))
+	id, _ := syncID(k)
+	c := out["c"].(string)
+	data := base64.StdEncoding.EncodeToString([]byte("chiffré"))
+	auth := strings.Repeat("A", 43)
+	write := func(id, c string, v int) int {
+		body := map[string]any{"op": "write", "id": id, "auth": auth, "v": v, "data": data, "s": 3}
+		if c != "" {
+			body["c"] = c
+		}
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequest(http.MethodPost, "http://hub.test/api/vault", strings.NewReader(string(raw)))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Origin", "http://hub.test")
+		rec := httptest.NewRecorder()
+		s.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	other := strings.Repeat("ab", 32)
+	if got := write(id, "", 0); got != http.StatusForbidden {
+		t.Fatalf("création sans preuve : %d", got)
+	}
+	if got := write(other, c, 0); got != http.StatusForbidden {
+		t.Fatalf("preuve d'un autre emplacement : %d", got)
+	}
+	if got := write(id, c, 0); got != http.StatusOK {
+		t.Fatalf("création avec la preuve : %d", got)
+	}
+	if got := write(id, "", 1); got != http.StatusOK {
+		t.Fatalf("écriture suivante, sans preuve : %d", got)
 	}
 }

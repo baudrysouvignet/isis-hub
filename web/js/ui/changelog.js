@@ -14,7 +14,7 @@ const tag = (v) => (v.startsWith('0.') ? `bêta v${v}` : `v${v}`);
 export function setupChangelog({ onLaunch, canLaunch = () => true } = {}) {
   const newsDialog = $('dialog[data-news]');
   const launchDialog = $('dialog[data-launch]');
-  // Fonction pas ouverte pour ce compte (rubrique Stages fermée, TCG pour un compte du personnel) :
+  // Fonction pas ouverte pour ce compte (rubrique Stages fermée par l'administration) :
   // ni l'entrée, ni l'étape, ni la ligne qui en parlent.
   const shown = (only) => !only || canLaunch(only);
   // L'entrée telle que ce compte la voit : elle-même, sa variante « closed » tant que sa fonction est
@@ -117,7 +117,7 @@ export function setupChangelog({ onLaunch, canLaunch = () => true } = {}) {
         .map(view)
         .filter((e) => e && !e.quiet);
       if (!entries.length) return;
-      // Version qui présente une fonction pas encore ouverte (TCG masqué) : rien n'est montré ni
+      // Version qui présente une fonction pas encore ouverte (rubrique fermée) : rien n'est montré ni
       // marqué vu ; l'écran apparaîtra le jour où la fonction s'ouvre.
       const needs = entries[0].launch?.requires;
       if (needs && !canLaunch(needs)) return;

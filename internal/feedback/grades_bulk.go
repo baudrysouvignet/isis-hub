@@ -22,6 +22,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+	"isishub/internal/disk"
+	"isishub/internal/httpx"
 )
 
 const coefFormat = "isis-hub-coefficients"
@@ -328,7 +330,7 @@ func (c *ContentStore) SetBook(next GradeBook) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	raw, _ := json.MarshalIndent(next, "", " ")
-	if err := writeAtomic(filepath.Join(c.dir, "grades.json"), raw); err != nil {
+	if err := disk.WriteFile(filepath.Join(c.dir, "grades.json"), raw); err != nil {
 		return err
 	}
 	c.grades = next
@@ -337,11 +339,11 @@ func (c *ContentStore) SetBook(next GradeBook) error {
 
 func (s *Service) adminGradesCoefs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		fail(w, http.StatusMethodNotAllowed, "GET attendu")
+		httpx.Fail(w, http.StatusMethodNotAllowed, "GET attendu")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	reply(w, http.StatusOK, s.cfg.Content.Grades().CoefSheet(time.Now()))
+	httpx.Reply(w, http.StatusOK, s.cfg.Content.Grades().CoefSheet(time.Now()))
 }
 
 func (s *Service) adminGradesBulk(w http.ResponseWriter, r *http.Request) {
@@ -350,7 +352,7 @@ func (s *Service) adminGradesBulk(w http.ResponseWriter, r *http.Request) {
 		Sheet  CoefSheet `json:"sheet"`
 		Dry    bool      `json:"dry"` // essai à blanc : rien n'est enregistré
 	}
-	if !s.readJSON(w, r, 512<<10, &in) {
+	if !s.web.ReadJSON(w, r, 512<<10, &in) {
 		return
 	}
 	book := s.cfg.Content.Grades()
@@ -367,18 +369,18 @@ func (s *Service) adminGradesBulk(w http.ResponseWriter, r *http.Request) {
 	case "clear-evals":
 		next, rep = clearEvals(book)
 	default:
-		fail(w, http.StatusBadRequest, "action inconnue")
+		httpx.Fail(w, http.StatusBadRequest, "action inconnue")
 		return
 	}
 	if err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		httpx.Fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if !in.Dry {
 		if err := s.cfg.Content.SetBook(next); err != nil {
-			fail(w, http.StatusBadRequest, err.Error())
+			httpx.Fail(w, http.StatusBadRequest, err.Error())
 			return
 		}
 	}
-	reply(w, http.StatusOK, map[string]any{"report": rep, "grades": s.cfg.Content.Grades()})
+	httpx.Reply(w, http.StatusOK, map[string]any{"report": rep, "grades": s.cfg.Content.Grades()})
 }

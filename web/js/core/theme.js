@@ -23,7 +23,7 @@ export const isDark = () => {
   return t === 'dark' || (t === 'auto' && Boolean(mq?.matches));
 };
 
-/** Couleur de la barre du navigateur pour le Hub (le TCG garde la sienne). */
+/** Couleur de la barre du navigateur pour le Hub. */
 export const hubBarColor = () => (isDark() ? BAR.dark : BAR.light);
 
 let onChange = [];
@@ -33,8 +33,7 @@ export const onThemeChange = (fn) => onChange.push(fn);
 export function applyTheme(t = themeOf()) {
   for (const app of document.querySelectorAll('.app')) app.dataset.theme = t;
   const bar = document.querySelector('meta[name="theme-color"]');
-  // En mode TCG, la barre est celle du jeu (app.js) : on n'y touche pas.
-  if (bar && !document.querySelector('.app.is-tcg')) bar.setAttribute('content', hubBarColor());
+  if (bar) bar.setAttribute('content', hubBarColor());
   onChange.forEach((fn) => fn(t));
 }
 

@@ -7,16 +7,48 @@
 //            non `quiet` désormais : un visuel (template[data-launch-art-tpl=<art>]), un titre, une
 //            phrase, 3 étapes au plus, et le bouton « Accéder » (go.to : où il mène, voir main.js).
 //            Boutons : Accéder, Quitter, Voir le changelog.
-//            launch.requires : la fonction présentée n'est pas encore ouverte à tous (TCG, Stages) :
+//            launch.requires : la fonction présentée n'est pas encore ouverte à tous (Stages, simulateur) :
 //            l'écran attend qu'elle le soit, sans rien marquer vu. Une étape [titre, texte, only]
 //            n'est montrée que si `only` est ouvert pour ce compte.
 //   only : entrée montrée (journal, pop-up) seulement si la fonction est ouverte pour ce compte
-//          (« stages » : rubrique ouverte ; « tcg » : jeu ouvert et compte étudiant).
-//   onlyDetails : { tcg: [...] } lignes du détail montrées seulement à qui voit cette fonction.
+//          (« stages » : rubrique ouverte ; « salaires » : simulateur ouvert).
+//   onlyDetails : { stages: [...] } lignes du détail montrées seulement à qui voit cette fonction.
 //   closed : { title, short, details, onlyDetails, quiet } ce que montre l'entrée tant que `only` est
 //            fermé pour ce compte (sans écran de lancement) ; sans closed, l'entrée n'apparaît pas.
 
 export const CHANGELOG = [
+  {
+    version: '4.0.0',
+    date: '2026-12-03',
+    title: 'Un Hub plus sûr, et le TCG sur son propre site',
+    launch: {
+      art: 'securite',
+      title: 'ISIS Hub 4.0 : plus sûr, plus léger',
+      sub: 'Une grande passe sur la sécurité, et le jeu de cartes vit désormais sur son propre site.',
+      steps: [
+        ['Déconnexion complète', 'Se déconnecter ferme aussi les sessions d’Insertion pro et du simulateur, et vide le brouillon de mail : sur un ordinateur partagé, la personne suivante n’hérite de rien.'],
+        ['Supprimer, partout', '« Supprimer mes données » efface aussi la copie de tes autres appareils, dès qu’ils se reconnectent.'],
+        ['Moins de traces', 'Un retour anonyme ne garde plus l’heure ni les infos techniques. La fiche Sécurité dit précisément ce qui est gardé.'],
+      ],
+      privacy: 'Rien de nouveau n’est gardé sur toi : la 4.0 en garde moins qu’avant.',
+      go: { label: 'Voir ce qui est gardé', to: 'security' },
+    },
+    short: [
+      'Plus sûr : la déconnexion ferme tout, et « Supprimer mes données » vaut pour tous tes appareils.',
+      'Le TCG quitte le Hub : il vit sur son propre site, avec ton compte de jeu.',
+      'La fiche Sécurité dit précisément ce qui est gardé, sur le serveur et sur ton appareil.',
+    ],
+    details: [
+      'TCG : le jeu de cartes quitte ISIS Hub et vit sur son propre site, avec ton compte de jeu. Le Hub ne garde plus rien du jeu, et efface de ton appareil ce qu’il en restait (préférences, duels en cours, personnes indiquées sur une photo).',
+      'Déconnexion : « Se déconnecter », ou une session universitaire expirée, ferme aussi les sessions d’Insertion pro et du simulateur, vide le brouillon de mail en cours et oublie les cookies de tous les portails. À l’ouverture sans session, ceux d’un compte précédent sont effacés.',
+      'Supprimer mes données : la sauvegarde est effacée et le serveur ne garde qu’une marque sans aucune donnée. Tes autres appareils effacent leur copie dès qu’ils se reconnectent, au lieu de tout renvoyer.',
+      'Retours « Une idée ? » envoyés anonymement : ni l’heure (seulement le jour), ni les infos techniques.',
+      'Mails : Entrée dans l’objet ou dans un destinataire n’envoie plus le message (elle passe au texte) ; Ctrl ou ⌘ + Entrée envoie. Le nom et les destinataires récents d’un compte ne s’affichent plus chez la personne suivante.',
+      'Connexion : le mot de passe quitte le champ dès qu’il est lu, et un formulaire n’est jamais renvoyé vers un autre site par une redirection.',
+      'Insertion pro : les anciennes adresses des contacts ne sont plus envoyées à ta page, et une fausse « dernière offre » ne peut plus allumer la pastille ni cacher une vraie nouvelle offre.',
+      'Serveur : protections contre la saturation (connexions par visiteur, validations auprès de l’université, création d’une sauvegarde réservée à un compte confirmé), et un plantage possible des compteurs de fréquentation corrigé.',
+    ],
+  },
   {
     version: '3.4.0',
     date: '2026-12-03',
@@ -91,78 +123,7 @@ export const CHANGELOG = [
       'Visite guidée remise à jour.',
     ],
     onlyDetails: {
-      tcg: ['Le code de récupération du TCG se revoit maintenant dans ton compte › Sécurité.'],
       stages: ['Stages : anonymes. Aucun nom d’étudiant, seulement les entreprises, les sujets, les périodes et les contacts ; la fiche d’une entreprise montre d’un coup d’œil ses stages et qui contacter.'],
-    },
-  },
-  {
-    version: '3.2.2',
-    date: '2026-12-01',
-    title: 'Préparation à la migration d’ISIS TCG',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['Préparation à la migration d’ISIS TCG : ton code de récupération se revoit dans le menu de ton avatar.'],
-    details: ['Préparation à la migration d’ISIS TCG : ton code de récupération se revoit quand tu veux, dans le menu de ton avatar (en haut à droite), avec ce qu’il faudra faire sur le nouveau site.'],
-  },
-  {
-    version: '3.2.1',
-    date: '2026-12-01',
-    title: 'Préparation à la migration d’ISIS TCG',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['Préparation à la migration d’ISIS TCG.'],
-    details: ['Préparation à la migration d’ISIS TCG.'],
-  },
-  {
-    version: '3.2.0',
-    date: '2026-12-01',
-    title: 'Le calendrier de l’Avent du TCG',
-    launch: {
-      art: 'advent',
-      requires: 'tcg', // écran montré seulement quand le TCG est ouvert aux étudiants
-      title: 'Le calendrier de l’Avent',
-      sub: 'Jusqu’au 24 décembre, une fenêtre par jour dans ISIS TCG, en plus de tes boosters.',
-      steps: [
-        ['Une fenêtre par jour', 'Chaque nuit à minuit, une nouvelle fenêtre sur l’accueil du jeu : une carte au hasard, tirée comme dans un booster, de toute rareté.'],
-        ['Des jours de chance', 'Certains jours, deux cartes, ou même un booster entier. Et le 24 : deux boosters.'],
-        ['Rien à rater', 'Une fenêtre oubliée s’ouvre encore 2 jours. Le calendrier est le même pour tout le monde.'],
-      ],
-      privacy: 'Le jeu garde seulement les fenêtres que tu as ouvertes, avec ta collection.',
-      go: { label: 'Ouvrir ma fenêtre', to: 'tcg' },
-    },
-    short: ['TCG : un calendrier de l’Avent, une fenêtre par jour jusqu’au 24 décembre, en plus de tes boosters.'],
-    details: [
-      'Calendrier de l’Avent : du 1er au 24 décembre, une nouvelle fenêtre chaque nuit à minuit (heure de Paris), sur l’accueil du jeu. Elle donne le plus souvent une carte, certains jours deux cartes ou un booster de 4 cartes, et le 24 deux boosters, ouverts l’un après l’autre.',
-      'Chaque fenêtre se tire comme un booster du jour : même chance pour chaque carte, de toute rareté. Le calendrier compte d’avance ces cartes en plus : les cartes numérotées ne partent pas plus vite pour autant.',
-      'Le calendrier est le même pour tout le monde, et le contenu d’une fenêtre se découvre en l’ouvrant. Une fenêtre oubliée s’ouvre encore pendant 2 jours, puis elle est perdue. Le jeu ne garde que les fenêtres que tu as ouvertes.',
-    ],
-  },
-  {
-    version: '3.1.4',
-    date: '2026-12-01',
-    title: 'Corrections',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['Corrections et petites améliorations.'],
-    details: ['Corrections et petites améliorations.'],
-    onlyDetails: {
-      tcg: [
-        'TCG · Échanges : la page s’ouvre de nouveau pour les joueurs qui ont des doubles sans personne en face (elle affichait « Cette page n’a pas pu s’afficher »).',
-        'TCG · Si une page du jeu ne peut pas s’afficher, elle montre un court détail technique : joins une capture à « Une idée ? ».',
-      ],
-    },
-  },
-  {
-    version: '3.1.3',
-    date: '2026-12-01',
-    title: 'Corrections',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['Corrections et petites améliorations.'],
-    details: ['Corrections et petites améliorations.'],
-    onlyDetails: {
-      tcg: [
-        'TCG · Échanges : la page s’ouvre de nouveau pour tout le monde (elle ne s’affichait plus après un échange où l’un des deux ne donnait rien).',
-        'TCG · Podium « Depuis le début » : un booster bonus pour les trois premiers, avec une épique garantie : 5 cartes pour le 1er, 4 pour le 2e, 3 pour le 3e, valable 7 jours. Les autres cartes se tirent comme d’habitude.',
-        'TCG · Une carte retirée du jeu disparaît pour tout le monde : collections, décompte, échanges et tirage.',
-        'TCG · Sur téléphone : « Retour au Hub » dans le menu de ton compte (touche ton pseudo, en haut à droite).',
-      ],
     },
   },
   {
@@ -199,7 +160,7 @@ export const CHANGELOG = [
       'Simulateur de salaire : un bouton à gauche de la barre des raccourcis ouvre sa page, à la place du tableau de bord (« Hub » ou Échap pour revenir). Coche ton expérience, un ou plusieurs postes, lieux, secteurs et types de structure : le salaire estimé (fixe ou avec primes), son équivalent net, la fourchette où tombent 1 et 8 alumni sur 10, et ce que change chaque critère.',
       'Simulateur de salaire : l’évolution avec les années, la carte des régions, la comparaison par poste, secteur, type de structure et entre femmes et hommes, la répartition des salaires, les primes et avantages, et les conseils des alumni. La méthode et ses limites sont expliquées en bas de la page.',
       'Confidentialité : les réponses du sondage restent sur le serveur du Hub, ton appareil n’en reçoit aucune. Tu ne vois que des groupes d’au moins 5 réponses (les quartiles à partir de 10), une case ne se coche que si elle garde 5 réponses à elle seule (une autre devenue trop rare est décochée, la page le dit), et l’année de diplôme, les anecdotes et les détails des conseils ne sont jamais gardés. Ton profil part au serveur le temps du calcul : il n’est ni gardé ni relié à toi.',
-      'Fréquentation : en plus des visites du Hub, chaque jour on compte combien de comptes ouvrent chaque rubrique (Stages, simulateur, TCG, notes, mails en grand) et lesquelles ensemble, avec le même jeton du jour, oublié le lendemain : seulement des totaux, jamais qui, et rien de ce que tu y consultes.',
+      'Fréquentation : en plus des visites du Hub, chaque jour on compte combien de comptes ouvrent chaque rubrique (Stages, simulateur, notes, mails en grand) et lesquelles ensemble, avec le même jeton du jour, oublié le lendemain : seulement des totaux, jamais qui, et rien de ce que tu y consultes.',
     ],
     onlyDetails: {
       stages: ['Tableau de bord : la tuile Stages disparaît ; la rubrique s’ouvre toujours par l’onglet Stages de l’en-tête.'],
@@ -210,7 +171,7 @@ export const CHANGELOG = [
       title: 'Fréquentation par rubrique, toujours anonyme',
       short: ['Fréquentation : chaque rubrique est comptée à part, toujours sans savoir qui.'],
       details: [
-        'Fréquentation : en plus des visites du Hub, chaque jour on compte combien de comptes ouvrent chaque rubrique (Stages, TCG, notes, mails en grand) et lesquelles ensemble, avec le même jeton du jour, oublié le lendemain : seulement des totaux, jamais qui, et rien de ce que tu y consultes.',
+        'Fréquentation : en plus des visites du Hub, chaque jour on compte combien de comptes ouvrent chaque rubrique (Stages, notes, mails en grand) et lesquelles ensemble, avec le même jeton du jour, oublié le lendemain : seulement des totaux, jamais qui, et rien de ce que tu y consultes.',
       ],
       onlyDetails: {
         stages: ['Tableau de bord : la tuile Stages disparaît ; la rubrique s’ouvre toujours par l’onglet Stages de l’en-tête.'],
@@ -256,53 +217,6 @@ export const CHANGELOG = [
       'Stages : la tuile du tableau de bord montre où sont allés les étudiants de ton année, et « Comme moi » filtre la carte sur ton niveau.',
       'Confidentialité : la rubrique demande d’être connecté avec ton compte de l’université. La recherche ne contient aucune adresse : celles d’une structure ne se lisent qu’en ouvrant sa fiche. Pas d’export, 12 structures par page. Rien n’est gardé sur toi : ni ton identifiant, ni les fiches que tu ouvres ; seules les ouvertures de la rubrique sont comptées, comme les visites du Hub (un jeton du jour, oublié le lendemain).',
     ],
-    onlyDetails: {
-      tcg: [
-        'TCG : le jeu a son propre lien dans l’en-tête, à droite, à côté de ton compte. On revient au Hub par l’onglet Hub.',
-        'TCG : passée la date des propositions d’une vague, l’atelier se ferme (plus de formulaire, seulement le suivi de tes cartes) jusqu’à la vague suivante.',
-        'TCG : seules des adresses étudiantes peuvent être indiquées sur une photo.',
-      ],
-    },
-  },
-  {
-    version: '2.4.4',
-    date: '2026-11-27',
-    title: 'TCG : le podium du jour compte davantage',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['Récompenses de lancement : le booster de participation passe à 2 cartes ; les podiums du jour comptent davantage.'],
-    details: [
-      'Récompenses de lancement : chaque participant (une carte validée ou une série du jury) reçoit un booster bonus de 2 cartes au lieu de 4. Les boosters des podiums du jour ne changent pas (1er → 5 cartes, 2e → 4, 3e → 3, du 4e au 13e → 1) : sur les soirs du jury, ils pèsent désormais autant que la participation. Les raretés sortent au même rythme : le jeu compte toujours les cartes bonus d’avance.',
-    ],
-  },
-  {
-    version: '2.4.3',
-    date: '2026-11-26',
-    title: 'TCG : un podium du jour pour les boosters bonus',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: [
-      'Meilleurs créateurs : pendant le jury, un podium du jour à côté du classement global.',
-      'Boosters bonus du soir : c’est le podium du jour qui compte, chaque journée repart de zéro.',
-    ],
-    details: [
-      'Meilleurs créateurs : pendant le jury de lancement, choisis « Aujourd’hui » ou « Depuis le début ». Le podium du jour classe les points gagnés depuis minuit : tes cartes validées dans la journée, et celles qui montent au jury ce jour-là.',
-      'Récompenses de lancement : chaque soir de jury, à minuit, c’est le podium du jour qui donne les boosters bonus (1er → 5 cartes, 2e → 4, 3e → 3, du 4e au 13e → 1, ex æquo compris). L’avance de la veille ne compte pas : chaque soir, tout le monde peut gagner. Tes 3 meilleurs soirs comptent toujours, et les soirs déjà passés sont recomptés de la même façon.',
-    ],
-  },
-  {
-    version: '2.4.2',
-    date: '2026-11-26',
-    title: 'TCG : la place de tes cartes au jury compte au classement',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: [
-      'Meilleurs créateurs : avant l’impression, une carte compte déjà selon sa place au jury.',
-      'Ex æquo : même nombre de points, même place, sur la même marche du podium.',
-    ],
-    details: [
-      'Meilleurs créateurs : une carte validée compte désormais, avant l’impression, comme si la vague s’imprimait maintenant : la rareté que le jury lui donne (une carte que la promo adore rapporte autant qu’une Légendaire ou une Unique). Ça commence dès ses 2 premiers classements au jury ; d’ici là, ou si elle n’entre pas dans la vague, elle rapporte un peu. Une fois imprimée, elle garde ces points : l’impression ne change pas le classement.',
-      'Meilleurs créateurs : une carte commune rapporte un peu moins qu’avant, et une carte commune ou pas retenue que le jury place tout en bas (son dernier quart) coûte un peu. Beaucoup de cartes sans soin ne suffisent plus pour le podium : la qualité compte bien plus que le nombre.',
-      'Ex æquo : à égalité de points, même place. Deux premiers ex æquo partagent la première marche et le suivant est 3e ; trois ex æquo partagent la même marche. Les soirs du jury de lancement, des ex æquo reçoivent le même booster bonus.',
-      'Récompenses de lancement : le classement de chaque soir, à minuit, est recompté avec ces règles et les votes faits avant minuit.',
-    ],
   },
   {
     version: '2.4.0',
@@ -328,131 +242,21 @@ export const CHANGELOG = [
     details: [
       'Mode sombre : dans le menu du compte, choisis Auto (le Hub suit ton téléphone ou ton ordinateur, dès l’ouverture), Clair ou Sombre. Le choix est gardé sur cet appareil.',
       'Mails : bouton « Cci » à côté de « Cc » pour écrire en copie cachée ; les autres destinataires ne voient pas ces adresses. Dans « Envoyés », le message garde la liste des Cci.',
-      'Mails : colle une liste copiée d’Outlook, de BlueMind, d’un tableur ou d’un mail (« Baudry SOUVIGNET <baudry…>, Léa… », une colonne d’adresses…) dans « À », « Cc » ou « Cci » : chaque adresse devient un destinataire, d’un coup.',
+      'Mails : colle une liste copiée d’Outlook, de BlueMind, d’un tableur ou d’un mail (« Paul BERNARD <paul…>, Léa… », une colonne d’adresses…) dans « À », « Cc » ou « Cci » : chaque adresse devient un destinataire, d’un coup.',
       'Mails : un message envoyé seulement en Cc ou en Cci part avec toi en destinataire principal, comme « destinataires non divulgués ».',
       'Notes : ajoute une évaluation sans note (ex. Oral ×0,3, Écrit ×0,4, TP ×0,3) dès que le prof en donne le détail ; elle compte pour « la note à viser », et tu y mets la note plus tard. Le coefficient accepte les décimales.',
       'Notes : si une évaluation prévue disparaît de ta maquette, la note que tu y avais mise reste, en note personnelle de la même matière.',
     ],
   },
   {
-    version: '2.3.0',
-    date: '2026-11-26',
-    title: 'TCG : deux boosters par jour, les répliques et les récompenses de lancement',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: [
-      'TCG : deux boosters de 4 cartes par jour, le second 3 h après le premier.',
-      'Répliques : une carte dont tous les exemplaires numérotés sont tirés sort encore, en version mate ; elle complète ta collection sans s’échanger.',
-      'Récompenses de lancement : chaque soir du jury, ta place au classement des créateurs te rapporte des boosters bonus.',
-    ],
-    details: [
-      'Boosters : deux par jour, de 4 cartes. Le premier quand tu veux, le second 3 h après ; le cycle suivant reprend 24 h après ton premier booster. Un second booster pas ouvert à temps ne se garde pas.',
-      'Répliques : quand tous les exemplaires numérotés d’une carte sont tirés, elle sort encore en « Réplique », aussi rarement que la vraie. Même carte, même photo, mais finition mate, liseré pointillé et pas de numéro : tu la reconnais tout de suite, et tu vois au premier coup d’œil que ce n’est pas un exemplaire numéroté. Une réplique compte pour compléter ta collection mais ne s’échange pas : il n’entre ni dans les échanges, ni dans les doubles, ni dans les propositions d’échange des autres.',
-      'Récompenses de lancement : chaque soir du jury de lancement où la promo a voté, à minuit, le classement des créateurs compte. 1er : un booster bonus de 5 cartes ; 2e : 4 cartes ; 3e : 3 cartes ; du 4e au 13e : 1 carte. Et chaque participant (une carte validée ou une série du jury) reçoit un booster bonus de 4 cartes. Tes 3 meilleurs soirs comptent. Tu vois sur la page d’attente ce que tu as gagné à ce jour ; les boosters bonus s’ouvrent le jour du lancement (24 h), en plus de tes deux boosters du jour, au même taux de tirage.',
-      'Cartes numérotées : le jour du lancement, leur rythme compte d’avance tous les joueurs et tous les boosters bonus. Ouvrir son booster le premier ne donne pas plus de chances d’avoir une carte rare.',
-      'Meilleurs créateurs : les points ne font plus que monter. Une carte bloquée ou retirée ne compte plus, ni en plus ni en moins. Seule exception : une carte validée que le jury de la vague a placée tout en bas (son dernier quart) et qui n’a pas été retenue coûte un peu ; au jury suivant, elle a une nouvelle chance.',
-      'Créer : retirer une carte bloquée par l’équipe te rend une proposition le jour même, pour en envoyer une autre version. Retirer une carte en attente ne rend toujours rien.',
-      'Ouverture des boosters : le booster tombe du ciel et s’ouvre dans un faisceau de lumière, et les cartes en sortent une à une. Chaque carte rare se charge palier par palier (Rare, Épique, Légendaire, Unique) avant de se retourner ; une Légendaire ou une Unique tourne sur elle-même. Tous les dos de cartes sont les mêmes, et tous les boosters se ressemblent : rien ne trahit la rareté avant de toucher la carte. Son facultatif, coupé par défaut.',
-    ],
-  },
-  {
-    version: '2.2.2',
-    date: '2026-11-25',
-    title: 'TCG : suis l’avancement de tes cartes, sans rien dévoiler',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['TCG : « Mes cartes envoyées » revient, avec le titre et l’avancement de chaque carte, et un bouton pour relancer les personnes sur la photo.'],
-    details: [
-      'Créer une carte : « Mes cartes envoyées » montre le titre et l’avancement de chaque carte (validation, accords, jury, en jeu), avec sa photo floutée. Ni la description, ni la rareté, ni le nombre de tirages : la surprise reste entière.',
-      'Accords en attente : tu vois combien de personnes ont accepté (sans savoir qui) et « Relancer » prépare un message pour elles, avec le lien vers « Mes apparitions » (partage du téléphone, ou copié sur ordinateur).',
-      'Une carte bloquée garde son motif, le message de l’équipe et « Retirer ». Une carte en attente de validation peut aussi être retirée.',
-    ],
-  },
-  {
-    version: '2.2.1',
-    date: '2026-11-25',
-    title: 'TCG : une carte envoyée ne se revoit plus',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['TCG : une carte envoyée ne s’affiche plus ; seules les cartes bloquées reviennent, avec le motif.'],
-    details: [
-      'Créer une carte : une fois envoyée, ta carte ne s’affiche plus (ni en attente, ni validée, ni au jury, ni imprimée) : son sort reste une surprise jusqu’au jeu. Sa rareté se découvre en la tirant, dans ta collection.',
-      'Si la modération bloque une de tes cartes, elle réapparaît dans « Cartes bloquées » avec le motif et le message de l’équipe, pour que tu puisses la corriger ou la retirer.',
-      'Meilleurs créateurs : une carte bloquée par la modération compte toujours, même si tu la retires ensuite (le jeu garde seulement leur nombre). Une carte refusée par une personne sur la photo ne compte toujours pas.',
-    ],
-  },
-  {
-    version: '2.2.0',
-    date: '2026-11-25',
-    title: 'Le podium des créateurs, et un jury qui ne se rejoue pas',
-    launch: {
-      art: 'podium',
-      requires: 'tcg', // écran montré seulement quand le TCG est ouvert aux étudiants
-      title: 'Le podium des créateurs',
-      sub: 'Les meilleurs créateurs de cartes de la promo, sur un podium. Et ta place juste en dessous.',
-      steps: [
-        ['Le podium', 'Les 3 meilleurs créateurs, sur l’accueil du jeu. Hors du podium, ta place s’affiche en dessous.'],
-        ['La qualité avant le nombre', 'Une carte que la promo adore compte bien plus que beaucoup de cartes communes. « Ce qui fait gagner ou perdre des points » explique tout.'],
-        ['Une série de jury par jour', 'Une fois envoyée, ta série est close : ni revue, ni refaite. La suivante arrive le lendemain.'],
-      ],
-      privacy: 'Le classement est calculé par le serveur : seules les places s’affichent, jamais les scores ni la rareté des cartes.',
-      go: { label: 'Voir le classement', to: 'tcg' },
-    },
-    short: [
-      'TCG : le podium des meilleurs créateurs, et ta place juste en dessous.',
-      'Jury : une série envoyée est close (ni revue, ni refaite) ; la suivante arrive le lendemain.',
-      'Propositions : le quota du jour vaut pour ton compte, sur tous tes appareils.',
-    ],
-    details: [
-      'Meilleurs créateurs : les 3 premiers sur un podium (accueil du jeu, et page d’attente avant le lancement), puis ta place si tu n’y es pas.',
-      'Ce qui compte : chaque carte en jeu, d’autant plus qu’elle est rare (c’est le jury de la promo qui décide de la rareté) ; un peu, chaque carte validée. Ce qui fait perdre : une carte bloquée par la modération, et davantage une carte retirée après signalements. Les propositions en attente et les cartes refusées par une personne sur la photo ne comptent pas.',
-      'Les scores sont calculés par le serveur et ne sont jamais affichés : seules les places le sont, pour ne rien dévoiler de la rareté de tes cartes. Les joueurs dont les propositions sont suspendues ne sont pas classés.',
-      'Jury « Tu préfères ? » : une fois ta série envoyée, ses cartes et ton classement ne se revoient plus, et elle ne se refait pas. La suivante ouvre le lendemain, dès minuit (un jour de jury manqué se rattrape).',
-      'Propositions : le nombre par jour est compté par compte, tous appareils confondus. Retirer une proposition ou quitter le jeu puis revenir ne rend plus de proposition le même jour ; tout revient le lendemain.',
-    ],
-  },
-  {
-    version: '2.1.1',
-    date: '2026-11-25',
-    title: 'Les cartes se cachent des captures d’écran',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés » (choix de l'équipe)
-    short: [
-      'TCG : les cartes se floutent dès que tu quittes le jeu et pendant les captures repérables sur ordinateur.',
-      'Plus d’« Enregistrer l’image » sur les cartes, et elles ne s’impriment pas.',
-    ],
-    details: [
-      'Cartes floutées (photo, titre et texte) dès que la page du jeu n’est plus au premier plan : autre appli, aperçu des applis ouvertes, volet d’Android et sa tuile « Capture d’écran », outil Capture de Windows. Au retour, elles redeviennent nettes un instant après.',
-      'Sur ordinateur, les cartes se floutent dès que les touches d’un raccourci de capture sont enfoncées (⌘ ⇧ 3/4/5 sur Mac, ⊞ ⇧ S sur Windows, Ctrl ⇧ sur ChromeOS), donc avant la capture, et après la touche Impr. écran ; elles reviennent au premier mouvement de la souris.',
-      'Partout où une carte s’affiche : collection, jury « Tu préfères ? », « Mes apparitions », ouverture d’un booster et son récapitulatif. Ni « Enregistrer l’image » (appui long, clic droit, glisser-déposer), ni impression.',
-      'Ce qu’aucun site ne peut faire : empêcher la capture d’écran d’un téléphone avec ses boutons, dans le navigateur comme dans l’appli installée. Rien n’est envoyé au serveur quand une capture est repérée.',
-      'Le jeu compte, jour par jour, combien de joueurs viennent, votent, ouvrent un booster ou échangent : des nombres seulement, rien qui dise qui.',
-    ],
-  },
-  {
     version: '2.1.0',
     date: '2026-11-24',
-    title: 'Le jury en « Tu préfères ? », et le Hub voit plus loin',
-    launch: {
-      art: 'duel',
-      requires: 'tcg', // écran montré seulement quand le TCG est ouvert aux étudiants
-      title: 'Le jury passe en « Tu préfères ? »',
-      sub: 'Deux cartes, un choix. Quelques duels par jour, et c’est la promo qui décide.',
-      steps: [
-        ['Tu préfères ?', 'Deux cartes de la promo : touche celle que tu veux le plus voir dans le jeu. 5 à 7 duels par jour suffisent.'],
-        ['La surprise jusqu’au bout', 'Une fois ta carte validée, elle est dans le jeu : même toi, tu découvres sa rareté en la tirant.'],
-        ['Et dans le Hub', 'L’emploi du temps du lendemain dès 19 h, les mails à jour toutes les 4 minutes, les PDF qui s’ouvrent sur Android.'],
-      ],
-      privacy: 'Tes choix de duels restent sur ton appareil jusqu’à la fin de la série : le jeu ne garde que ton classement des cartes, comme avant.',
-      go: { label: 'Ouvrir le TCG', to: 'tcg' },
-    },
+    title: 'Le Hub voit plus loin',
     short: [
-      'TCG : le jury se joue en « Tu préfères ? », 5 à 7 duels par jour ; nouvelle page « Crée ta carte ».',
       'Emploi du temps : dès 19 h, il s’ouvre sur le lendemain.',
       'Mails à jour toutes les 4 minutes, PDF ouvrables sur Android, menus du CROUS gardés une semaine.',
     ],
     details: [
-      'Jury du TCG : deux cartes du jeu à la fois, tu touches celle que tu préfères (ou ← / →). Une série porte sur 5 cartes et compte 7 duels au plus : ils suffisent à connaître ton classement complet de ces 5 cartes, enregistré comme avant. Une série par jour de jury (un jour manqué se rattrape), « Choix précédent » pour revenir en arrière, et une série commencée reprend où tu l’as laissée.',
-      'Créer une carte : nouvelle page en étapes (photo, texte, catégorie, personnes) avec l’aperçu de la carte en direct.',
-      'Une carte validée est dans le jeu : son auteur ne peut plus la retirer, et découvre sa rareté comme tout le monde, en la tirant.',
-      'Jusqu’à 10 personnes sur une photo (au lieu de 5).',
-      'Bascule Hub / TCG : sur téléphone, la mention « bientôt » ne déborde plus de l’en-tête.',
       'Emploi du temps : à partir de 19 h, la tuile s’ouvre sur le lendemain (le vendredi soir, sur le lundi), et y passe toute seule à 19 h si tu n’as pas changé de jour. Le bouton dit où il mène : « Aujourd’hui », « Demain » ou « Lundi ».',
       'Mails : la boîte se met à jour toute seule toutes les 4 minutes quand la page est ouverte, sans revenir en haut de la liste ; au retour sur le Hub, tout de suite si la dernière mise à jour a plus de 4 minutes.',
       'Mails envoyés à beaucoup de monde : les 3 premiers destinataires, puis « et N autres » à déplier.',
@@ -462,109 +266,20 @@ export const CHANGELOG = [
     ],
   },
   {
-    version: '2.0.6',
-    date: '2026-11-24',
-    title: 'TCG : recadrage des photos et formulaire plus fiable',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['TCG : recadre ta photo comme dans une app photo ; le formulaire ne se vide plus en cours de saisie.'],
-    details: [
-      'Créer une carte : toute la photo est visible par défaut (bords flous si besoin). Grand cadre avec grille : fais glisser la photo, zoome avec deux doigts, la molette ou le curseur, ou choisis « Toute la photo » / « Remplir le cadre ».',
-      'Correctif : avant le lancement, le formulaire « Propose ta carte » pouvait se vider pendant la saisie. Ce que tu as commencé (photo, texte, personnes) reste maintenant jusqu’à l’envoi.',
-    ],
-  },
-  {
-    version: '2.0.5',
-    date: '2026-11-24',
-    title: 'TCG : jamais deux mails d’accord en 24 h',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['TCG : tu ne reçois jamais deux mails d’accord en moins de 24 heures.'],
-    details: [
-      'Si tu apparais sur plusieurs cartes, le mail « tu apparais sur une carte » ne t’arrive pas plus d’une fois par 24 heures : les cartes suivantes attendent le lendemain.',
-      '« Refuser » dans « Mes apparitions » retire la carte tout de suite : elle n’entrera pas dans le jeu.',
-    ],
-  },
-  {
-    version: '2.0.4',
-    date: '2026-11-24',
-    title: 'TCG : la carte entière avant de donner ton accord',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['TCG : « Mes apparitions » montre le titre, la photo et la description de chaque carte.'],
-    details: [
-      '« Mes apparitions » : la description de la carte est affichée en entier à côté du titre et de la catégorie, et « Voir en grand » ouvre la carte avec sa photo en grand, pour décider en connaissance de cause.',
-    ],
-  },
-  {
-    version: '2.0.3',
-    date: '2026-11-24',
-    title: 'TCG : indique qui est sur ta photo',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['TCG : en créant une carte, indique qui est sur la photo, avec les suggestions de ta messagerie.'],
-    details: [
-      'Créer une carte : « Qui est sur la photo ? », avec la même liste que le champ « Cc » d’un mail (personnes récentes d’abord, puis l’annuaire, étudiants en premier). 5 personnes au plus.',
-      'L’équipe vérifie cette liste à la validation, puis demande leur accord à ces personnes : rien ne part avant.',
-      'Mails : nouvelle option « Ne garder que le dernier mail d’ISIS Hub » (Règles et étiquettes), cochée d’office : seul le plus récent mail « tu apparais sur une carte » reste dans ta boîte, les plus anciens vont à la corbeille.',
-    ],
-  },
-  {
-    version: '2.0.2',
-    date: '2026-11-24',
-    title: 'TCG : l’accord demandé à la validation, un booster toutes les 24 h',
-    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['TCG : l’accord des personnes sur la photo est demandé à la validation ; un booster toutes les 24 h.'],
-    details: [
-      'À la validation, l’équipe indique les personnes reconnaissables sur la photo. La carte attend l’accord de chacune (« Acceptée · en attente de l’accord des personnes sur la photo ») et passe au jury dès la dernière réponse.',
-      'Créer une carte : plus de champ « Qui est sur la photo ? » ni de case « les personnes sont d’accord » : l’accord leur est demandé directement.',
-      '« Mes apparitions » est toujours visible dans le TCG. Personne ne sait qui a refusé.',
-      'Accord retiré sur une carte en jeu : les exemplaires restent dans les collections, marqués « Accord retiré », sans photo ni texte.',
-      'Un booster toutes les 24 heures, comptées depuis le dernier ouvert (et non plus chaque matin).',
-    ],
-  },
-  {
     version: '2.0.1',
     date: '2026-11-24',
-    title: 'TCG : l’accord des personnes sur la photo',
+    title: 'Corrections',
     quiet: true, // au journal seulement, sans pop-up « Nouveautés »
-    short: ['TCG : indique qui est sur ta photo, chacun donne son accord dans « Mes apparitions ».'],
-    details: [
-      'Créer une carte : champ « Qui est sur la photo ? » (5 adresses de l’université au plus).',
-      'Une fois la carte validée, ces personnes reçoivent un mail de l’équipe ISIS Hub (un seul, en copie cachée, au plus tous les deux jours) et donnent ou refusent leur accord dans le TCG, « Mes apparitions ». Un refus retire la carte, sans dire qui a refusé.',
-      'Le serveur ne garde qu’une empreinte de ces adresses, et leur version chiffrée seulement jusqu’au départ du mail.',
-      'Correctif : l’icône des fichiers Moodle (PDF…) et les destinataires d’un mail retrouvent leur affichage.',
-    ],
+    short: ['Corrections.'],
+    details: ['Correctif : l’icône des fichiers Moodle (PDF…) et les destinataires d’un mail retrouvent leur affichage.'],
   },
   {
     version: '2.0.0',
     date: '2026-11-24',
-    title: 'Le TCG de la promo',
-    launch: {
-      art: 'tcg',
-      requires: 'tcg', // écran montré seulement quand le TCG est ouvert aux étudiants
-      title: 'Le TCG de la promo arrive',
-      sub: 'Des cartes à collectionner, créées par la promo elle-même.',
-      steps: [
-        ['Propose tes cartes', 'Une photo, un titre, deux phrases : un mème, un moment, un lieu de l’école.'],
-        ['Classe celles des autres', 'Le jury de la semaine choisit les cartes qui entrent dans le jeu, et leur rareté.'],
-        ['Un booster toutes les 24 h', 'Cinq cartes, de Commune à Unique, et des échanges en face à face avec un QR code.'],
-      ],
-      privacy: 'Tu y apparais sous ton prénom et l’initiale de ton nom. Le jeu garde ce nom, ta collection, tes propositions et tes votes, rattachés à une empreinte de ton identifiant : jamais l’identifiant lui-même.',
-      go: { label: 'Ouvrir le TCG', to: 'tcg' },
-    },
-    short: [
-      'Nouvel en-tête : bascule Hub / TCG au centre ; Transparence est dans ton compte.',
-      'Le TCG de la promo : propose tes cartes, classe celles des autres, un booster par jour.',
-      'Échanges en face à face : un QR code, et l’échange se fait d’un coup.',
-    ],
-    details: [
-      'En-tête : bascule Hub / TCG au centre, la date n’y est plus, Transparence est rangée dans le menu du compte. Sur un écran moyen, les boutons du Hub ne gardent que leur icône.',
-      'TCG de la promo (connexion requise) : avant le lancement, page d’attente avec compte à rebours et propositions ouvertes ; ensuite, un booster de 5 cartes par jour, avec une ouverture animée.',
-      'Créer une carte : photo recadrée et compressée dans ta page (les métadonnées de la photo, dont la position GPS, sont retirées), titre, deux phrases, catégorie ; relue par un administrateur.',
-      'Jury de la semaine : 5 cartes à classer, auteurs masqués, jamais les tiennes ; les plus attendues entrent dans la vague suivante et deviennent les plus rares.',
-      'Nom dans le jeu : ton prénom et l’initiale de ton nom (« Léa M. »), tirés de ton compte ; il ne se change pas.',
-      'Collection par vague, cartes manquantes (numéro et rareté), « Je cherche », doubles, signalement d’une carte.',
-      'Une carte refusée ou retirée n’est plus montrée à personne ; sa photo est effacée du stockage au bout de 7 jours (refusée) ou de 30 jours (retirée).',
-      'Échanges en face à face : QR code ou code à 4 caractères, table en direct, « Maintiens pour échanger » ; toute modification annule les deux « prêt ».',
-      'Ce qui est gardé : voir Transparence. Ton identifiant universitaire n’est jamais enregistré ; le jeu en garde une empreinte pour qu’il n’y ait qu’un compte par étudiant.',
-    ],
+    title: 'Un nouvel en-tête',
+    quiet: true, // au journal seulement, sans pop-up « Nouveautés »
+    short: ['Nouvel en-tête : Transparence est rangée dans le menu de ton compte.'],
+    details: ['En-tête : la date n’y est plus, Transparence est rangée dans le menu du compte. Sur un écran moyen, les boutons du Hub ne gardent que leur icône.'],
   },
   {
     version: '1.2.0',

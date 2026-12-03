@@ -191,6 +191,9 @@ export function createClient({ raw, jar, allowedHosts, maxRedirects = 15 }) {
         const { 'Content-Type': dropped, ...rest } = headers;
         headers = rest;
       }
+      // Un corps (formulaire du CAS avec le mot de passe, message…) ne suit jamais vers un autre
+      // hôte : un 307/308 renverrait sinon le POST tel quel à un autre portail (S-26).
+      if (next.host !== target.host && body !== undefined) throw new Error(`Redirection refusée : ${next.host}`);
       // Les en-têtes propres à un portail (clé d'API…) ne suivent pas vers un autre hôte.
       if (next.host !== target.host) headers = {};
       target = next;

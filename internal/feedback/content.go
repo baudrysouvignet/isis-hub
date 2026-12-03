@@ -18,6 +18,8 @@ import (
 	"sync"
 
 	"isishub/internal/calendar"
+	"isishub/internal/disk"
+	"isishub/internal/httpx"
 )
 
 type Link struct {
@@ -87,26 +89,6 @@ func OpenContent(dir string, defaults calendar.Data) (*ContentStore, error) {
 	return c, nil
 }
 
-func writeAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
-}
-
 func (c *ContentStore) Get() Content {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -123,7 +105,7 @@ func (c *ContentStore) SetAmbiance(a string) error {
 	prev := c.data.Ambiance
 	c.data.Ambiance = a
 	raw, _ := json.MarshalIndent(c.data, "", " ")
-	if err := writeAtomic(filepath.Join(c.dir, "content.json"), raw); err != nil {
+	if err := disk.WriteFile(filepath.Join(c.dir, "content.json"), raw); err != nil {
 		c.data.Ambiance = prev
 		return err
 	}
@@ -159,7 +141,7 @@ func (c *ContentStore) SetLinks(links []Link) error {
 	prev := c.data.Links
 	c.data.Links = clean
 	raw, _ := json.MarshalIndent(c.data, "", " ")
-	if err := writeAtomic(filepath.Join(c.dir, "content.json"), raw); err != nil {
+	if err := disk.WriteFile(filepath.Join(c.dir, "content.json"), raw); err != nil {
 		c.data.Links = prev
 		return err
 	}
@@ -173,7 +155,7 @@ func (c *ContentStore) SetClasses(d calendar.Data) error {
 	}
 	raw, _ := json.MarshalIndent(d, "", " ")
 	c.mu.Lock()
-	if err := writeAtomic(filepath.Join(c.dir, "classes.json"), raw); err != nil {
+	if err := disk.WriteFile(filepath.Join(c.dir, "classes.json"), raw); err != nil {
 		c.mu.Unlock()
 		return err
 	}
@@ -191,27 +173,27 @@ func clean1(s string, max int) string { return clean(s, max, false) }
 
 func (s *Service) handleContent(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Content == nil {
-		fail(w, http.StatusNotFound, "inconnu")
+		httpx.Fail(w, http.StatusNotFound, "inconnu")
 		return
 	}
 	if r.Method != http.MethodGet {
-		fail(w, http.StatusMethodNotAllowed, "GET attendu")
+		httpx.Fail(w, http.StatusMethodNotAllowed, "GET attendu")
 		return
 	}
-	reply(w, http.StatusOK, s.cfg.Content.Get())
+	httpx.Reply(w, http.StatusOK, s.cfg.Content.Get())
 }
 
 func (s *Service) handleClasses(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Content == nil {
-		fail(w, http.StatusNotFound, "inconnu")
+		httpx.Fail(w, http.StatusNotFound, "inconnu")
 		return
 	}
 	if r.Method != http.MethodGet {
-		fail(w, http.StatusMethodNotAllowed, "GET attendu")
+		httpx.Fail(w, http.StatusMethodNotAllowed, "GET attendu")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
-	reply(w, http.StatusOK, s.cfg.Content.Classes())
+	httpx.Reply(w, http.StatusOK, s.cfg.Content.Classes())
 }
 
 // adminContent gère /api/admin/links et /api/admin/classes (session déjà vérifiée).
@@ -224,27 +206,27 @@ func (s *Service) adminContent(w http.ResponseWriter, r *http.Request, action st
 		var in struct {
 			Links []Link `json:"links"`
 		}
-		if !s.readJSON(w, r, 16<<10, &in) {
+		if !s.web.ReadJSON(w, r, 16<<10, &in) {
 			return true
 		}
 		if err := s.cfg.Content.SetLinks(in.Links); err != nil {
-			fail(w, http.StatusBadRequest, err.Error())
+			httpx.Fail(w, http.StatusBadRequest, err.Error())
 			return true
 		}
-		reply(w, http.StatusOK, s.cfg.Content.Get())
+		httpx.Reply(w, http.StatusOK, s.cfg.Content.Get())
 		return true
 	case "ambiance":
 		var in struct {
 			Ambiance string `json:"ambiance"`
 		}
-		if !s.readJSON(w, r, 1<<10, &in) {
+		if !s.web.ReadJSON(w, r, 1<<10, &in) {
 			return true
 		}
 		if err := s.cfg.Content.SetAmbiance(in.Ambiance); err != nil {
-			fail(w, http.StatusBadRequest, err.Error())
+			httpx.Fail(w, http.StatusBadRequest, err.Error())
 			return true
 		}
-		reply(w, http.StatusOK, s.cfg.Content.Get())
+		httpx.Reply(w, http.StatusOK, s.cfg.Content.Get())
 		return true
 	case "grades":
 		s.adminGrades(w, r)
@@ -257,14 +239,14 @@ func (s *Service) adminContent(w http.ResponseWriter, r *http.Request, action st
 		return true
 	case "classes":
 		var in calendar.Data
-		if !s.readJSON(w, r, 256<<10, &in) {
+		if !s.web.ReadJSON(w, r, 256<<10, &in) {
 			return true
 		}
 		if err := s.cfg.Content.SetClasses(in); err != nil {
-			fail(w, http.StatusBadRequest, err.Error())
+			httpx.Fail(w, http.StatusBadRequest, err.Error())
 			return true
 		}
-		reply(w, http.StatusOK, s.cfg.Content.Classes())
+		httpx.Reply(w, http.StatusOK, s.cfg.Content.Classes())
 		return true
 	}
 	return false

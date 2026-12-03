@@ -1,5 +1,5 @@
 /* Administration d'ISIS Hub (admin.html seulement), par rubrique : Vue d'ensemble, Retours, Contenu
-   du Hub, Carrière, TCG. Design : maquette « Admin ISIS Hub · maquette ». Jetons de hub.css (clair,
+   du Hub, Carrière. Design : maquette « Admin ISIS Hub · maquette ». Jetons de hub.css (clair,
    sombre, automatique) ; aucun style en ligne : largeurs dynamiques par propriété personnalisée posée
    au CSSOM (--w). Chargée après app.css. */
 .adm-app { --adm-side: 232px; --adm-warn-bg: #FBF1DC; --adm-warn-fg: #6E4E00; }
@@ -24,7 +24,6 @@
 .adm-nav-a[aria-current="page"] .ic { color: var(--brand); }
 .adm-nav-short { display: none; }
 .adm-badge { margin-left: auto; display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--sunken); color: var(--text-2); font: 700 11px/1 var(--font); font-variant-numeric: tabular-nums; }
-.adm-badge.is-hot { background: var(--brand); color: var(--brand-ink); }
 .adm-badge[hidden] { display: none; }
 .adx-main { min-width: 0; }
 .adx-main:focus { outline: none; }

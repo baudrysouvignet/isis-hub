@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { parseAddresses, looksLikeList } from '../web/js/core/addrlist.js';
 
 test('adresses collées : formats Outlook, BlueMind, tableur', () => {
-  const r = parseAddresses('Baudry SOUVIGNET <Baudry.Souvignet@etud.univ-jfc.fr>, Léa MARTIN <lea.martin@etud.univ-jfc.fr>; tom.r@univ-jfc.fr\n"DURAND, Inès" <ines.durand@etud.univ-jfc.fr>');
+  const r = parseAddresses('Paul BERNARD <Paul.Bernard@etud.univ-jfc.fr>, Léa MARTIN <lea.martin@etud.univ-jfc.fr>; tom.r@univ-jfc.fr\n"DURAND, Inès" <ines.durand@etud.univ-jfc.fr>');
   assert.deepEqual(r.people, [
-    { email: 'baudry.souvignet@etud.univ-jfc.fr', name: 'Baudry SOUVIGNET' },
+    { email: 'paul.bernard@etud.univ-jfc.fr', name: 'Paul BERNARD' },
     { email: 'lea.martin@etud.univ-jfc.fr', name: 'Léa MARTIN' },
     { email: 'tom.r@univ-jfc.fr', name: 'tom.r@univ-jfc.fr' },
     { email: 'ines.durand@etud.univ-jfc.fr', name: 'DURAND, Inès' },
@@ -16,9 +16,9 @@ test('adresses collées : formats Outlook, BlueMind, tableur', () => {
 });
 
 test('adresses collées : nom avec virgule sans guillemets, parenthèses, doublons, reste', () => {
-  const r = parseAddresses('SOUVIGNET, Baudry <b@etud.univ-jfc.fr>, Léa M. (lea@etud.univ-jfc.fr), B@etud.univ-jfc.fr, Lea');
+  const r = parseAddresses('BERNARD, Paul <p@etud.univ-jfc.fr>, Léa M. (lea@etud.univ-jfc.fr), P@etud.univ-jfc.fr, Lea');
   assert.deepEqual(r.people.map((p) => [p.email, p.name]), [
-    ['b@etud.univ-jfc.fr', 'SOUVIGNET, Baudry'],
+    ['p@etud.univ-jfc.fr', 'BERNARD, Paul'],
     ['lea@etud.univ-jfc.fr', 'Léa M.'],
   ]);
   assert.equal(r.rest, 'Lea', 'le début d’un nom sans adresse reste dans le champ');

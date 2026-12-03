@@ -1,5 +1,5 @@
 // Administration · Vue d'ensemble : la fréquentation de tout le Hub, rubrique par rubrique, les
-// parcours du jour (Hub → Stages → simulateur, Hub → TCG…) et ce qui attend une action.
+// parcours du jour (Hub → Stages → simulateur, Hub → notes…) et ce qui attend une action.
 //
 // Tout vient des compteurs anonymes par jour (internal/feedback/stats.go) : comptes distincts par
 // rubrique, et nombre de comptes par combinaison de rubriques ouvertes le même jour, grâce au jeton
@@ -30,7 +30,6 @@ export const MODULES = [
   { id: 'all', name: 'Tout le Hub', hint: 'Tableau de bord ouvert', icon: 'inbox', get: (d, m) => (m === 'accounts' ? (d.accounts ?? 0) : (d.visits ?? 0)) },
   { id: 'stages', name: 'Stages', hint: 'Carte et fiches des stages', icon: 'briefcase' },
   { id: 'salaires', name: 'Simulateur de salaire', hint: 'Depuis la barre des raccourcis', icon: 'chart' },
-  { id: 'tcg', name: 'TCG', hint: 'Le jeu de cartes, lien de l’en-tête', icon: 'spark' },
   { id: 'notes', name: 'Notes', hint: 'Calcul des moyennes', icon: 'task' },
   { id: 'mails', name: 'Mails', hint: 'Lecture en grand', icon: 'send' },
 ];
@@ -296,11 +295,10 @@ export function setupOverview({ root, api, onError }) {
       step('puis Stages', stg, hub, 'du Hub'),
       step('puis le simulateur', sum(['hub', 'stages', 'salaires']), stg, 'de ceux de Stages', 2),
       step('le simulateur', sum(['hub', 'salaires']), hub, 'du Hub'),
-      step('le TCG', sum(['hub', 'tcg']), hub, 'du Hub'),
       step('les notes', sum(['hub', 'notes']), hub, 'du Hub'),
       step('les mails en grand', sum(['hub', 'mails']), hub, 'du Hub'),
     );
-    const NAMES = { hub: 'Hub', stages: 'Stages', salaires: 'Simulateur', tcg: 'TCG', notes: 'Notes', mails: 'Mails' };
+    const NAMES = { hub: 'Hub', stages: 'Stages', salaires: 'Simulateur', notes: 'Notes', mails: 'Mails' };
     const combos = {};
     for (const d of days) for (const [k, c] of Object.entries(d.combos)) combos[k] = (combos[k] ?? 0) + c;
     const total = Object.values(combos).reduce((s, c) => s + c, 0);

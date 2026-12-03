@@ -144,14 +144,16 @@ export async function openVault() {
     // et dérivait du mot de passe : « old », que la page efface aussitôt (main.js).
     loadSync: async () => {
       const v = (await read(SYNC_KEY, device)) ?? (await read(SYNC_KEY, tab));
-      if (v?.s === 3 && Array.isArray(v.b) && v.b.length === 96) return { bits: Uint8Array.from(v.b), scheme: 3 };
+      if (v?.s === 3 && Array.isArray(v.b) && v.b.length === 96) return { bits: Uint8Array.from(v.b), scheme: 3, c: typeof v.c === 'string' ? v.c : null };
       return v ? { bits: null, scheme: 'old' } : null;
     },
-    saveSync: (bits) => {
+    // c : preuve de création de la sauvegarde (rendue avec la clé de compte), pour la recréer sans
+    // nouveau ticket si elle a disparu (purge après 18 mois sans usage).
+    saveSync: (bits, c = null) => {
       try {
         (where === device ? tab : device)?.removeItem(SYNC_KEY);
       } catch {}
-      return write(SYNC_KEY, { s: 3, b: Array.from(bits) });
+      return write(SYNC_KEY, { s: 3, b: Array.from(bits), ...(c && { c }) });
     },
     // Connexion infinie : la copie déjà chiffrée par la passkey (net/passkey.js), chiffrée une
     // seconde fois ici, sur l'appareil seulement ; jamais dans l'onglet, jamais sur le serveur.

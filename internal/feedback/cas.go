@@ -13,28 +13,10 @@ package feedback
 // sans que rien ne soit gardé.
 
 import (
-	"context"
 	"strings"
-
-	"isishub/internal/cas"
 )
 
-// ENTService : le service pour lequel le ticket est demandé (enregistré auprès du CAS de l'INUC).
-const ENTService = cas.ENTService
-
-var ticketRE = cas.TicketRE
-
-// CASValidator rend une fonction qui fait valider un ticket par le CAS et rend l'identifiant
-// (voir internal/cas).
-func CASValidator(casBase, service string) func(ctx context.Context, ticket string) (string, error) {
-	validate := cas.Validator(casBase, service)
-	return func(ctx context.Context, ticket string) (string, error) {
-		id, err := validate(ctx, ticket)
-		return id.User, err
-	}
-}
-
-// IsAdminUser : identifiant listé dans ADMIN_USERS (le TCG s'en sert pour l'envoi des mails d'accord).
+// IsAdminUser : identifiant listé dans ADMIN_USERS (aperçu de Stages et du simulateur avant leur ouverture).
 func (s *Service) IsAdminUser(user string) bool { return s.isAdminUser(user) }
 
 func (s *Service) isAdminUser(user string) bool {

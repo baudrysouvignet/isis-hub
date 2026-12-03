@@ -1,16 +1,15 @@
 package stages
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"isishub/internal/disk"
+	"isishub/internal/httpx"
 )
 
 // Fichiers, dans le dossier de données :
@@ -29,15 +28,10 @@ const (
 	sessionTTL = 30 * 24 * time.Hour
 )
 
-type session struct {
-	Expires time.Time `json:"exp"`
-	Admin   bool      `json:"admin,omitempty"`
-}
-
 type state struct {
-	Enabled  bool               `json:"enabled"`
-	Uploaded time.Time          `json:"uploaded,omitzero"`
-	Sessions map[string]session `json:"sessions"`
+	Enabled  bool           `json:"enabled"`
+	Uploaded time.Time      `json:"uploaded,omitzero"`
+	Sessions httpx.Sessions `json:"sessions"`
 }
 
 // Store : les données de la rubrique et son état.
@@ -58,7 +52,7 @@ func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, now: time.Now, st: state{Sessions: map[string]session{}}}
+	s := &Store{dir: dir, now: time.Now, st: state{Sessions: httpx.Sessions{}}}
 	if err := os.Remove(filepath.Join(dir, oldLog)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
@@ -69,7 +63,7 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 		if s.st.Sessions == nil {
-			s.st.Sessions = map[string]session{}
+			s.st.Sessions = httpx.Sessions{}
 		}
 		// Réécrit tout de suite : les sessions ouvertes en 3.0.0 portaient l'identifiant (« u »),
 		// le nouveau format ne le connaît plus.
@@ -94,7 +88,7 @@ func Open(dir string) (*Store, error) {
 			if err != nil {
 				return nil, err
 			}
-			if err := writeAtomic(filepath.Join(dir, dataFile), clean); err != nil {
+			if err := disk.WriteFile(filepath.Join(dir, dataFile), clean); err != nil {
 				return nil, err
 			}
 		}
@@ -125,7 +119,11 @@ func (s *Store) install(d *Dataset) {
 			for _, id := range []string{st.Tu, st.Rh} {
 				if id != "" && !seen[id] {
 					seen[id] = true
-					list = append(list, byID[id])
+					c := byID[id]
+					// Les anciennes adresses d'une personne ne servent qu'à l'administration (fichier
+					// déposé) : jamais servies aux étudiants, qui n'en ont pas l'usage (S-04).
+					c.Old = nil
+					list = append(list, c)
 				}
 			}
 		}
@@ -133,44 +131,13 @@ func (s *Store) install(d *Dataset) {
 	}
 }
 
-func writeAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
-		os.Remove(tmp.Name())
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
-}
-
 func (s *Store) saveState() error {
-	now := s.now()
-	for k, v := range s.st.Sessions {
-		if now.After(v.Expires) {
-			delete(s.st.Sessions, k)
-		}
-	}
+	s.st.Sessions.Sweep(s.now())
 	b, err := json.Marshal(s.st)
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(s.dir, stateFile), b)
+	return disk.WriteFile(filepath.Join(s.dir, stateFile), b)
 }
 
 // Put installe un nouveau fichier (déjà décodé) après l'avoir validé.
@@ -185,7 +152,7 @@ func (s *Store) Put(d *Dataset) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := writeAtomic(filepath.Join(s.dir, dataFile), b); err != nil {
+	if err := disk.WriteFile(filepath.Join(s.dir, dataFile), b); err != nil {
 		return err
 	}
 	s.install(d)
@@ -239,50 +206,32 @@ func (s *Store) Enabled() bool {
 
 // ------------------------------------------------------------ sessions
 
-func hashToken(tok string) string {
-	sum := sha256.Sum256([]byte(tok))
-	return hex.EncodeToString(sum[:])
-}
-
 // NewSession ouvre une session et rend son jeton (le serveur n'en garde que l'empreinte). Rien de
-// la personne : admin dit seulement si l'aperçu avant l'ouverture lui est permis.
-func (s *Store) NewSession(admin bool) (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	tok := base64.RawURLEncoding.EncodeToString(b)
+// la personne.
+func (s *Store) NewSession() (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.st.Sessions[hashToken(tok)] = session{Expires: s.now().Add(sessionTTL), Admin: admin}
+	tok, err := s.st.Sessions.Open(s.now(), sessionTTL)
+	if err != nil {
+		return "", err
+	}
 	return tok, s.saveState()
 }
 
-// Session rend la session d'un jeton (ok = false si inconnue ou expirée) et son empreinte (pour
-// les limites de débit, tenues en mémoire).
-func (s *Store) Session(tok string) (session, string, bool) {
-	if tok == "" {
-		return session{}, "", false
-	}
+// Session : la session du jeton est-elle valable ? Rend son empreinte (limites de débit, en mémoire).
+func (s *Store) Session(tok string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h := hashToken(tok)
-	v, ok := s.st.Sessions[h]
-	if !ok || s.now().After(v.Expires) {
-		return session{}, "", false
-	}
-	return v, h, true
+	return s.st.Sessions.Get(tok, s.now())
 }
 
 // EndSession oublie une session.
 func (s *Store) EndSession(tok string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	h := hashToken(tok)
-	if _, ok := s.st.Sessions[h]; !ok {
+	if !s.st.Sessions.End(tok) {
 		return nil
 	}
-	delete(s.st.Sessions, h)
 	return s.saveState()
 }
 

@@ -1,5 +1,4 @@
-/* Ambiance de saison du Hub (js/ui/ambiance.js) : chargée seulement quand elle est active.
-   Jamais dans le jeu (TCG). */
+/* Ambiance de saison du Hub (js/ui/ambiance.js) : chargée seulement quand elle est active. */
 
 /* Neige : calque fixe, au-dessus des bentos, sous l'en-tête et les vues plein écran ; ne capte rien. */
 .amb-snow { position: fixed; inset: 0; z-index: 30; width: 100%; height: 100%; pointer-events: none; }
@@ -26,9 +25,6 @@
 /* Menu du compte : l'interrupteur, sous le choix du thème, dans le même groupe. */
 .menu-theme:has(+ .amb-menu) { margin-bottom: 0; padding-bottom: 4px; border-bottom: 0; }
 .amb-menu { margin: 0 0 4px; border-bottom: 1px solid var(--line); border-radius: 9px 9px 0 0; }
-
-/* Rien de tout ça dans le jeu. */
-.app.is-tcg .amb-garland, .app.is-tcg .amb-holly { display: none; }
 
 /* Aperçu (appareil de l'administrateur) : une étiquette discrète, en bas à gauche. */
 .amb-chip {

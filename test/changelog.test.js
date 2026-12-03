@@ -14,6 +14,25 @@ test('journal : versions uniques, de la plus récente à la plus ancienne, conte
   assert.equal(LATEST, CHANGELOG[0].version);
 });
 
+test('journal : le TCG n’y apparaît plus, sauf pour dire qu’il quitte le Hub (4.0.0)', () => {
+  for (const e of CHANGELOG) {
+    if (e.version === '4.0.0') continue;
+    const lines = [e.title, ...e.short, ...e.details, ...Object.values(e.onlyDetails ?? {}).flat(), ...(e.launch?.steps ?? []).flat()];
+    for (const line of lines) assert.doesNotMatch(line, /\bTCG\b|booster/i, `${e.version} : « ${line} »`);
+    assert.notEqual(e.launch?.requires, 'tcg', e.version);
+    assert.equal(e.onlyDetails?.tcg, undefined, e.version);
+  }
+});
+
+test('journal : chaque écran de lancement a son visuel dans la page', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  for (const e of CHANGELOG.filter((x) => x.launch)) {
+    assert.ok(html.includes(`data-launch-art-tpl="${e.launch.art}"`), `${e.version} : visuel « ${e.launch.art} » absent`);
+    assert.ok(e.launch.steps.length <= 3 && e.launch.go?.label && e.launch.go?.to, e.version);
+  }
+});
+
 test('journal : comparaison de versions', () => {
   assert.ok(cmpVersion('1.0.10', '1.0.9') > 0);
   assert.ok(cmpVersion('1.0.0', '0.0.2') > 0);
@@ -50,7 +69,7 @@ test('journal : une fonction fermée ne se montre qu’en variante discrète, sa
     const c = e.closed;
     assert.equal(c.quiet, true, `${e.version} : la variante fermée n’a pas de pop-up`);
     assert.ok(c.title && c.short.length >= 1 && c.short.length <= 3 && c.details.length >= 1, e.version);
-    const words = { salaires: /salaire|simulateur|alumni/i, stages: /carte des stages/i, tcg: /\bTCG\b|cartes?\b/i }[e.only];
+    const words = { salaires: /salaire|simulateur|alumni/i, stages: /carte des stages/i }[e.only];
     for (const line of [c.title, ...c.short, ...c.details]) if (words) assert.doesNotMatch(line, words, `${e.version} : « ${line} » parle de la fonction fermée`);
   }
   const v310 = CHANGELOG.find((e) => e.version === '3.1.0');

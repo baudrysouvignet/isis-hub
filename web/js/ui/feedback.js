@@ -171,7 +171,7 @@ export function setupFeedback({ username, version }) {
         zone: data.get('zone'),
         title: title.value,
         desc: desc.value,
-        tech: $('[data-fb-tech]', form).checked ? tech() : '',
+        tech: !anonymous && $('[data-fb-tech]', form).checked ? tech() : '', // anonyme : rien qui identifie l'appareil
         author: anonymous ? '' : username() || '',
       });
       const mine = { id: res.id, token: res.token };

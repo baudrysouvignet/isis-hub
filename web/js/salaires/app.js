@@ -882,7 +882,8 @@ export function createSalaires(o) {
     /** Déconnexion : session et calculs oubliés. */
     async signedOut() {
       close();
-      if (info) await api.leave().catch(() => {});
+      // Toujours : la session (cookie) peut exister sans que le simulateur ait été ouvert ici.
+      await api.leave().catch(() => {});
       info = est = null;
       cache.clear();
       built = false;

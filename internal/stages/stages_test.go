@@ -135,8 +135,8 @@ func newSvc(t *testing.T, dir string, now *time.Time) *Service {
 			}
 			return cas.Identity{User: parts[1]}, nil
 		},
-		IsAdmin:        func(r *http.Request) bool { return strings.Contains(r.Header.Get("Cookie"), "hub_admin=ok") },
-		IsAdminUser:    func(login string) bool { return login == "bsouvign" },
+		IsAdmin:        func(r *http.Request) bool { c, err := r.Cookie("hub_admin"); return err == nil && c.Value == "ok" },
+		IsAdminUser:    func(login string) bool { return login == "pbernard" },
 		AllowedOrigins: []string{origin},
 	}).Init()
 }
@@ -162,7 +162,11 @@ func TestFlow(t *testing.T) {
 	admin.must("POST", "/api/stages/admin/upload", broken, 400)
 	admin.must("POST", "/api/stages/admin/upload", sample(), 200)
 	boss := &client{t: t, svc: svc}
-	boss.must("POST", "/api/stages/join", map[string]any{"ticket": "ST-bsouvign-123456789"}, 200)
+	boss.must("POST", "/api/stages/join", map[string]any{"ticket": "ST-pbernard-123456789"}, 200)
+	// L'aperçu exige la session d'administration à chaque requête : la session de la rubrique seule
+	// ne l'ouvre pas (un identifiant retiré de ADMIN_USERS le perd aussitôt).
+	boss.must("GET", "/api/stages/index", nil, 404)
+	boss.admin = true
 	boss.must("GET", "/api/stages/index", nil, 200)
 	lea.must("POST", "/api/stages/join", map[string]any{"ticket": "ST-lmartin-123456789"}, 404)
 
@@ -206,7 +210,7 @@ func TestFlow(t *testing.T) {
 		entries, _ := os.ReadDir(dir)
 		for _, e := range entries {
 			b, _ := os.ReadFile(filepath.Join(dir, e.Name()))
-			if bytes.Contains(bytes.ToLower(b), []byte("lmartin")) || bytes.Contains(bytes.ToLower(b), []byte("bsouvign")) {
+			if bytes.Contains(bytes.ToLower(b), []byte("lmartin")) || bytes.Contains(bytes.ToLower(b), []byte("pbernard")) {
 				t.Fatalf("%s : identifiant gardé dans %s", when, e.Name())
 			}
 		}

@@ -17,6 +17,11 @@ package feedback
 //
 // Quotas : taille par enregistrement, nombre et volume total, créations par adresse et par jour ;
 // un enregistrement sans écriture ni lecture depuis 18 mois est effacé.
+//
+// « Supprimer mes données » laisse une pierre tombale : la seule empreinte de la preuve, sans aucune
+// donnée. Un autre appareil encore branché sur cette sauvegarde reçoit alors 410 et efface sa copie,
+// au lieu de tout recréer avec ce qu'il avait gardé. Une nouvelle sauvegarde ne remplace la pierre
+// tombale qu'à une création voulue (« fresh », après une vraie connexion, avec une copie vide).
 
 import (
 	"crypto/hmac"
@@ -32,6 +37,9 @@ import (
 	"regexp"
 	"sync"
 	"time"
+
+	"isishub/internal/disk"
+	"isishub/internal/httpx"
 )
 
 const (
@@ -52,6 +60,8 @@ type vaultRecord struct {
 	V     int64  `json:"v"`     // version (écritures concurrentes)
 	Month string `json:"month"` // mois de la dernière écriture, pour purger un jour les comptes abandonnés
 	Data  string `json:"data"`  // base64 : IV + texte chiffré AES-GCM
+	// Deleted : effacée par son propriétaire (pierre tombale, sans Data).
+	Deleted bool `json:"deleted,omitempty"`
 }
 
 type VaultStore struct {
@@ -171,6 +181,7 @@ var (
 	errVaultNotFound = errors.New("introuvable")
 	errVaultDenied   = errors.New("refusé")
 	errVaultFull     = errors.New("plein")
+	errVaultDeleted  = errors.New("effacée par son propriétaire")
 )
 
 func readRecord(path string) (*vaultRecord, int64, error) {
@@ -223,7 +234,7 @@ func (v *VaultStore) store(id string, rec *vaultRecord) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(v.path(id)), 0o700); err != nil {
 		return 0, err
 	}
-	if err := writeAtomic(v.path(id), raw); err != nil {
+	if err := disk.WriteFile(v.path(id), raw); err != nil {
 		return 0, err
 	}
 	return int64(len(raw)), nil
@@ -239,6 +250,9 @@ func (v *VaultStore) Read(id, auth string) (*vaultRecord, error) {
 	if err != nil {
 		return nil, err
 	}
+	if rec.Deleted {
+		return nil, errVaultDeleted
+	}
 	if month := v.now().UTC().Format("2006-01"); rec.Month != month {
 		rec.Month = month
 		if n, err := v.store(id, rec); err == nil {
@@ -249,12 +263,19 @@ func (v *VaultStore) Read(id, auth string) (*vaultRecord, error) {
 }
 
 // Write remplace l'enregistrement si `expected` est sa version actuelle (0 : création).
-// En cas de conflit, rend l'enregistrement actuel pour que la page fusionne.
-func (v *VaultStore) Write(id, auth string, expected int64, data string) (*vaultRecord, error) {
+// En cas de conflit, rend l'enregistrement actuel pour que la page fusionne. Sur une sauvegarde
+// effacée, seule une création voulue (fresh, version 0) est acceptée ; sinon errVaultDeleted.
+func (v *VaultStore) Write(id, auth string, expected int64, data string, fresh bool) (*vaultRecord, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	rec, size, err := v.open(id, auth)
 	created := false
+	if err == nil && rec.Deleted {
+		if !fresh || expected != 0 {
+			return nil, errVaultDeleted
+		}
+		rec = &vaultRecord{Auth: rec.Auth} // repart de zéro, à la place de la pierre tombale
+	}
 	switch {
 	case errors.Is(err, errVaultNotFound):
 		// Rien à cet id : seule une création (version attendue 0) est acceptée, sans rien
@@ -300,25 +321,29 @@ func (v *VaultStore) Stats() (count int, bytes int64) {
 
 var errConflict = errors.New("conflit")
 
-// Delete efface l'enregistrement (« Supprimer mes données »).
+// Delete efface les données (« Supprimer mes données ») et laisse une pierre tombale : la preuve
+// seule, sans donnée, purgée comme le reste au bout de 18 mois sans usage.
 func (v *VaultStore) Delete(id, auth string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	_, size, err := v.open(id, auth)
+	rec, size, err := v.open(id, auth)
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(v.path(id)); err != nil {
+	if rec.Deleted {
+		return nil
+	}
+	n, err := v.store(id, &vaultRecord{Auth: rec.Auth, V: rec.V + 1, Month: v.now().UTC().Format("2006-01"), Deleted: true})
+	if err != nil {
 		return err
 	}
-	v.count--
-	v.bytes -= size
+	v.bytes += n - size
 	return nil
 }
 
 func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Vault == nil {
-		fail(w, http.StatusNotFound, "inconnu")
+		httpx.Fail(w, http.StatusNotFound, "inconnu")
 		return
 	}
 	var in struct {
@@ -328,32 +353,42 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 		V    int64  `json:"v"`
 		Data string `json:"data"`
 		S    int    `json:"s"` // 3 : sauvegarde avec la clé de compte (3.1.2)
+		// Fresh : création voulue après une connexion (remplace une sauvegarde effacée).
+		Fresh bool `json:"fresh,omitempty"`
+		// C : preuve de création (rendue avec la clé de compte, voir vaultkey.go), exigée pour v = 0.
+		C string `json:"c,omitempty"`
 	}
-	if !s.readJSON(w, r, vaultMaxData+1024, &in) {
+	if !s.web.ReadJSON(w, r, vaultMaxData+1024, &in) {
 		return
 	}
 	// Une page d'avant la 3.1.2 (emplacement tiré du mot de passe) : plus rien ne lui répond.
 	if in.S != 3 {
-		fail(w, http.StatusGone, "mise à jour nécessaire : recharge la page")
+		httpx.Fail(w, http.StatusGone, "mise à jour nécessaire : recharge la page")
 		return
 	}
 	store := s.cfg.Vault
 	if !vaultIDRE.MatchString(in.ID) || !vaultAuthRE.MatchString(in.Auth) {
-		fail(w, http.StatusBadRequest, "identifiant invalide")
+		httpx.Fail(w, http.StatusBadRequest, "identifiant invalide")
 		return
 	}
 	limit := s.vaultReads
 	if in.Op != "read" {
 		limit = s.vaultWrites
 	}
-	ip := s.clientIP(r)
-	if !limit.allow(ip) {
-		fail(w, http.StatusTooManyRequests, "trop de requêtes, réessaie dans quelques minutes")
+	ip := s.web.ClientIP(r)
+	if !limit.Allow(ip) {
+		httpx.Fail(w, http.StatusTooManyRequests, "trop de requêtes, réessaie dans quelques minutes")
 		return
 	}
-	// Création d'une sauvegarde (version 0) : comptée à part, par adresse et par jour.
-	if in.Op == "write" && in.V == 0 && !s.vaultCreates.allow(ip) {
-		fail(w, http.StatusTooManyRequests, "trop de nouvelles sauvegardes depuis cette adresse aujourd’hui")
+	// Création d'une sauvegarde (version 0) : seulement avec la preuve rendue à un compte confirmé
+	// par l'université (sinon n'importe qui remplirait le disque de sauvegardes inventées), et
+	// comptée à part, par adresse et par jour.
+	if in.Op == "write" && in.V == 0 && s.keys != nil && !s.keys.validCreate(in.ID, in.C) {
+		httpx.Fail(w, http.StatusForbidden, "création refusée : reconnecte-toi au Hub")
+		return
+	}
+	if in.Op == "write" && in.V == 0 && !s.vaultCreates.Allow(ip) {
+		httpx.Fail(w, http.StatusTooManyRequests, "trop de nouvelles sauvegardes depuis cette adresse aujourd’hui")
 		return
 	}
 	var rec *vaultRecord
@@ -363,14 +398,14 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 		rec, err = store.Read(in.ID, in.Auth)
 	case "write":
 		if len(in.Data) == 0 || len(in.Data) > vaultMaxData || in.V < 0 {
-			fail(w, http.StatusBadRequest, "données invalides")
+			httpx.Fail(w, http.StatusBadRequest, "données invalides")
 			return
 		}
 		if _, e := base64.StdEncoding.DecodeString(in.Data); e != nil {
-			fail(w, http.StatusBadRequest, "données invalides")
+			httpx.Fail(w, http.StatusBadRequest, "données invalides")
 			return
 		}
-		rec, err = store.Write(in.ID, in.Auth, in.V, in.Data)
+		rec, err = store.Write(in.ID, in.Auth, in.V, in.Data, in.Fresh)
 	case "delete":
 		err = store.Delete(in.ID, in.Auth)
 		if err == nil {
@@ -379,23 +414,25 @@ func (s *Service) handleVault(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	default:
-		fail(w, http.StatusBadRequest, "opération inconnue")
+		httpx.Fail(w, http.StatusBadRequest, "opération inconnue")
 		return
 	}
 	switch {
 	case errors.Is(err, errConflict):
-		reply(w, http.StatusConflict, map[string]any{"v": rec.V, "data": rec.Data})
+		httpx.Reply(w, http.StatusConflict, map[string]any{"v": rec.V, "data": rec.Data})
 	case errors.Is(err, errVaultNotFound):
-		fail(w, http.StatusNotFound, "aucune sauvegarde")
+		httpx.Fail(w, http.StatusNotFound, "aucune sauvegarde")
+	case errors.Is(err, errVaultDeleted):
+		httpx.Fail(w, http.StatusGone, "sauvegarde effacée depuis un autre appareil")
 	case errors.Is(err, errVaultDenied):
-		fail(w, http.StatusForbidden, "refusé")
+		httpx.Fail(w, http.StatusForbidden, "refusé")
 	case errors.Is(err, errVaultFull):
-		fail(w, http.StatusInsufficientStorage, "stockage plein")
+		httpx.Fail(w, http.StatusInsufficientStorage, "stockage plein")
 	case err != nil:
-		fail(w, http.StatusServiceUnavailable, "sauvegarde indisponible")
+		httpx.Fail(w, http.StatusServiceUnavailable, "sauvegarde indisponible")
 	case in.Op == "read":
-		reply(w, http.StatusOK, map[string]any{"v": rec.V, "data": rec.Data})
+		httpx.Reply(w, http.StatusOK, map[string]any{"v": rec.V, "data": rec.Data})
 	default:
-		reply(w, http.StatusOK, map[string]any{"v": rec.V})
+		httpx.Reply(w, http.StatusOK, map[string]any{"v": rec.V})
 	}
 }

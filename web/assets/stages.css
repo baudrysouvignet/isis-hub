@@ -1,9 +1,8 @@
-/* ISIS Hub · rubrique Stages (carte de France, liste, filtres, fiche d'une structure), tuile du
-   tableau de bord et lien TCG de l'en-tête. Repris de la maquette Stages ; la bascule de l'en-tête
-   est dans tcg.css (« En-tête v10 »). Mêmes jetons que hub.css : les couleurs du module en sont
-   dérivées (color-mix), si bien que clair, sombre et automatique suivent sans règle de plus. Seules
-   les couleurs des logos et du TCG ont leurs propres valeurs, redonnées en sombre plus bas. Aucun
-   style en ligne. */
+/* ISIS Hub · Insertion pro : offres de l'école, stages des anciens étudiants (carte de France,
+   liste, filtres, fiche d'une structure) et tuile du tableau de bord. La bascule de l'en-tête est
+   dans hub.css (« En-tête »). Mêmes jetons que hub.css : les couleurs du module en sont dérivées
+   (color-mix), si bien que clair, sombre et automatique suivent sans règle de plus. Seules les
+   couleurs des logos ont leurs propres valeurs, redonnées en sombre plus bas. Aucun style en ligne. */
 
 .app {
   --stg-land: color-mix(in srgb, var(--sunken) 75%, var(--surface));
@@ -35,16 +34,6 @@
   --lg10-b: #ECF0D8; --lg10-f: #4E5816;
   --lg11-b: #F1E6DD; --lg11-f: #6A4024;
 
-  /* TCG : son identité à lui (nuit violette et or), la même en clair et en sombre */
-  --tcg-bg: #17112B;
-  --tcg-bg-2: #231A40;
-  --tcg-ink: #F6F1FF;
-  --tcg-ink-2: #C9BEEA;
-  --tcg-gold: #F4C152;
-  --tcg-violet: #8B6CFF;
-  --tcg-line: rgba(255, 255, 255, .14);
-  --tcg-chip-b: #261C47;
-  --tcg-chip-f: #F6F1FF;
 }
 .app[data-theme="dark"] {
   --lg0-b: rgba(143, 171, 255, .16); --lg0-f: #B4C7FF;
@@ -59,7 +48,6 @@
   --lg9-b: rgba(160, 164, 255, .15); --lg9-f: #C3C5FF;
   --lg10-b: rgba(196, 208, 120, .15); --lg10-f: #D8E19A;
   --lg11-b: rgba(214, 170, 135, .15); --lg11-f: #E5C3A8;
-  --tcg-chip-b: #2A2050;
   --stg-rline: color-mix(in srgb, var(--text) 40%, transparent);
 }
 @media (prefers-color-scheme: dark) {
@@ -76,35 +64,10 @@
     --lg9-b: rgba(160, 164, 255, .15); --lg9-f: #C3C5FF;
     --lg10-b: rgba(196, 208, 120, .15); --lg10-f: #D8E19A;
     --lg11-b: rgba(214, 170, 135, .15); --lg11-f: #E5C3A8;
-    --tcg-chip-b: #2A2050;
     --stg-rline: color-mix(in srgb, var(--text) 40%, transparent);
   }
 }
 
-
-/* ==========================================================================
-   Lanceur TCG : à droite, après un séparateur, avec SA marque et une flèche « sortie ».
-   Ce n'est pas un onglet (pas dans la bascule, pas de rôle tab) : c'est un lien vers une autre appli.
-   ========================================================================== */
-.tcg-go {
-  display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px 0 5px;
-  border-radius: 12px; background: var(--tcg-chip-b); color: var(--tcg-chip-f); text-decoration: none;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 6px 16px -10px rgba(23, 17, 43, .8);
-  transition: transform var(--d-fast) var(--ease), box-shadow var(--d-fast);
-}
-.tcg-go:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px rgba(244, 193, 82, .45), 0 10px 22px -12px rgba(23, 17, 43, .9); }
-.tcg-go:active { transform: scale(.97); }
-.tcg-go:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.tcg-mark { width: 30px; height: 30px; flex: none; }
-.tcg-mark-b { fill: var(--tcg-violet); }
-.tcg-mark-f { fill: var(--tcg-gold); }
-.tcg-mark-s { fill: var(--tcg-bg); }
-.tcg-go-txt { display: grid; gap: 2px; }
-.tcg-go-name { font: 750 13.5px/1 var(--font); letter-spacing: -.01em; }
-.tcg-go-name b { color: var(--tcg-gold); font-weight: 800; }
-.tcg-go-sub { font: 550 10.5px/1 var(--font); color: var(--tcg-ink-2); }
-.tcg-go-ext { opacity: .8; }
-.top-sep { width: 1px; height: 24px; margin: 0 6px 0 8px; background: var(--line-2); flex: none; }
 
 /* ==========================================================================
    Logos de structure (monogrammes, aucun fichier image)
@@ -383,10 +346,6 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 /* ==========================================================================
    Tablette et téléphone
    ========================================================================== */
-@media (max-width: 1179.98px) {
-  .tcg-go-sub { display: none; }
-  .tcg-go { height: 36px; }
-}
 @media (max-width: 899.98px) {
   .stg-body { grid-template-columns: minmax(0, 1fr); }
   .stg-mapwrap { position: relative; top: 0; height: clamp(320px, 78vw, 520px); }
@@ -419,46 +378,15 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
   .stg-sheet { inset: auto 0 0 0; width: 100%; max-height: 92dvh; border-radius: 22px 22px 0 0; }
   .stg-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .stg-fact--wide { grid-column: 1 / -1; }
-
-  /* En-tête : TCG devient une pastille (sa marque et son nom, puis sa marque seule) */
-  .mode-tab { height: 34px; }
-  .tcg-go { height: 40px; padding: 0 9px 0 5px; gap: 5px; border-radius: 12px; }
-  .tcg-go-sub, .tcg-go-ext { display: none; }
-  .tcg-go-name { font-size: 12.5px; }
-  .tcg-go .tcg-mark { width: 28px; height: 28px; }
-  .top-sep { margin: 0 2px 0 4px; height: 22px; }
-  .fb-btn { display: none; }
-}
-@media (max-width: 479.98px) {
-  .mode-tab { padding: 0 11px; }
-  .mode-tab > .ic { display: none; }
-  .top-sep { display: none; }
-}
-@media (max-width: 389.98px) {
-  .mode-tab { padding: 0 9px; }
-  .top-left .class-chip { display: none; }
-}
-@media (max-width: 374.98px) {
-  .tcg-go { width: 40px; padding: 0; justify-content: center; }
-  .tcg-go-txt { display: none; }
-}
-@media (max-width: 359.98px) {
-  .top { padding: 0 8px; gap: 6px; }
-  .top-right { gap: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mode-thumb, .stg-card, .tcg-go, .sm-dep, .stg-view .seg-thumb { transition: none; }
+  .stg-card, .sm-dep, .stg-view .seg-thumb { transition: none; }
 }
 
 /* Liste : cartes en grille, secteur et gratification sous le nom (plus de place pour le texte) */
 .stg[data-view="list"] .stg-card { grid-template-columns: auto minmax(0, 1fr); }
 .stg[data-view="list"] .stg-c-side { grid-column: 2; grid-row: 2; display: flex; gap: 10px; margin-top: -2px; }
-
-/* Lien TCG : indicateurs du jeu posés dessus ; dans le jeu, il garde un liseré or (on y est). */
-.tcg-go { position: relative; flex: none; }
-.tcg-go[aria-current] { box-shadow: inset 0 0 0 1.5px var(--tcg-gold), 0 6px 16px -10px rgba(23, 17, 43, .8); }
-.top-right { min-width: 0; }
 
 /* Tuile d'une rubrique fermée : jamais affichée. */
 .bento > [data-off] { display: none; }
@@ -578,7 +506,6 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
   .ip-b { transition: none; }
 }
 /* « Insertion pro » tient sur une ligne dans l'en-tête, même sur un petit téléphone */
-.mode-tab--stg { white-space: nowrap; }
 
 /* Offres sous cadenas (Alumni pas encore relié) et la petite fenêtre qui explique */
 .ip-lock { display: inline-flex; color: var(--text-3); }

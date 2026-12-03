@@ -21,7 +21,8 @@ export const hasCasSession = (jar) => jar.has(CAS_HOST, 'TGC');
  */
 export async function casLogin(jar, username, password) {
   aliveCheck = null;
-  jar.clear(CAS_HOST);
+  jar.clear(); // aucun cookie d'un compte précédent (CAS, Moodle, messagerie…) ne survit
+
   const form = await (await http(LOGIN_URL)).text();
   const execution = /<input[^>]*name="execution"[^>]*value="([^"]+)"/.exec(form)?.[1];
   if (!execution) throw new Error("Le formulaire de connexion du CAS n'a pas la forme attendue.");

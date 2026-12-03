@@ -15,6 +15,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"time"
+
+	"isishub/internal/disk"
+	"isishub/internal/httpx"
 )
 
 type GradeEval struct {
@@ -271,7 +274,7 @@ func (c *ContentStore) SetGrades(class string, g *GradeClass) error {
 		next[class] = *g
 	}
 	raw, _ := json.MarshalIndent(next, "", " ")
-	if err := writeAtomic(filepath.Join(c.dir, "grades.json"), raw); err != nil {
+	if err := disk.WriteFile(filepath.Join(c.dir, "grades.json"), raw); err != nil {
 		return err
 	}
 	c.grades = next
@@ -280,11 +283,11 @@ func (c *ContentStore) SetGrades(class string, g *GradeClass) error {
 
 func (s *Service) handleGrades(w http.ResponseWriter, r *http.Request) {
 	if s.cfg.Content == nil {
-		fail(w, http.StatusNotFound, "inconnu")
+		httpx.Fail(w, http.StatusNotFound, "inconnu")
 		return
 	}
 	if r.Method != http.MethodGet {
-		fail(w, http.StatusMethodNotAllowed, "GET attendu")
+		httpx.Fail(w, http.StatusMethodNotAllowed, "GET attendu")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
@@ -292,24 +295,24 @@ func (s *Service) handleGrades(w http.ResponseWriter, r *http.Request) {
 	for k, g := range s.cfg.Content.Grades() {
 		out[k] = g.Public()
 	}
-	reply(w, http.StatusOK, out)
+	httpx.Reply(w, http.StatusOK, out)
 }
 
 func (s *Service) adminGrades(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet { // maquettes complètes, brouillons compris
-		reply(w, http.StatusOK, s.cfg.Content.Grades())
+		httpx.Reply(w, http.StatusOK, s.cfg.Content.Grades())
 		return
 	}
 	var in struct {
 		Class  string      `json:"class"`
 		Grades *GradeClass `json:"grades"` // null : retire la maquette de la classe
 	}
-	if !s.readJSON(w, r, 256<<10, &in) {
+	if !s.web.ReadJSON(w, r, 256<<10, &in) {
 		return
 	}
 	if err := s.cfg.Content.SetGrades(in.Class, in.Grades); err != nil {
-		fail(w, http.StatusBadRequest, err.Error())
+		httpx.Fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	reply(w, http.StatusOK, s.cfg.Content.Grades())
+	httpx.Reply(w, http.StatusOK, s.cfg.Content.Grades())
 }

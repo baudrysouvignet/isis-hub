@@ -57,6 +57,7 @@ type Config struct {
 	MaxStreamsPerIP  int           // connexions TCP simultanées par visiteur, tous WebSockets confondus
 	MaxStreamsTotal  int           // connexions TCP simultanées au total (vers l'université)
 	ConnectsPerMin   int           // nouvelles connexions TCP par minute et par WebSocket
+	ConnectsPerIP    int           // nouvelles connexions TCP par minute et par visiteur, tous WebSockets confondus
 	Buffer           uint32        // paquets en vol autorisés par connexion (contrôle de flux)
 	MaxMessage       int           // taille maximale d'un message WebSocket
 	StreamBytes      int64         // octets en attente d'écriture par connexion avant coupure
@@ -64,6 +65,7 @@ type Config struct {
 	FrameTimeout     time.Duration // délai pour recevoir une trame une fois son en-tête arrivé
 	DialTimeout      time.Duration // délai d'ouverture d'une connexion TCP
 	IdleTimeout      time.Duration // inactivité tolérée sur le WebSocket
+	QuietTimeout     time.Duration // sans aucun paquet Wisp de la page (pings exclus) : WebSocket fermé
 	Resolver         func(ctx context.Context, host string) ([]netip.Addr, error)
 	Dial             func(ctx context.Context, addr string) (net.Conn, error)
 	AllowPrivateAddr bool // tests uniquement
@@ -88,6 +90,12 @@ func (c *Config) defaults() {
 	if c.ConnectsPerMin == 0 {
 		c.ConnectsPerMin = 120
 	}
+	if c.ConnectsPerIP == 0 {
+		// Une adresse de campus (NAT) porte beaucoup d'étudiants : une centaine de pages chargées
+		// par minute. Sans ce plafond, 96 WebSockets × 120 connexions par minute depuis une seule
+		// adresse faisaient bannir le relais par le pare-feu de l'université (S-07).
+		c.ConnectsPerIP = 1200
+	}
 	if c.Buffer == 0 {
 		c.Buffer = 32 // 32 enregistrements TLS (≤ 16 Kio) : 512 Kio en vol, bien assez
 	}
@@ -108,6 +116,11 @@ func (c *Config) defaults() {
 	}
 	if c.IdleTimeout == 0 {
 		c.IdleTimeout = 2 * time.Minute
+	}
+	if c.QuietTimeout == 0 {
+		// La page rend d'elle-même un WebSocket inutilisé au bout de 3 minutes (net/engine.js) ;
+		// passé 5 minutes, il ne sert plus qu'à occuper une place (S-08 : les pongs ne comptent pas).
+		c.QuietTimeout = 5 * time.Minute
 	}
 	if c.Resolver == nil {
 		c.Resolver = func(ctx context.Context, host string) ([]netip.Addr, error) {
@@ -137,12 +150,13 @@ type Relay struct {
 	ipStreams map[string]int
 	streams   int
 	queued    atomic.Int64 // octets reçus de pages, pas encore écrits vers les portails
+	connects  *visitor.Limiter
 	Stats     Stats
 }
 
 func New(cfg Config) *Relay {
 	cfg.defaults()
-	r := &Relay{cfg: cfg, targets: map[string]bool{}, origins: map[string]bool{}, perIP: map[string]int{}, ipStreams: map[string]int{}}
+	r := &Relay{cfg: cfg, targets: map[string]bool{}, origins: map[string]bool{}, perIP: map[string]int{}, ipStreams: map[string]int{}, connects: visitor.NewLimiter(cfg.ConnectsPerIP, time.Minute)}
 	for _, t := range cfg.Targets {
 		r.targets[strings.ToLower(t)] = true
 	}
@@ -263,6 +277,7 @@ type session struct {
 	window   time.Time
 	connects int
 	closed   atomic.Bool
+	lastMsg  atomic.Int64 // dernier paquet Wisp reçu de la page (UnixNano)
 }
 
 type stream struct {
@@ -301,14 +316,25 @@ func (s *session) run() {
 	deadline()
 	stop := make(chan struct{})
 	defer close(stop)
+	s.lastMsg.Store(time.Now().UnixNano())
+	tick := 30 * time.Second
+	if cfg.QuietTimeout < 2*tick {
+		tick = cfg.QuietTimeout / 2
+	}
 	go func() {
-		t := time.NewTicker(30 * time.Second)
+		t := time.NewTicker(tick)
 		defer t.Stop()
 		for {
 			select {
 			case <-stop:
 				return
 			case <-t.C:
+				// Répondre aux pings ne suffit pas à garder une place : sans paquet Wisp de la page
+				// depuis QuietTimeout, le WebSocket est fermé (la page en rouvre un au besoin).
+				if time.Since(time.Unix(0, s.lastMsg.Load())) > cfg.QuietTimeout {
+					s.ws.close(1000)
+					return
+				}
 				if s.ws.writeFrame(opPing, nil) != nil {
 					return
 				}
@@ -331,6 +357,7 @@ func (s *session) run() {
 		if len(msg) < 5 {
 			return
 		}
+		s.lastMsg.Store(time.Now().UnixNano())
 		kind, id, payload := msg[0], binary.LittleEndian.Uint32(msg[1:5]), msg[5:]
 		switch kind {
 		case pktConnect:
@@ -395,7 +422,7 @@ func (s *session) connect(id uint32, payload []byte) {
 	}
 	s.connects++
 	_, exists := s.streams[id]
-	full := len(s.streams) >= cfg.MaxStreams || s.connects > cfg.ConnectsPerMin
+	full := len(s.streams) >= cfg.MaxStreams || s.connects > cfg.ConnectsPerMin || !s.relay.connects.Allow(s.ip)
 	if exists || full || !s.relay.acquireStream(s.ip) {
 		s.mu.Unlock()
 		s.refuse(id, map[bool]byte{true: closeInvalid, false: closeThrottled}[exists])
@@ -426,8 +453,31 @@ func itoa(n int) string {
 
 func publicAddr(a netip.Addr) bool {
 	a = a.Unmap()
-	return a.IsGlobalUnicast() && !a.IsPrivate() && !a.IsLoopback() && !a.IsLinkLocalUnicast()
+	if !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() {
+		return false
+	}
+	for _, p := range specialPrefixes {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
 }
+
+// specialPrefixes : plages réservées (registre IANA des adresses à usage spécial) que les tests
+// de la bibliothèque standard laissent passer. Avec un DNS détourné, le relais ne s'y connecte
+// jamais : réseau partagé de l'opérateur, passerelles NAT64 et 6to4, Teredo, documentation, essais.
+var specialPrefixes = func() []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range []string{
+		"0.0.0.0/8", "100.64.0.0/10", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "198.18.0.0/15",
+		"198.51.100.0/24", "203.0.113.0/24", "240.0.0.0/4",
+		"64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/23", "2001:db8::/32", "2002::/16", "3fff::/20",
+	} {
+		out = append(out, netip.MustParsePrefix(s))
+	}
+	return out
+}()
 
 // pump ouvre la connexion TCP puis recopie les octets dans les deux sens.
 func (s *session) pump(ctx context.Context, st *stream, host string, port uint16) {

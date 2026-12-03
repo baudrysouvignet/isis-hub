@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+	"isishub/internal/disk"
 )
 
 // Offres de stage de l'école : celles qu'ISIS publie sur le site Alumni de l'INU Champollion
@@ -57,16 +58,21 @@ type City struct {
 
 const (
 	maxCitiesAsked = 40   // villes par demande
-	maxCitiesKept  = 3000 // villes gardées
+	maxCitiesKept  = 3000 // villes gardées (au-delà, une nouvelle ville est située sans être gardée)
 	maxLookups     = 12   // villes inconnues cherchées par demande
-	atLayout       = "2006-01-02 15:04:05"
+	missTTL        = 24 * time.Hour
+	// maxAhead : une offre ne peut pas être publiée plus tard que maintenant (marge pour l'écart
+	// d'horloge avec Alumni). Plus large, une date inventée dans le futur restait « la plus récente »
+	// et masquait les vraies nouvelles offres jusqu'à cette date.
+	maxAhead = 5 * time.Minute
+	atLayout = "2006-01-02 15:04:05"
 )
 
 var zipRE = regexp.MustCompile(`^\d{5}$`)
 
 type offersState struct {
 	Latest *OfferMark        `json:"latest,omitempty"`
-	Places map[string]*Place `json:"places"` // ville → lieu (nil : introuvable)
+	Places map[string]*Place `json:"places"` // ville → lieu
 }
 
 // Offers : la dernière offre vue et les villes déjà situées (stages-offers.json).
@@ -78,6 +84,7 @@ type Offers struct {
 
 	mu       sync.Mutex
 	st       offersState
+	misses   map[string]time.Time // villes introuvables, en mémoire seulement (un jour) : un nom inventé n'est jamais écrit
 	inflight map[string]chan struct{}
 }
 
@@ -86,7 +93,7 @@ func OpenOffers(dir string) (*Offers, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	o := &Offers{dir: dir, now: time.Now, st: offersState{Places: map[string]*Place{}}, inflight: map[string]chan struct{}{}}
+	o := &Offers{dir: dir, now: time.Now, st: offersState{Places: map[string]*Place{}}, misses: map[string]time.Time{}, inflight: map[string]chan struct{}{}}
 	o.Geocode = o.geoAPI
 	b, err := os.ReadFile(filepath.Join(dir, offersFile))
 	switch {
@@ -100,6 +107,12 @@ func OpenOffers(dir string) (*Offers, error) {
 		if o.st.Places == nil {
 			o.st.Places = map[string]*Place{}
 		}
+		// Jusqu'à la 3.4.0, les villes introuvables étaient écrites (nil) : elles ne le sont plus.
+		for k, p := range o.st.Places {
+			if p == nil {
+				delete(o.st.Places, k)
+			}
+		}
 	}
 	return o, nil
 }
@@ -109,7 +122,7 @@ func (o *Offers) save() error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(filepath.Join(o.dir, offersFile), b)
+	return disk.WriteFile(filepath.Join(o.dir, offersFile), b)
 }
 
 // Latest : la plus récente des offres vues (nil si aucune).
@@ -146,7 +159,7 @@ func (o *Offers) See(m OfferMark) (*OfferMark, error) {
 		return nil, errors.New("date d’offre invalide")
 	}
 	now := o.now()
-	if t.After(now.Add(time.Hour)) || t.Before(now.AddDate(0, -MaxOfferMonths, 0)) {
+	if t.After(now.Add(maxAhead)) || t.Before(now.AddDate(0, -MaxOfferMonths, 0)) {
 		return nil, errors.New("date d’offre invraisemblable")
 	}
 	m.At = t.Format(atLayout)
@@ -260,14 +273,27 @@ func utf8Len(s string) int { return len([]rune(s)) }
 func (o *Offers) cached(key string) (*Place, bool) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	p, ok := o.st.Places[key]
-	return p, ok
+	return o.known(key)
+}
+
+// known : la ville est-elle déjà située (ou introuvable depuis moins d'un jour) ? Verrou tenu.
+func (o *Offers) known(key string) (*Place, bool) {
+	if p, ok := o.st.Places[key]; ok {
+		return p, true
+	}
+	if t, ok := o.misses[key]; ok {
+		if o.now().Sub(t) < missTTL {
+			return nil, true
+		}
+		delete(o.misses, key)
+	}
+	return nil, false
 }
 
 // lookup : une seule recherche à la fois par ville ; une panne n'est pas retenue (on recherchera).
 func (o *Offers) lookup(ctx context.Context, key string, c City) (*Place, bool) {
 	o.mu.Lock()
-	if p, ok := o.st.Places[key]; ok {
+	if p, ok := o.known(key); ok {
 		o.mu.Unlock()
 		return p, true
 	}
@@ -293,11 +319,19 @@ func (o *Offers) lookup(ctx context.Context, key string, c City) (*Place, bool) 
 	if err != nil {
 		return nil, false
 	}
-	if len(o.st.Places) >= maxCitiesKept {
-		o.st.Places = map[string]*Place{} // très au-delà de l'usage : on repart de zéro
+	if p == nil {
+		if len(o.misses) >= maxCitiesKept {
+			o.misses = map[string]time.Time{}
+		}
+		o.misses[key] = o.now()
+		return nil, true
 	}
-	o.st.Places[key] = p
-	o.save() // une écriture manquée sera refaite à la prochaine ville
+	// Plafond atteint (très au-delà de l'usage) : la ville est rendue sans être gardée. Les villes
+	// déjà situées restent : rien ne peut vider ce qui sert à tout le monde.
+	if len(o.st.Places) < maxCitiesKept {
+		o.st.Places[key] = p
+		o.save() // une écriture manquée sera refaite à la prochaine ville
+	}
 	return p, true
 }
 

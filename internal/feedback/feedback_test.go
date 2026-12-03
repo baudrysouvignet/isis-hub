@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"isishub/internal/cas"
 )
 
 const origin = "https://hub.exemple.fr"
@@ -22,18 +24,18 @@ func newService(t *testing.T) (*Service, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(Config{Store: store, AdminUsers: []string{"bsouvign"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}}), dir
+	return New(Config{Store: store, AdminUsers: []string{"pbernard"}, CASValidate: fakeCAS, AllowedOrigins: []string{origin}}), dir
 }
 
 // fakeCAS joue le CAS de l'université : chaque ticket correspond à un identifiant.
-func fakeCAS(_ context.Context, ticket string) (string, error) {
+func fakeCAS(_ context.Context, ticket string) (cas.Identity, error) {
 	switch ticket {
 	case "ST-ticket-admin-0001":
-		return "bsouvign", nil
+		return cas.Identity{User: "pbernard"}, nil
 	case "ST-ticket-autre-0001":
-		return "lmartin", nil
+		return cas.Identity{User: "lmartin"}, nil
 	}
-	return "", errors.New("ticket refusé par le CAS")
+	return cas.Identity{}, errors.New("ticket refusé par le CAS")
 }
 
 // adminCookie ouvre une session administrateur par le CAS.
@@ -160,7 +162,7 @@ func TestAdmin(t *testing.T) {
 	if !s.IsAdmin(req) || s.IsAdmin(httptest.NewRequest("GET", "/admin", nil)) {
 		t.Fatal("IsAdmin doit reconnaître la session, et elle seule")
 	}
-	if me := call(s, "GET", "/api/admin/me", nil, admin, cookie); !strings.Contains(me.Body.String(), "bsouvign") {
+	if me := call(s, "GET", "/api/admin/me", nil, admin, cookie); !strings.Contains(me.Body.String(), "pbernard") {
 		t.Fatalf("identité : %s", me.Body)
 	}
 	list := call(s, "GET", "/api/admin/feedback", nil, admin, cookie)
@@ -205,28 +207,6 @@ func TestAdminDisabledWithoutUsers(t *testing.T) {
 	s := New(Config{Store: store, CASValidate: fakeCAS, AllowedOrigins: []string{origin}})
 	if rec := call(s, "POST", "/api/admin/cas", map[string]string{"ticket": "ST-ticket-admin-0001"}, map[string]string{"X-Hub-Admin": "1"}); rec.Code != http.StatusNotFound {
 		t.Fatalf("sans ADMIN_USERS : %d, attendu 404", rec.Code)
-	}
-}
-
-// Le validateur parle bien le protocole CAS (serviceValidate) et lit l'identifiant renvoyé.
-func TestCASValidator(t *testing.T) {
-	cas := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/cas/serviceValidate" || r.URL.Query().Get("service") != ENTService {
-			t.Errorf("requête CAS inattendue : %s", r.URL)
-		}
-		if r.URL.Query().Get("ticket") == "ST-bon-ticket-123" {
-			w.Write([]byte(`<cas:serviceResponse xmlns:cas="http://www.yale.edu/tp/cas"><cas:authenticationSuccess><cas:user>bsouvign</cas:user></cas:authenticationSuccess></cas:serviceResponse>`))
-			return
-		}
-		w.Write([]byte(`<cas:serviceResponse xmlns:cas="http://www.yale.edu/tp/cas"><cas:authenticationFailure code="INVALID_TICKET">non</cas:authenticationFailure></cas:serviceResponse>`))
-	}))
-	defer cas.Close()
-	validate := CASValidator(cas.URL, ENTService)
-	if user, err := validate(context.Background(), "ST-bon-ticket-123"); err != nil || user != "bsouvign" {
-		t.Fatalf("bon ticket : %q %v", user, err)
-	}
-	if _, err := validate(context.Background(), "ST-mauvais-ticket"); err == nil {
-		t.Fatal("un ticket refusé par le CAS doit échouer")
 	}
 }
 

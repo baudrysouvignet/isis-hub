@@ -24,7 +24,10 @@ export const unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
 
 const unb64url = (t) => unb64(t.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(t.length / 4) * 4, '='));
 
-/** Clé de compte : donnée par le serveur contre un ticket CAS que l'université valide. */
+/**
+ * Clé de compte : donnée par le serveur contre un ticket CAS que l'université valide, avec la
+ * preuve de création de la sauvegarde (c) : { k, c }.
+ */
 export async function accountKey(ticket) {
   const res = await fetch('api/vault/key', {
     method: 'POST',
@@ -35,7 +38,7 @@ export async function accountKey(ticket) {
   });
   const body = await res.json().catch(() => null);
   if (!res.ok || typeof body?.k !== 'string') throw new Error(body?.error || `HTTP ${res.status}`);
-  return body.k;
+  return { k: body.k, c: typeof body.c === 'string' ? body.c : null };
 }
 
 /** Secret de 96 octets de la sauvegarde, tiré de la clé de compte (jamais du mot de passe). */
@@ -125,18 +128,36 @@ async function call(cred, op, extra = {}) {
   return { status: res.status, body };
 }
 
+/**
+ * La sauvegarde a été effacée (« Supprimer mes données », depuis cet appareil ou un autre) : le
+ * serveur n'en garde qu'une pierre tombale et répond 410. La page efface alors sa copie au lieu de
+ * tout recréer avec ce qu'elle avait gardé.
+ */
+export class Deleted extends Error {
+  constructor() {
+    super('sauvegarde effacée depuis un autre appareil');
+    this.name = 'Deleted';
+  }
+}
+
 /** Lit la sauvegarde : { v, value } ou null s'il n'y en a pas encore. */
 export async function pull(cred) {
   const { status, body } = await call(cred, 'read');
   if (status === 404) return null;
+  if (status === 410) throw new Deleted();
   if (status !== 200) throw new Error(body?.error || `HTTP ${status}`);
   return { v: body.v, value: await open(cred, body.data) };
 }
 
-/** Écrit la sauvegarde si la version attendue est la bonne ; sinon rend la version du serveur. */
-export async function push(cred, v, value) {
-  const { status, body } = await call(cred, 'write', { v, data: await seal(cred, value) });
+/**
+ * Écrit la sauvegarde si la version attendue est la bonne ; sinon rend la version du serveur.
+ * `fresh` : création voulue après une connexion, qui remplace une sauvegarde effacée.
+ */
+export async function push(cred, v, value, { fresh = false, create = null } = {}) {
+  const extra = { v, data: await seal(cred, value), ...(fresh && { fresh: true }), ...(v === 0 && create && { c: create }) };
+  const { status, body } = await call(cred, 'write', extra);
   if (status === 200) return { ok: true, v: body.v };
+  if (status === 410) throw new Deleted();
   // Conflit : version du serveur à fusionner (vide si la sauvegarde n'existe plus, ex. effacée
   // depuis un autre appareil : la page la recrée en version 0).
   if (status === 409) return { ok: false, v: body.v, value: body.data ? await open(cred, body.data) : null };

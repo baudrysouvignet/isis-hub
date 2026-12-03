@@ -2,15 +2,14 @@ package salaires
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"strings"
 	"time"
 
 	"isishub/internal/cas"
+	"isishub/internal/httpx"
 	"isishub/internal/visitor"
 )
 
@@ -34,126 +33,52 @@ type Service struct {
 	TrustProxy     bool
 	SecureCookie   bool
 
-	joins, joinAll, reads, calcs, uploads *visitor.Limiter
-	origins                               map[string]bool
+	joins, reads, calcs, uploads *visitor.Limiter
+	web                          *httpx.Guard
+	logins                       *httpx.Quota // connexions par compte et par jour (en mémoire)
 }
 
 const (
 	cookieName = "hub_sal"
+	cookiePath = "/api/salaires/"
 	csrfHeader = "X-Hub-Salaires"
+	// loginsPerDay : connexions au simulateur par compte et par jour (en mémoire, voir httpx.Quota).
+	loginsPerDay = 20
 )
 
 // Init prépare les limites de débit (à appeler une fois).
 func (s *Service) Init() *Service {
-	s.joins = visitor.NewLimiter(300, 15*time.Minute)    // par adresse (un campus derrière une IP)
-	s.joinAll = visitor.NewLimiter(2000, 15*time.Minute) // au total (protège le CAS)
-	s.reads = visitor.NewLimiter(120, 10*time.Minute)    // info, par session
-	s.calcs = visitor.NewLimiter(900, 10*time.Minute)    // calculs, par session (bien au-delà d'un usage humain)
-	s.uploads = visitor.NewLimiter(60, time.Hour)        // dépôts et enregistrements, administration
-	s.origins = map[string]bool{}
-	for _, o := range s.AllowedOrigins {
-		s.origins[strings.TrimRight(o, "/")] = true
-	}
+	s.joins = visitor.NewLimiter(300, 15*time.Minute) // par adresse (un campus derrière une IP)
+	s.reads = visitor.NewLimiter(120, 10*time.Minute) // info, par session
+	s.calcs = visitor.NewLimiter(900, 10*time.Minute) // calculs, par session (bien au-delà d'un usage humain)
+	s.uploads = visitor.NewLimiter(60, time.Hour)     // dépôts et enregistrements, administration
+	s.logins = httpx.NewQuota(loginsPerDay)
+	s.web = httpx.NewGuard(csrfHeader, s.AllowedOrigins, s.TrustProxy, s.SecureCookie)
 	return s
 }
 
-func (s *Service) clientIP(r *http.Request) string {
-	if s.TrustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			parts := strings.Split(xff, ",")
-			return visitor.Key(strings.TrimSpace(parts[len(parts)-1]))
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return visitor.Key(r.RemoteAddr)
-	}
-	return visitor.Key(host)
-}
-
-func (s *Service) sameOrigin(r *http.Request) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" {
-		return false
-	}
-	if len(s.origins) > 0 {
-		return s.origins[origin]
-	}
-	host := r.Host
-	if s.TrustProxy && r.Header.Get("X-Forwarded-Host") != "" {
-		host = r.Header.Get("X-Forwarded-Host")
-	}
-	return origin == "https://"+host || origin == "http://"+host
-}
-
-func reply(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
-}
-
-func fail(w http.ResponseWriter, status int, msg string) {
-	reply(w, status, map[string]string{"error": msg})
-}
-
-// guard : POST, même site, en-tête maison (anti-CSRF).
-func (s *Service) guard(w http.ResponseWriter, r *http.Request) bool {
-	if r.Method != http.MethodPost {
-		fail(w, http.StatusMethodNotAllowed, "POST attendu")
-		return false
-	}
-	if !s.sameOrigin(r) || r.Header.Get(csrfHeader) != "1" {
-		fail(w, http.StatusForbidden, "origine refusée")
-		return false
-	}
-	return true
-}
-
-func (s *Service) readJSON(w http.ResponseWriter, r *http.Request, max int64, v any) bool {
-	if !s.guard(w, r) {
-		return false
-	}
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-		fail(w, http.StatusUnsupportedMediaType, "JSON attendu")
-		return false
-	}
-	dec := json.NewDecoder(io.LimitReader(r.Body, max))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(v); err != nil {
-		fail(w, http.StatusBadRequest, "requête illisible")
-		return false
-	}
-	return true
-}
-
-func (s *Service) setCookie(w http.ResponseWriter, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{
-		Name: cookieName, Value: value, Path: "/api/salaires/", MaxAge: maxAge,
-		HttpOnly: true, Secure: s.SecureCookie, SameSite: http.SameSiteStrictMode,
-	})
-}
-
-func (s *Service) session(r *http.Request) (session, string, string, bool) {
+// session : la session du cookie de cet appareil, et son empreinte (limites de débit en mémoire).
+func (s *Service) session(r *http.Request) (string, bool) {
 	c, err := r.Cookie(cookieName)
 	if err != nil {
-		return session{}, "", "", false
+		return "", false
 	}
-	v, key, ok := s.Store.Session(c.Value)
-	return v, c.Value, key, ok
+	return s.Store.Session(c.Value)
 }
 
+// admin : la requête porte une session d'administration, revérifiée contre ADMIN_USERS à chaque
+// fois (l'aperçu d'une rubrique fermée n'est jamais inscrit dans la session de la rubrique).
 func (s *Service) admin(r *http.Request) bool { return s.IsAdmin != nil && s.IsAdmin(r) }
 
 // reader : session valable et simulateur ouvert (ou aperçu d'un identifiant de l'administration).
 func (s *Service) reader(w http.ResponseWriter, r *http.Request) (string, bool) {
-	sess, _, key, ok := s.session(r)
+	key, ok := s.session(r)
 	if !ok {
-		fail(w, http.StatusUnauthorized, "Connecte-toi pour ouvrir le simulateur.")
+		httpx.Fail(w, http.StatusUnauthorized, "Connecte-toi pour ouvrir le simulateur.")
 		return "", false
 	}
-	if s.Store.InfoJSON() == nil || (!s.Store.Enabled() && !sess.Admin) {
-		fail(w, http.StatusNotFound, "Le simulateur n’est pas ouvert.")
+	if s.Store.InfoJSON() == nil || (!s.Store.Enabled() && !s.admin(r)) {
+		httpx.Fail(w, http.StatusNotFound, "Le simulateur n’est pas ouvert.")
 		return "", false
 	}
 	return key, true
@@ -169,25 +94,25 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if on {
 			out["n"] = s.Store.N()
 		}
-		reply(w, http.StatusOK, out)
+		httpx.Reply(w, http.StatusOK, out)
 	case p == "join":
 		s.handleJoin(w, r)
 	case p == "leave":
-		if !s.guard(w, r) {
+		if !s.web.Post(w, r) {
 			return
 		}
-		if _, tok, _, ok := s.session(r); ok {
-			s.Store.EndSession(tok)
+		if c, err := r.Cookie(cookieName); err == nil {
+			s.Store.EndSession(c.Value)
 		}
-		s.setCookie(w, "", -1)
-		reply(w, http.StatusOK, map[string]bool{"ok": true})
+		s.web.SetCookie(w, cookieName, cookiePath, "", -1)
+		httpx.Reply(w, http.StatusOK, map[string]bool{"ok": true})
 	case p == "info" && r.Method == http.MethodGet:
 		key, ok := s.reader(w, r)
 		if !ok {
 			return
 		}
 		if !s.reads.Allow(key) {
-			fail(w, http.StatusTooManyRequests, "Trop de demandes : réessaie dans quelques minutes.")
+			httpx.Fail(w, http.StatusTooManyRequests, "Trop de demandes : réessaie dans quelques minutes.")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -198,7 +123,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			F      Profile `json:"f"`
 			Target string  `json:"target"`
 		}
-		if !s.readJSON(w, r, 4<<10, &in) {
+		if !s.web.ReadJSON(w, r, 4<<10, &in) {
 			return
 		}
 		key, ok := s.reader(w, r)
@@ -206,7 +131,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !s.calcs.Allow(key) {
-			fail(w, http.StatusTooManyRequests, "Trop de calculs d’affilée : réessaie dans quelques minutes.")
+			httpx.Fail(w, http.StatusTooManyRequests, "Trop de calculs d’affilée : réessaie dans quelques minutes.")
 			return
 		}
 		target := 0
@@ -215,14 +140,14 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		est, found := s.Store.Estimate(in.F, target)
 		if !found {
-			fail(w, http.StatusNotFound, "Le simulateur n’est pas ouvert.")
+			httpx.Fail(w, http.StatusNotFound, "Le simulateur n’est pas ouvert.")
 			return
 		}
-		reply(w, http.StatusOK, est)
+		httpx.Reply(w, http.StatusOK, est)
 	case strings.HasPrefix(p, "admin/"):
 		s.handleAdmin(w, r, strings.TrimPrefix(p, "admin/"))
 	default:
-		fail(w, http.StatusNotFound, "introuvable")
+		httpx.Fail(w, http.StatusNotFound, "introuvable")
 	}
 }
 
@@ -230,111 +155,120 @@ func (s *Service) handleJoin(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Ticket string `json:"ticket"`
 	}
-	if !s.readJSON(w, r, 2<<10, &in) {
+	if !s.web.ReadJSON(w, r, 2<<10, &in) {
 		return
 	}
-	if !s.joins.Allow(s.clientIP(r)) || !s.joinAll.Allow("*") {
-		fail(w, http.StatusTooManyRequests, "Trop d’essais : réessaie dans quelques minutes.")
-		return
-	}
+	// Forme du ticket d'abord : un ticket bidon ne coûte rien, ni au visiteur ni au CAS.
 	if !cas.TicketRE.MatchString(in.Ticket) || s.CASValidate == nil {
-		fail(w, http.StatusBadRequest, "ticket invalide")
+		httpx.Fail(w, http.StatusBadRequest, "ticket invalide")
+		return
+	}
+	if !s.joins.Allow(s.web.ClientIP(r)) {
+		httpx.Fail(w, http.StatusTooManyRequests, "Trop d’essais : réessaie dans quelques minutes.")
 		return
 	}
 	id, err := s.CASValidate(r.Context(), in.Ticket)
+	if errors.Is(err, cas.ErrBusy) {
+		httpx.Fail(w, http.StatusServiceUnavailable, "Beaucoup de connexions en ce moment : réessaie dans un instant.")
+		return
+	}
 	if err != nil || id.User == "" {
-		fail(w, http.StatusForbidden, "Identité non confirmée par l’université : reconnecte-toi au Hub.")
+		httpx.Fail(w, http.StatusForbidden, "Identité non confirmée par l’université : reconnecte-toi au Hub.")
+		return
+	}
+	if !s.logins.Allow(id.User) {
+		httpx.Fail(w, http.StatusTooManyRequests, "Trop de connexions aujourd’hui pour ce compte : réessaie demain.")
 		return
 	}
 	admin := s.IsAdminUser != nil && s.IsAdminUser(id.User)
 	if !s.Store.Enabled() && !admin {
-		fail(w, http.StatusNotFound, "Le simulateur n’est pas ouvert.")
+		httpx.Fail(w, http.StatusNotFound, "Le simulateur n’est pas ouvert.")
 		return
 	}
-	tok, err := s.Store.NewSession(admin) // l'identifiant n'est pas gardé
+	tok, err := s.Store.NewSession() // l'identifiant n'est pas gardé
 	if err != nil {
-		fail(w, http.StatusServiceUnavailable, "indisponible pour l’instant")
+		httpx.Fail(w, http.StatusServiceUnavailable, "indisponible pour l’instant")
 		return
 	}
-	s.setCookie(w, tok, int(sessionTTL.Seconds()))
-	reply(w, http.StatusOK, map[string]bool{"ok": true})
+	s.web.SetCookie(w, cookieName, cookiePath, tok, int(sessionTTL.Seconds()))
+	httpx.Reply(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *Service) handleAdmin(w http.ResponseWriter, r *http.Request, p string) {
 	if !s.admin(r) {
-		fail(w, http.StatusForbidden, "session d’administration requise")
+		httpx.Fail(w, http.StatusForbidden, "session d’administration requise")
 		return
 	}
 	switch {
 	case p == "status" && r.Method == http.MethodGet:
-		reply(w, http.StatusOK, s.Store.Status())
+		httpx.Reply(w, http.StatusOK, s.Store.Status())
 	case p == "data" && r.Method == http.MethodGet:
 		d := s.Store.Data()
 		if d == nil {
-			fail(w, http.StatusNotFound, "aucun fichier déposé")
+			httpx.Fail(w, http.StatusNotFound, "aucun fichier déposé")
 			return
 		}
-		reply(w, http.StatusOK, d)
+		httpx.Reply(w, http.StatusOK, d)
 	case p == "upload" || p == "save":
 		// upload : export brut du sondage ou format du Hub ; save : le format du Hub, retouché dans
 		// l'éditeur. Les deux sont validés en entier avant de remplacer quoi que ce soit.
-		if !s.guard(w, r) {
+		if !s.web.Post(w, r) {
 			return
 		}
 		if !s.uploads.Allow("admin") {
-			fail(w, http.StatusTooManyRequests, "Trop de dépôts : réessaie dans une heure.")
+			httpx.Fail(w, http.StatusTooManyRequests, "Trop de dépôts : réessaie dans une heure.")
 			return
 		}
 		if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
-			fail(w, http.StatusUnsupportedMediaType, "JSON attendu")
+			httpx.Fail(w, http.StatusUnsupportedMediaType, "JSON attendu")
 			return
 		}
 		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBytes))
 		if err != nil {
 			var tooBig *http.MaxBytesError
 			if errors.As(err, &tooBig) {
-				fail(w, http.StatusRequestEntityTooLarge, "Fichier trop lourd (4 Mo au plus).")
+				httpx.Fail(w, http.StatusRequestEntityTooLarge, "Fichier trop lourd (4 Mo au plus).")
 				return
 			}
-			fail(w, http.StatusBadRequest, "fichier illisible")
+			httpx.Fail(w, http.StatusBadRequest, "fichier illisible")
 			return
 		}
 		if p == "save" && IsSurvey(raw) {
-			fail(w, http.StatusBadRequest, "format « isis-hub-salaires » attendu")
+			httpx.Fail(w, http.StatusBadRequest, "format « isis-hub-salaires » attendu")
 			return
 		}
 		d, rep, err := Decode(raw, time.Now())
 		if err != nil {
-			fail(w, http.StatusBadRequest, err.Error())
+			httpx.Fail(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		if err := s.Store.Put(d); err != nil {
-			fail(w, http.StatusBadRequest, err.Error())
+			httpx.Fail(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		reply(w, http.StatusOK, map[string]any{"status": s.Store.Status(), "report": rep})
+		httpx.Reply(w, http.StatusOK, map[string]any{"status": s.Store.Status(), "report": rep})
 	case p == "enabled":
 		var in struct {
 			On bool `json:"on"`
 		}
-		if !s.readJSON(w, r, 256, &in) {
+		if !s.web.ReadJSON(w, r, 256, &in) {
 			return
 		}
 		if err := s.Store.SetEnabled(in.On); err != nil {
-			fail(w, http.StatusConflict, err.Error())
+			httpx.Fail(w, http.StatusConflict, err.Error())
 			return
 		}
-		reply(w, http.StatusOK, s.Store.Status())
+		httpx.Reply(w, http.StatusOK, s.Store.Status())
 	case p == "delete":
-		if !s.guard(w, r) {
+		if !s.web.Post(w, r) {
 			return
 		}
 		if err := s.Store.Delete(); err != nil {
-			fail(w, http.StatusServiceUnavailable, "suppression impossible")
+			httpx.Fail(w, http.StatusServiceUnavailable, "suppression impossible")
 			return
 		}
-		reply(w, http.StatusOK, s.Store.Status())
+		httpx.Reply(w, http.StatusOK, s.Store.Status())
 	default:
-		fail(w, http.StatusNotFound, "introuvable")
+		httpx.Fail(w, http.StatusNotFound, "introuvable")
 	}
 }

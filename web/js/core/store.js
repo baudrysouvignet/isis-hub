@@ -4,13 +4,27 @@
 // Le stockage peut être indisponible (navigation privée stricte) : l'appli marche alors sans.
 
 const PREFIX = 'hub.';
-export const PREF_KEYS = ['promo', 'choice', 'view', 'tourDone', 'edtView', 'feedback', 'evals', 'installSeen', 'seenDay', 'changelogSeen', 'tcgJoined', 'tcgView'];
+export const PREF_KEYS = ['promo', 'choice', 'view', 'tourDone', 'edtView', 'feedback', 'evals', 'installSeen', 'seenDay', 'changelogSeen'];
 
 function storage() {
   try {
     return window.localStorage;
   } catch {
     return null;
+  }
+}
+
+// Ce que le TCG (retiré du Hub en 4.0.0) laissait sur l'appareil : préférences du jeu, duels du
+// jury en cours, et les adresses des dernières personnes indiquées sur une photo. Effacé au
+// démarrage, une fois pour toutes.
+const OBSOLETE = ['tcgJoined', 'tcgView', 'tcgSound', 'student', 'tcg.duels', 'tcg.people'];
+
+/** Efface de l'appareil les clés que le Hub n'utilise plus (voir OBSOLETE). */
+export function dropObsolete() {
+  try {
+    for (const k of OBSOLETE) storage()?.removeItem(PREFIX + k);
+  } catch {
+    // stockage indisponible : rien à effacer
   }
 }
 

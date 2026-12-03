@@ -12,7 +12,7 @@ package feedback
 //   - class  : classe choisie (FIE4…), device : téléphone / tablette / ordinateur,
 //              mode : application installée ou navigateur.
 //
-// À l'ouverture d'une rubrique (Stages, simulateur de salaire, TCG, notes, mails), la page envoie
+// À l'ouverture d'une rubrique (Stages, simulateur de salaire, notes, mails), la page envoie
 // de même { page, token } : une ouverture de plus, et un compte de plus s'il ne l'avait pas encore
 // ouverte ce jour-là. Pour chaque jeton du jour, le serveur retient les rubriques ouvertes ce
 // jour-là (quelques bits) et compte les combinaisons : « 12 comptes ont ouvert le Hub, Stages et le
@@ -25,6 +25,7 @@ package feedback
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -33,6 +34,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"isishub/internal/disk"
+	"isishub/internal/httpx"
 )
 
 // Day : compteurs d'un jour (heure de Paris).
@@ -53,6 +57,18 @@ type Day struct {
 	StagesAccounts int `json:"stagesAccounts,omitempty"`
 }
 
+// clone : copie indépendante d'un jour. Le résumé est encodé hors du verrou pendant que les visites
+// continuent d'écrire dans les mêmes maps : il ne doit jamais les partager (lecture et écriture
+// simultanées d'une map arrêtent tout le processus).
+func (d Day) clone() Day {
+	d.Classes = maps.Clone(d.Classes)
+	d.Devices = maps.Clone(d.Devices)
+	d.Modes = maps.Clone(d.Modes)
+	d.Mods = maps.Clone(d.Mods)
+	d.Combos = maps.Clone(d.Combos)
+	return d
+}
+
 // Mod : une rubrique, un jour.
 type Mod struct {
 	Opens    int `json:"o"`
@@ -60,9 +76,14 @@ type Mod struct {
 }
 
 // Rubriques comptées, dans l'ordre des combinaisons ; « hub » est le tableau de bord lui-même.
-var modNames = []string{"hub", "stages", "salaires", "tcg", "notes", "mails"}
+// La 4e place (bit 3) était celle du TCG, retiré du Hub en 4.0.0 : elle reste vide pour que les
+// rubriques du jour déjà enregistrées (Masks) se relisent sans décalage. Ne pas la réutiliser.
+var modNames = []string{"hub", "stages", "salaires", "", "notes", "mails"}
 
 func modBit(name string) uint8 {
+	if name == "" {
+		return 0
+	}
 	for i, n := range modNames {
 		if n == name {
 			return 1 << i
@@ -74,7 +95,7 @@ func modBit(name string) uint8 {
 func comboKey(mask uint8) string {
 	var parts []string
 	for i, n := range modNames {
-		if mask&(1<<i) != 0 {
+		if n != "" && mask&(1<<i) != 0 {
 			parts = append(parts, n)
 		}
 	}
@@ -307,7 +328,7 @@ func (s *Stats) Flush() error {
 	if err != nil {
 		return err
 	}
-	if err := writeAtomic(s.path, raw); err != nil {
+	if err := disk.WriteFile(s.path, raw); err != nil {
 		return err
 	}
 	s.dirty = false
@@ -366,24 +387,24 @@ func (s *Stats) Summary() Summary {
 	}
 	for t := start; !t.After(end); t = t.AddDate(0, 0, 1) {
 		k := t.Format("2006-01-02")
-		out.Days = append(out.Days, DayCount{Date: k, Day: s.days[k]})
+		out.Days = append(out.Days, DayCount{Date: k, Day: s.days[k].clone()})
 	}
-	out.Today = s.days[s.today()]
+	out.Today = s.days[s.today()].clone()
 	return out
 }
 
 func (s *Service) handlePing(w http.ResponseWriter, r *http.Request) {
 	var in Visit
-	if !s.readJSON(w, r, 256, &in) {
+	if !s.web.ReadJSON(w, r, 256, &in) {
 		return
 	}
 	if !in.valid() {
-		fail(w, http.StatusBadRequest, "visite invalide")
+		httpx.Fail(w, http.StatusBadRequest, "visite invalide")
 		return
 	}
 	// Limite anti-gonflage, en mémoire seulement (l'adresse n'est jamais écrite). Large : tout un
 	// campus peut partager la même adresse.
-	if !s.pings.allow(s.clientIP(r)) || s.cfg.Stats == nil {
+	if !s.pings.Allow(s.web.ClientIP(r)) || s.cfg.Stats == nil {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

@@ -137,7 +137,7 @@ export function createComposer({ app, onSessionLost }) {
   }
 
   /**
-   * Liste d'adresses collée (« Baudry SOUVIGNET <baudry…>, Léa… », une colonne de tableur…) : chaque
+   * Liste d'adresses collée (« Paul BERNARD <paul…>, Léa… », une colonne de tableur…) : chaque
    * adresse devient un destinataire ; ce qui n'en était pas une reste dans le champ.
    */
   function takeList(input, box, text) {
@@ -306,6 +306,34 @@ export function createComposer({ app, onSessionLost }) {
       close();
     }
   });
+
+  // Entrée dans un champ d'une ligne (destinataires, objet) n'envoie jamais le message : un mail
+  // vide partait. Dans l'objet, elle passe au texte. L'envoi : le bouton, ou Ctrl/⌘ + Entrée.
+  form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return;
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) form.requestSubmit();
+    else if (e.target === subject) text.focus();
+  });
+
+  /**
+   * Déconnexion ou session perdue : tout le brouillon est oublié, sans demander (la personne
+   * suivante sur cet appareil ne voit ni le texte, ni les destinataires, ni les pièces jointes).
+   */
+  function reset() {
+    $$('.rchip', comp).forEach((c) => c.remove());
+    $$('[data-recip-input]', comp).forEach((i) => (i.value = ''));
+    subject.value = '';
+    text.value = '';
+    quote.replaceChildren();
+    quote.hidden = true;
+    context = { inReplyTo: null, references: [], quoted: null, forwardOf: null };
+    files = [];
+    renderFiles();
+    $('[data-cmp-from]', comp).textContent = '';
+    closeAc();
+    if (!comp.hidden) hide();
+  }
 
   /** Ouvre l'éditeur. `to`, `cc` : [{ email, name }]. */
   async function open({ to = [], cc = [], subject: subj = '', body = '', quoted = null, title = 'Nouveau message', inReplyTo = null, references = [], forwardOf = null, focusRecipient = '' } = {}) {
@@ -526,7 +554,7 @@ export function createComposer({ app, onSessionLost }) {
     });
   }
 
-  return { open, respond, close, isOpen: () => !comp.hidden };
+  return { open, respond, close, reset, isOpen: () => !comp.hidden };
 }
 
 export { normalize };

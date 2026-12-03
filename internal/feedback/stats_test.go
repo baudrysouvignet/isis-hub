@@ -159,19 +159,19 @@ func TestStatsModules(t *testing.T) {
 	st.Record(Visit{Page: "stages", Token: b}) // rubrique avant le Hub (ordre des envois)
 	st.Record(Visit{First: true, Token: b, Class: "FIE3"})
 	st.Record(Visit{First: true, Token: c, Class: "FIE3"})
-	st.Record(Visit{Page: "tcg", Token: c})
-	st.Record(Visit{Page: "tcg"}) // sans compte : une ouverture, pas un compte
+	st.Record(Visit{Page: "notes", Token: c})
+	st.Record(Visit{Page: "notes"}) // sans compte : une ouverture, pas un compte
 	d := st.Summary().Today
 	if m := d.Mods["stages"]; m.Opens != 3 || m.Accounts != 2 {
 		t.Fatalf("Stages : %+v", d.Mods)
 	}
-	if m := d.Mods["tcg"]; m.Opens != 2 || m.Accounts != 1 {
-		t.Fatalf("TCG : %+v", d.Mods)
+	if m := d.Mods["notes"]; m.Opens != 2 || m.Accounts != 1 {
+		t.Fatalf("notes : %+v", d.Mods)
 	}
 	if d.Visits != 3 || d.Accounts != 3 || d.Classes["FIE3"] != 2 {
 		t.Fatalf("les rubriques ne comptent pas comme des visites du Hub : %+v", d)
 	}
-	want := map[string]int{"hub+stages+salaires": 1, "hub+stages": 1, "hub+tcg": 1}
+	want := map[string]int{"hub+stages+salaires": 1, "hub+stages": 1, "hub+notes": 1}
 	if len(d.Combos) != len(want) {
 		t.Fatalf("combinaisons : %v", d.Combos)
 	}
@@ -180,7 +180,7 @@ func TestStatsModules(t *testing.T) {
 			t.Fatalf("combinaisons : %v", d.Combos)
 		}
 	}
-	for _, bad := range []string{"autre", "hub"} {
+	for _, bad := range []string{"autre", "hub", "tcg"} {
 		if (Visit{Page: bad}).valid() {
 			t.Fatalf("page « %s » acceptée", bad)
 		}
@@ -217,5 +217,51 @@ func TestStatsReadsStagesOf301(t *testing.T) {
 	d := st.Summary().Today
 	if m := d.Mods["stages"]; m.Opens != 6 || m.Accounts != 3 || d.Stages != 0 {
 		t.Fatalf("reprise : %+v", d)
+	}
+}
+
+// Les bits des rubriques sont enregistrés (Masks) : la place de l'ancien TCG reste vide, et les
+// rubriques suivantes gardent leur bit.
+func TestStatsModBitsStable(t *testing.T) {
+	want := map[string]uint8{"hub": 1, "stages": 2, "salaires": 4, "notes": 16, "mails": 32}
+	for n, b := range want {
+		if got := modBit(n); got != b {
+			t.Errorf("modBit(%q) = %d, attendu %d", n, got, b)
+		}
+	}
+	if modBit("") != 0 || modBit("tcg") != 0 {
+		t.Error("la place vide ne doit correspondre à aucune rubrique")
+	}
+	if got := comboKey(1 | 8 | 16); got != "hub+notes" {
+		t.Errorf("comboKey = %q, attendu hub+notes", got)
+	}
+}
+
+// B-02 : le résumé (encodé hors du verrou) ne partage aucune map avec les compteurs qui continuent
+// d'être écrits. Sous -race, un partage fait échouer ce test ; en production, il arrêtait le serveur.
+func TestStatsSummaryIsACopy(t *testing.T) {
+	st, _ := OpenStats(t.TempDir())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 2000; i++ {
+			st.Record(Visit{First: true, Class: "FIE4", Device: "phone", Mode: "app", Token: "AAAAAAAAAAAAAAAAAAAAAA"})
+			st.Record(Visit{Token: "AAAAAAAAAAAAAAAAAAAAAA", Page: "notes"})
+		}
+	}()
+	for i := 0; i < 200; i++ {
+		sum := st.Summary()
+		for k := range sum.Today.Classes {
+			_ = k
+		}
+		for k := range sum.Today.Mods {
+			_ = k
+		}
+	}
+	<-done
+	sum := st.Summary()
+	sum.Today.Classes["FIE4"] = -1
+	if st.Summary().Today.Classes["FIE4"] == -1 {
+		t.Fatal("le résumé partage la map des classes avec les compteurs")
 	}
 }

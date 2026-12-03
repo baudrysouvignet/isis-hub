@@ -377,3 +377,50 @@ func TestMessageLimit(t *testing.T) {
 		t.Fatal("un message de plus de 64 Kio doit fermer la connexion")
 	}
 }
+
+// S-22 : le relais ne joint qu'une adresse vraiment publique, même si le DNS en rend une autre.
+func TestPublicAddr(t *testing.T) {
+	for s, want := range map[string]bool{
+		"194.57.80.10": true, "2a01:cb00::1": true,
+		"10.0.0.1": false, "127.0.0.1": false, "169.254.1.1": false, "::1": false, "fd00::1": false,
+		"100.64.0.1": false, "198.18.0.1": false, "192.0.2.1": false, "240.0.0.1": false,
+		"64:ff9b::a00:1": false, "2002:a00:1::": false, "2001:db8::1": false, "2001:0:4136::1": false,
+		"::ffff:10.0.0.1": false,
+	} {
+		if got := publicAddr(netip.MustParseAddr(s)); got != want {
+			t.Errorf("publicAddr(%s) = %v, attendu %v", s, got, want)
+		}
+	}
+}
+
+// S-08 : un WebSocket qui ne fait que répondre aux pings, sans aucun paquet Wisp, est fermé ; un
+// paquet Wisp le garde ouvert.
+func TestQuietWebSocketClosed(t *testing.T) {
+	srv := newRelay(t, echo(t), func(c *Config) { c.QuietTimeout = 300 * time.Millisecond })
+	c, _ := dialWS(t, srv, origin(srv))
+	c.read(t) // CONTINUE initial
+	start := time.Now()
+	if kind, _, _ := c.read(t); kind != 0xFF {
+		t.Fatal("un WebSocket muet doit être fermé")
+	}
+	if d := time.Since(start); d < 250*time.Millisecond {
+		t.Fatalf("fermé trop tôt : %v", d)
+	}
+}
+
+// S-07 : un visiteur ne peut pas multiplier le plafond de connexions en ouvrant plusieurs WebSockets.
+func TestConnectsPerVisitor(t *testing.T) {
+	r := New(Config{Targets: []string{"portail.test:443"}})
+	if r.cfg.ConnectsPerIP != 1200 {
+		t.Fatalf("plafond par visiteur : %d", r.cfg.ConnectsPerIP)
+	}
+	for i := 0; i < 1200; i++ {
+		r.connects.Allow("192.0.2.1")
+	}
+	if r.connects.Allow("192.0.2.1") {
+		t.Fatal("au-delà de 1200 connexions par minute, un visiteur est freiné")
+	}
+	if !r.connects.Allow("198.51.100.7") {
+		t.Fatal("un autre visiteur ne doit pas être freiné")
+	}
+}

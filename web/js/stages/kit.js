@@ -1,6 +1,6 @@
 // Rubrique Stages et volet Offres : pictogrammes, logos et libellés communs.
 
-import { h } from '../core/dom.js';
+import { h, icon } from '../core/dom.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 // Pictogrammes propres à la rubrique (secteurs, lieux, contacts) : « C… » trace un cercle.
@@ -89,3 +89,74 @@ export const AWAY = {
   monde: { label: 'À l’étranger', icon: 'globe' },
   inconnu: { label: 'Lieu non renseigné', icon: 'question' },
 };
+
+// ---------------------------------------------------------------- zones de la carte
+// Zone : { kind: 'fr' } | { kind: 'reg', code } | { kind: 'dep', code } | { kind: 'place', id, dep, reg }
+// | { kind: 'away', code } (outre-mer, étranger, lieu non renseigné).
+
+/** Ce que montre la carte pour une zone : une ville dans son département, hors métropole la France. */
+export const mapLevel = (z) => (z.kind === 'place' ? { kind: 'dep', code: z.dep } : z.kind === 'away' ? { kind: 'fr' } : z);
+
+/**
+ * Navigation dans la carte, commune aux stages des anciens et aux offres : nom d'une zone, zone du
+ * dessus, fil d'Ariane. `geo()` : régions et départements (chargés à la demande) ; `placeOf(id)` :
+ * une ville.
+ */
+export function zoneNav(geo, placeOf) {
+  let seen = null;
+  let maps = { dep: new Map(), reg: new Map() };
+  const lookup = () => {
+    const g = geo();
+    if (g && g !== seen) {
+      seen = g;
+      maps = { dep: new Map(g.DEPTS.map((d) => [d.c, d])), reg: new Map(g.REGIONS.map((r) => [r.c, r])) };
+    }
+    return maps;
+  };
+  const dep = (code) => lookup().dep.get(code);
+  const reg = (code) => lookup().reg.get(code);
+
+  function name(z) {
+    if (z.kind === 'reg') return reg(z.code)?.n ?? '';
+    if (z.kind === 'dep') return `${dep(z.code)?.n ?? ''} (${z.code})`;
+    if (z.kind === 'place') return placeOf(z.id)?.n ?? '';
+    if (z.kind === 'away') return AWAY[z.code].label;
+    return 'Toute la France';
+  }
+
+  /** La zone du dessus (ville → département → région → France), ou null en France. */
+  function parent(z) {
+    if (z.kind === 'place') return { kind: 'dep', code: z.dep };
+    if (z.kind === 'dep') return { kind: 'reg', code: dep(z.code)?.r };
+    if (z.kind === 'reg' || z.kind === 'away') return { kind: 'fr' };
+    return null;
+  }
+
+  /** Fil d'Ariane de z : [bouton « Remonter » (ou pictogramme de la carte), liste]. go(zone) : y aller. */
+  function crumbs(z, go) {
+    const trail = [{ label: 'France', zone: { kind: 'fr' } }];
+    if (z.kind === 'away') trail.push({ label: AWAY[z.code].label, zone: z });
+    const r = z.kind === 'reg' ? z.code : z.kind === 'dep' ? dep(z.code)?.r : z.kind === 'place' ? z.reg : null;
+    const d = z.kind === 'dep' ? z.code : z.kind === 'place' ? z.dep : null;
+    if (r) trail.push({ label: reg(r)?.n ?? '', zone: { kind: 'reg', code: r } });
+    if (d) trail.push({ label: dep(d)?.n ?? '', zone: { kind: 'dep', code: d } });
+    if (z.kind === 'place') trail.push({ label: placeOf(z.id)?.n ?? '', zone: z });
+    const list = h('ol.stg-crumbs-l');
+    trail.forEach((t, i) => {
+      const here = i === trail.length - 1;
+      list.append(
+        h(
+          'li',
+          {},
+          here
+            ? h('span.stg-crumb.is-here', { text: t.label, attrs: { 'aria-current': 'location' } })
+            : h('button.stg-crumb', { type: 'button', text: t.label, on: { click: () => go(t.zone) } }),
+        ),
+      );
+    });
+    const back = h('button.icon-btn.stg-crumbs-back', { type: 'button', attrs: { 'aria-label': 'Remonter d’un niveau' }, on: { click: () => go(parent(z)) } }, icon('back', 'ic ic--sm'));
+    return [trail.length > 1 ? back : sic('map'), list];
+  }
+
+  return { dep, reg, deps: () => lookup().dep, name, parent, crumbs };
+}
