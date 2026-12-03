@@ -234,7 +234,6 @@ const login = createLogin({
       show('promo');
     }
   },
-  onTransparency: () => transparency.open(),
 });
 
 const promo = createPromo({
@@ -678,7 +677,7 @@ async function logout() {
 
 // ------------------------------------------------------------ Transparence
 
-const transparency = setupTransparency({ sessionPlace: () => vault.place, syncId: UD.syncId, infinite: () => infinite.enabled() });
+const transparency = setupTransparency({ sessionPlace: () => vault.place, syncId: UD.syncId });
 // « Quitter le TCG » (Transparence) : les données de jeu de l'étudiant sont effacées du serveur.
 $$('[data-tcg-leave]').forEach((b) =>
   b.addEventListener('click', async () => {
@@ -716,10 +715,7 @@ setupFeedback({
   version: () => versionText,
 });
 $$('[data-open-transparence]').forEach((b) => b.addEventListener('click', () => transparency.open()));
-versionLabel().then((label) => {
-  versionText = label;
-  login.setVersion(label);
-});
+versionLabel().then((label) => (versionText = label));
 
 // Échap ferme le calque le plus haut.
 document.addEventListener('keydown', (e) => {

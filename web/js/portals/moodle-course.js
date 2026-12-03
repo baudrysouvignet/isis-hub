@@ -386,6 +386,8 @@ const nameFromUrl = (u) => {
 };
 
 const MAX_FILE = 150 * 1024 * 1024;
+// Un gros PDF de cours passe tout entier par le tunnel chiffré : 30 s n'y suffisent pas toujours.
+const FILE_TIMEOUT_MS = 180_000;
 
 /**
  * Télécharge un fichier de Moodle par le tunnel. `ref` : { cmid } (ressource « Fichier »),
@@ -398,7 +400,7 @@ export async function fetchFile(ref) {
   else url = moodleUrl(ref.url);
   if (!url) throw new Error('adresse refusée');
   await ensureSession();
-  const res = await http(url);
+  const res = await http(url, { timeout: FILE_TIMEOUT_MS });
   const path = await loginCheck(res);
   if (!res.ok) throw new Error(`Moodle répond ${res.status}`);
   if (!path.startsWith('/pluginfile.php') && !path.startsWith('/mod/folder/download_folder.php') && !path.startsWith('/draftfile.php')) {

@@ -288,11 +288,15 @@ pas été modifiée, c'est celle de `web/data/classes.json` qui s'applique.
 ## Stages
 
 Rubrique **Stages**, deuxième onglet de la bascule de l'en-tête (*Hub* / *Stages*). Elle montre
-tous les stages des étudiants d'ISIS : une carte de France (région, puis département, puis ville),
-une liste, une recherche (structure, ville, mission, personne) et des filtres (« Comme moi », niveau,
-année, promo, secteur, statut, durée, gratifiés, avec contact). Chaque structure a sa fiche : les
-étudiants passés là et leurs sujets, les maîtres de stage et contacts RH **avec leurs adresses
-e-mail**, l'adresse, le site et le standard.
+les stages faits par les étudiants d'ISIS, **anonymes** : une carte de France (région, puis
+département, puis ville), une liste, une recherche (structure, ville, mission, contact) et des filtres
+(« Comme moi », niveau, année, promo, secteur, statut, durée, gratifiés, avec contact). Chaque
+structure a sa fiche : les stages faits là (sujet, niveau, année, durée), les maîtres de stage et
+contacts RH **avec leurs adresses e-mail**, l'adresse, le site et le standard.
+
+- **Aucun nom d'étudiant.** Un fichier qui en contient encore (clé `et`) est accepté, mais les noms
+  sont effacés dès le dépôt : jamais écrits sur le disque, servis ni rendus par l'export. Un ancien
+  fichier qui en gardait est nettoyé au démarrage du serveur.
 
 - **Fermée par défaut.** Tant que l'administration ne l'ouvre pas, pas d'onglet. Dans `/admin`,
   *Carrière*, *Stages* : déposer le fichier JSON, vérifier
@@ -324,7 +328,7 @@ e-mail**, l'adresse, le site et le standard.
                   "w": "www.site.fr", "t": "05 …", "s": "Santé", "st": "Hôpital public", "naf": "…",
                   "k": ["s…"], "paid": 1, "n0": 2, "variants": [], "sites": [], "also": [] }],
   "stages":    [{ "id": "s…", "e": "c…", "pr": 2028, "f": 3, "au": 2025, "d": "2026-04", "wk": 8,
-                  "mi": "mission", "et": "Prénom NOM", "tu": "p…", "rh": "p…", "db": "2026-04-27", "df": "2026-06-19", "g": 1 }],
+                  "mi": "mission", "tu": "p…", "rh": "p…", "db": "2026-04-27", "df": "2026-06-19", "g": 1 }],
   "contacts":  [{ "id": "p…", "civ": "M.", "n": "Prénom NOM", "role": "fonction", "mail": "…", "old": [],
                   "generic": false, "chk": false, "kinds": ["maitre", "rh"], "last": "2026-04" }]
 }
@@ -709,8 +713,8 @@ compte est rangé sous l'empreinte de l'identifiant et, quand la page du Hub l'a
 messagerie, sous celle de l'adresse étudiante (`internal/tcg/move.go`). Le nouveau site retrouvera
 donc un compte par cette adresse, ou par un **code de récupération** (125 bits tirés au hasard),
 créé après validation par le CAS. Le serveur garde son empreinte (pour le reconnaître) et une copie
-chiffrée avec la clé du jeu : le joueur le revoit quand il veut (menu de l'avatar › *Code de
-récupération TCG*, toujours après un ticket CAS neuf), et rien ne vient du mot de passe. Sur le
+chiffrée avec la clé du jeu : le joueur le revoit quand il veut (menu de l'avatar › *Sécurité* ›
+*Code de récupération TCG*, toujours après un ticket CAS neuf), et rien ne vient du mot de passe. Sur le
 nouveau site, « Souhaitez-vous lier un compte existant ? » prendra ce code, puis le joueur y choisira
 un identifiant et un mot de passe. L'onglet *Cartes TCG* de l'administration compte les comptes retrouvables (des totaux, jamais
 qui) et choisit la phase :

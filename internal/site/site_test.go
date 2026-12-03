@@ -39,7 +39,7 @@ func get(s *Site, path string, header ...string) *httptest.ResponseRecorder {
 func TestSecurityHeaders(t *testing.T) {
 	rec := get(testSite(t), "/")
 	csp := rec.Header().Get("Content-Security-Policy")
-	for _, want := range []string{"default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "connect-src 'self' wss://hub.exemple.fr", "frame-ancestors 'none'", "require-trusted-types-for 'script'"} {
+	for _, want := range []string{"default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "connect-src 'self' wss://hub.exemple.fr", "frame-ancestors 'none'", "require-trusted-types-for 'script'", "worker-src 'self'", "trusted-types hub-mail-parser hub-pdf"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP sans %q : %s", want, csp)
 		}

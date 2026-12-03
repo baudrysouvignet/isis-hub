@@ -293,12 +293,14 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
 
   function fileRow({ name, ext, size, load, sub }, small = false, fresh = false) {
     const e = ext || extOf(name);
-    const canView = PREVIEW.has(e);
+    // Type inconnu (l'icône de Moodle ne le dit pas) : on l'ouvre quand même, et ses premiers octets
+    // décident (aperçu d'un PDF ou d'une image, sinon téléchargement).
+    const canView = PREVIEW.has(e) || !e;
     const t = h('span.mc-it-t', {}, h('b', {}, name, fresh ? newTag() : null));
     const meta = sub ?? [e ? e.toUpperCase() : 'Fichier', fSize(size)].filter(Boolean).join(' · ');
     if (!small || meta) t.append(h('span', { text: meta }));
     const main = h('button.mc-file', { type: 'button', class: small ? 'mc-file--sm' : '', attrs: { 'aria-label': `${canView ? 'Ouvrir' : 'Télécharger'} ${name}${size ? `, ${fSize(size)}` : ''}` } }, fxBadge(e), t, icon(canView ? 'eye' : 'download', 'ic ic--sm mc-dl'));
-    refs.set(main, { name, ext: e, size, load, view: canView });
+    refs.set(main, { name, ext: e, size, load, view: canView, guess: !e });
     if (!canView) return main;
     const dl = h('button.icon-btn.mc-dlbtn', { type: 'button', attrs: { 'aria-label': `Télécharger ${name}` } }, icon('download', 'ic ic--sm'));
     refs.set(dl, { name, ext: e, size, load, view: false });
@@ -308,7 +310,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   function openFile(btn) {
     const ref = refs.get(btn);
     if (!ref) return;
-    if (ref.view) viewer.viewFile({ name: ref.name, size: ref.size, load: ref.load });
+    if (ref.view) viewer.viewFile({ name: ref.name, size: ref.size, load: ref.load, orDownload: ref.guess });
     else viewer.downloadFile({ name: ref.name, load: ref.load }, btn);
   }
 
@@ -1401,7 +1403,8 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       e.preventDefault();
       const name = rf.dataset.mcFileName || 'fichier';
       const load = () => MC.fetchFile({ url: rf.dataset.mcFile, name });
-      if (PREVIEW.has(extOf(name))) viewer.viewFile({ name, load });
+      const ext = extOf(name);
+      if (PREVIEW.has(ext) || !ext) viewer.viewFile({ name, load, orDownload: !ext });
       else viewer.downloadFile({ name, load }, rf);
       return;
     }

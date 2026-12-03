@@ -25,13 +25,13 @@ const ix = {
     { id: 'c5', n: 'Polytechnique Montréal', m: 'PM', c: 5, p: 'abroad:montreal', s: 'Enseignement', k: ['s7'], paid: 0, variants: [], sites: [], also: [] },
   ],
   stages: [
-    { id: 's1', e: 'c1', pr: 2028, f: 3, au: 2025, d: '2026-04', wk: 8, mi: 'Catalogue des examens d’IRM', et: 'Léa Martin', tu: 'p1', rh: 'p2' },
-    { id: 's2', e: 'c1', pr: 2027, f: 3, au: 2024, d: '2025-04', wk: 8, mi: '', et: 'Hugo Bernard', tu: 'p1' },
-    { id: 's3', e: 'c1', pr: 2030, f: 1, au: 2025, d: '2026-05', wk: 4, mi: 'Maintenance informatique', et: 'Emma Petit' },
-    { id: 's4', e: 'c2', pr: 2026, f: 5, au: 2025, d: '2026-02', wk: 24, mi: 'Data analyst supply chain', et: 'Inès Garcia', tu: 'p3' },
-    { id: 's5', e: 'c3', pr: 2027, f: 4, au: 2025, d: '2026-04', wk: 12, mi: 'Qualité des données', et: 'Tom Roux' },
-    { id: 's6', e: 'c4', pr: 2026, f: 4, au: 2024, d: '2025-05', wk: 10, mi: 'Analyse de données', et: 'Zoé Laurent', rh: 'p4' },
-    { id: 's7', e: 'c5', pr: 2026, f: 5, au: 2025, d: '2026-02', wk: 20, mi: 'Recherche en IA', et: 'Nina Faure' },
+    { id: 's1', e: 'c1', pr: 2028, f: 3, au: 2025, d: '2026-04', wk: 8, mi: 'Catalogue des examens d’IRM', tu: 'p1', rh: 'p2' },
+    { id: 's2', e: 'c1', pr: 2027, f: 3, au: 2024, d: '2025-04', wk: 8, mi: '', tu: 'p1' },
+    { id: 's3', e: 'c1', pr: 2030, f: 1, au: 2025, d: '2026-05', wk: 4, mi: 'Maintenance informatique' },
+    { id: 's4', e: 'c2', pr: 2026, f: 5, au: 2025, d: '2026-02', wk: 24, mi: 'Data analyst supply chain', tu: 'p3' },
+    { id: 's5', e: 'c3', pr: 2027, f: 4, au: 2025, d: '2026-04', wk: 12, mi: 'Qualité des données' },
+    { id: 's6', e: 'c4', pr: 2026, f: 4, au: 2024, d: '2025-05', wk: 10, mi: 'Analyse de données', rh: 'p4' },
+    { id: 's7', e: 'c5', pr: 2026, f: 5, au: 2025, d: '2026-02', wk: 20, mi: 'Recherche en IA' },
   ],
   contacts: [
     { id: 'p1', civ: 'M.', n: 'Paul Durand', role: 'Ingénieur', hm: true, kinds: ['maitre'], last: '2026-04' },
@@ -88,7 +88,7 @@ test('stages : pages de 12 structures, sans « tout afficher »', () => {
   const many = structuredClone(ix);
   for (let i = 0; i < 30; i++) {
     many.companies.push({ id: `x${i}`, n: `Structure ${i}`, m: 'S', c: 0, p: 'fr:81065', s: 'Autre', st: '', k: [`t${i}`], paid: 0, variants: [], sites: [], also: [] });
-    many.stages.push({ id: `t${i}`, e: `x${i}`, f: 1, au: 2025, d: '2026-01', wk: 4, et: `Élève ${i}` });
+    many.stages.push({ id: `t${i}`, e: `x${i}`, f: 1, au: 2025, d: '2026-01', wk: 4 });
   }
   const m = createModel(many, geo);
   const p0 = m.search(blank(), { kind: 'fr' });

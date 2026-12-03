@@ -45,7 +45,7 @@ export function createModel(ix, geo = { DEPTS: [], REGIONS: [] }) {
   const coText = new Map(ix.companies.map((c) => [c.id, `${fold([c.n, ...(c.variants || []), c.s, c.st, c.naf, ...(c.sites || [])].join(' '))} ${placeText(PLACE.get(c.p))}`]));
   const stText = new Map(
     ix.stages.map((s) => {
-      const people = [s.et, CT.get(s.tu)?.n, CT.get(s.tu)?.role, CT.get(s.rh)?.n, CT.get(s.rh)?.role];
+      const people = [CT.get(s.tu)?.n, CT.get(s.tu)?.role, CT.get(s.rh)?.n, CT.get(s.rh)?.role];
       return [s.id, fold([s.mi, s.th, ...people].filter(Boolean).join(' '))];
     }),
   );

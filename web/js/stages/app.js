@@ -1,6 +1,7 @@
-// Rubrique Stages d'ISIS Hub : tous les stages des étudiants d'ISIS, sur une carte de France (région,
-// département, ville), en liste, avec une recherche et des filtres. Une fiche par structure : les
-// étudiants passés là et leurs sujets, les maîtres de stage et les contacts RH, avec leurs adresses.
+// Rubrique Stages d'ISIS Hub : les stages faits par les étudiants d'ISIS, sur une carte de France
+// (région, département, ville), en liste, avec une recherche et des filtres. Une fiche par structure :
+// les stages faits là (sujets, périodes, niveaux), les maîtres de stage et les contacts RH, avec
+// leurs adresses. Anonyme : aucun nom d'étudiant (le serveur les efface dès le dépôt).
 //
 // Fermée tant que l'administration ne l'ouvre pas. Les données ne viennent que du serveur, à une
 // session ouverte par un ticket CAS : l'index (recherche, carte) n'a aucune adresse e-mail, les
@@ -612,12 +613,13 @@ export function createStages(o) {
       { data: { stgContacts: '' } },
       h('div.sheet-section-head', {}, h('h3', { text: `Contacts (${people.length})` })),
       people.length ? h('ul.stg-people', {}, ...people) : h('p.hint', { text: 'Aucun contact dans les fiches de cette structure.' }),
-      people.length ? h('p.hint.stg-contact-note', {}, sic('shield', 'ic ic--xs'), 'Écris au nom d’ISIS avec ta boîte de l’université, en citant l’étudiant qui t’a précédé.') : null,
+      people.length ? h('p.hint.stg-contact-note', {}, sic('shield', 'ic ic--xs'), 'Écris avec ta boîte de l’université : dis que tu es à ISIS et que des étudiants de l’école y ont déjà fait leur stage.') : null,
     );
   }
 
+  /** Un stage : son sujet d'abord, puis le niveau, l'année, la durée (jamais qui l'a fait). */
   function stageEl(s, d) {
-    const head = [s.au ? yearLabel(s.au) : null, s.f ? `FIE ${s.f}` : null, s.wk ? `${s.wk} sem.` : null, s.d ? `dès ${monthLabel(s.d)}` : null].filter(Boolean).join(' · ');
+    const head = [s.wk ? plural(s.wk, 'semaine') : null, s.d ? `dès ${monthLabel(s.d)}` : null, s.g ? 'gratifié' : null].filter(Boolean).join(' · ');
     const sub = subject(s.mi);
     return h(
       'li',
@@ -625,17 +627,30 @@ export function createStages(o) {
       h(
         'button.stg-stage',
         { type: 'button', data: { stgStage: s.id }, on: { click: () => openStage(s.id, d) } },
-        h('span.avatar.stg-st-av', { text: initials(s.et), attrs: { 'aria-hidden': 'true' } }),
+        h('span.stg-st-badge', { attrs: { 'aria-hidden': 'true' } }, h('b', { text: s.f ? `FIE ${s.f}` : 'Stage' }), s.au ? h('small', { text: yearLabel(s.au) }) : null),
         h(
           'span.stg-st-main',
           {},
-          h('span.stg-st-who', {}, h('b', { text: s.et || 'Étudiant non renseigné' }), h('span.stg-st-head', { text: head })),
-          sub ? h('span.stg-st-mi', { text: sub }) : h('span.stg-st-mi.is-empty', { text: 'Sujet non décrit' }),
+          sub ? h('b.stg-st-mi', { text: sub }) : h('b.stg-st-mi.is-empty', { text: 'Sujet non décrit' }),
+          head ? h('span.stg-st-head', { text: head }) : null,
           s.tutor ? h('span.stg-st-tut', {}, icon('user', 'ic ic--xs'), `Maître de stage : ${s.tutor}`) : null,
         ),
         icon('chevRight', 'ic ic--sm stg-st-go'),
       ),
     );
+  }
+
+  /** En un coup d'œil : combien de stages, depuis quand, gratifiés, quelle durée. */
+  function summaryEl(d) {
+    const years = d.stages.map((s) => s.au).filter(Boolean).sort();
+    const weeks = d.stages.map((s) => s.wk).filter(Boolean).sort((a, b) => a - b);
+    const chips = [
+      [sic('layers', 'ic ic--xs'), plural(d.k.length, 'stage')],
+      years.length ? [sic('cal', 'ic ic--xs'), years[0] === years.at(-1) ? yearLabel(years[0]) : `${yearLabel(years[0])} → ${yearLabel(years.at(-1))}`] : null,
+      weeks.length ? [sic('clock', 'ic ic--xs'), `${weeks[Math.floor(weeks.length / 2)]} semaines en général`] : null,
+      [sic('coin', 'ic ic--xs'), d.paid ? `${d.paid} gratifié${d.paid > 1 ? 's' : ''}` : 'gratification non indiquée'],
+    ].filter(Boolean);
+    return h('ul.stg-summary', { attrs: { 'aria-label': 'En bref' } }, ...chips.map(([ic, text]) => h('li', {}, ic, h('span', { text }))));
   }
 
   function setHead(d) {
@@ -662,11 +677,12 @@ export function createStages(o) {
     info.push(h('li', {}, sic('coin'), h('span', { text: d.paid ? `${d.paid} stage${d.paid > 1 ? 's' : ''} gratifié${d.paid > 1 ? 's' : ''} sur ${d.k.length}` : `Aucun des ${plural(d.k.length, 'stage')} n’indique de gratification` })));
     const full = contacts.get(id) ?? null;
     const body = [
+      summaryEl(d),
       h(
         'section.sheet-section',
         {},
-        h('div.sheet-section-head', {}, h('h3', { text: `Étudiants passés ici (${d.k.length})` })),
-        h('p.hint', { text: matched.length < d.stages.length ? `${plural(matched.length, 'stage correspond', 'stages correspondent')} à ta recherche, les autres sont plus bas. Clique sur un sujet pour la fiche complète.` : 'Clique sur un sujet pour la fiche complète : maître de stage, dates, missions.' }),
+        h('div.sheet-section-head', {}, h('h3', { text: `Les stages faits ici (${d.k.length})` })),
+        h('p.hint', { text: matched.length < d.stages.length ? `${plural(matched.length, 'stage correspond', 'stages correspondent')} à ta recherche, les autres sont plus bas. Touche un stage pour sa fiche complète.` : 'Touche un stage pour sa fiche complète : dates, missions, maître de stage.' }),
         h('ol.stg-stages', {}, ...matched.map((s) => stageEl(s, d))),
         others.length ? h('details.stg-more', {}, h('summary', { text: `Les ${plural(others.length, 'autre stage', 'autres stages')} de cette structure` }), h('ol.stg-stages', {}, ...others.map((s) => stageEl(s, d)))) : null,
       ),
@@ -717,7 +733,7 @@ export function createStages(o) {
       h(
         'section.sheet-section.stg-s-stage',
         {},
-        h('div.stg-stage-who', {}, h('span.avatar', { text: initials(s.et), attrs: { 'aria-hidden': 'true' } }), h('div', {}, h('h3', { text: s.et || 'Étudiant non renseigné', attrs: { tabindex: '-1' } }), h('p.hint', { text: `Stagiaire chez ${d.n}` }))),
+        h('div.stg-stage-who', {}, h('span.stg-st-badge', { attrs: { 'aria-hidden': 'true' } }, h('b', { text: s.f ? `FIE ${s.f}` : 'Stage' }), s.au ? h('small', { text: yearLabel(s.au) }) : null), h('div', {}, h('h3', { text: subject(s.mi) || `Stage chez ${d.n}`, attrs: { tabindex: '-1' } }), h('p.hint', { text: `Stage chez ${d.n}` }))),
         h('dl.stg-facts', {}, ...facts),
       ),
       h(

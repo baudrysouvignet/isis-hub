@@ -1,8 +1,10 @@
-// Package stages : la rubrique Stages d'ISIS Hub, tous les stages des étudiants d'ISIS (structures,
-// lieux, sujets, maîtres de stage et contacts RH), déposés par l'administration au format JSON.
+// Package stages : la rubrique Stages d'ISIS Hub, les stages faits par les étudiants d'ISIS
+// (structures, lieux, sujets, périodes, maîtres de stage et contacts RH), déposés par
+// l'administration au format JSON. Anonymes : le nom de l'étudiant, s'il est dans le fichier, est
+// effacé dès le dépôt (Dataset.anonymize) et n'est jamais gardé ni servi.
 //
-// Ce sont des données personnelles (noms des étudiants, contacts des structures) : elles ne sont
-// servies qu'à une session ouverte par un ticket CAS que le serveur fait valider par l'université.
+// Les contacts des structures sont des données personnelles : ils ne sont servis qu'à une session
+// ouverte par un ticket CAS que le serveur fait valider par l'université.
 // La recherche (index) ne contient aucune adresse e-mail ; les contacts d'une structure viennent
 // d'un second appel, un par fiche ouverte. Rien n'est gardé sur qui consulte, ni sur ce qu'il
 // ouvre : seule la fréquentation de la rubrique est comptée, anonymement (comme celle du Hub).
@@ -93,7 +95,7 @@ type Stage struct {
 	Wk int    `json:"wk,omitempty"` // durée en semaines
 	Mi string `json:"mi,omitempty"` // mission
 	Th string `json:"th,omitempty"` // thème
-	Et string `json:"et"`           // étudiant (prénom et nom)
+	Et string `json:"et,omitempty"` // nom de l'étudiant : accepté au dépôt, aussitôt effacé (anonymize)
 	Tu string `json:"tu,omitempty"` // maître de stage (Contact.ID)
 	Rh string `json:"rh,omitempty"` // responsable / RH (Contact.ID)
 	Ob bool   `json:"ob,omitempty"` // stage obligatoire
@@ -291,16 +293,11 @@ func (d *Dataset) Validate() error {
 			return fmt.Errorf("%s : contact absent de contacts", at)
 		case s.G != 0 && s.G != 1:
 			return fmt.Errorf("%s : g vaut 0 ou 1", at)
-		case strings.TrimSpace(s.Et) == "":
-			return fmt.Errorf("%s : nom de l'étudiant vide", at)
 		}
 		if err := text(at+".mi", s.Mi, 3000, true); err != nil {
 			return err
 		}
 		if err := text(at+".th", s.Th, 1000, true); err != nil {
-			return err
-		}
-		if err := text(at+".et", s.Et, 120, false); err != nil {
 			return err
 		}
 		stageOf[s.ID] = s.E
@@ -325,6 +322,18 @@ func (d *Dataset) Validate() error {
 		return errors.New("chaque stage doit figurer une fois dans la liste k de sa structure")
 	}
 	return nil
+}
+
+// anonymize efface le nom des étudiants : les stages restent, sans dire qui les a faits. Rend vrai
+// s'il y avait des noms.
+func (d *Dataset) anonymize() bool {
+	had := false
+	for i := range d.Stages {
+		if d.Stages[i].Et != "" {
+			d.Stages[i].Et, had = "", true
+		}
+	}
+	return had
 }
 
 // Index : ce que reçoit la page pour chercher et dessiner la carte, sans aucune adresse e-mail :

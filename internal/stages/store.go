@@ -84,8 +84,19 @@ func Open(dir string) (*Store, error) {
 		if err := json.Unmarshal(b, &d); err != nil {
 			return nil, err
 		}
+		// Fichier d'avant l'anonymisation : les noms sont effacés du disque dès le démarrage.
+		named := d.anonymize()
 		if err := d.Validate(); err != nil {
 			return nil, err
+		}
+		if named {
+			clean, err := json.Marshal(&d)
+			if err != nil {
+				return nil, err
+			}
+			if err := writeAtomic(filepath.Join(dir, dataFile), clean); err != nil {
+				return nil, err
+			}
 		}
 		s.install(&d)
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -164,6 +175,7 @@ func (s *Store) saveState() error {
 
 // Put installe un nouveau fichier (déjà décodé) après l'avoir validé.
 func (s *Store) Put(d *Dataset) error {
+	d.anonymize() // le nom des étudiants n'est jamais gardé
 	if err := d.Validate(); err != nil {
 		return err
 	}

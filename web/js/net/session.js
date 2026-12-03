@@ -161,7 +161,7 @@ export function createClient({ raw, jar, allowedHosts, maxRedirects = 15 }) {
       const since = jar.tick; // départ de la requête : sa réponse ne remplace rien de plus récent
       // idempotent : la requête peut être rejouée sans effet de bord (lecture), voir engine.js.
       const idempotent = method === 'GET' || method === 'HEAD' || Boolean(init.idempotent);
-      const res = await raw(target.href, { method, body, idempotent, headers: cookie ? { ...headers, Cookie: cookie } : headers });
+      const res = await raw(target.href, { method, body, idempotent, timeout: init.timeout, headers: cookie ? { ...headers, Cookie: cookie } : headers });
       jar.store(target, res.setCookies, since);
 
       // redirect: 'manual' : on rend la redirection elle-même (ticket CAS, à ne pas suivre).

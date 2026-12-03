@@ -319,6 +319,16 @@ button.rfile-main:hover, .rfile-dl:hover { background: var(--hover); }
 .att-body { display: grid; place-items: center; gap: 10px; min-height: 240px; }
 .att-img { max-width: 100%; max-height: 72dvh; border-radius: 12px; object-fit: contain; background: var(--sunken); }
 .att-pdf { width: 100%; height: 72dvh; border: 0; border-radius: 12px; background: var(--sunken); }
+/* PDF dessiné par PDF.js (pdfview.js) : les pages l'une sous l'autre, à la largeur de la fenêtre. */
+.att-pdfv {
+  width: 100%; height: 72dvh; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  display: grid; align-content: start; gap: 10px; padding: 10px; border-radius: 12px; background: var(--sunken);
+}
+.att-pdfv:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.att-pdfv > .cs-none { align-self: center; justify-self: center; margin-top: 30%; }
+.att-page { width: 100%; aspect-ratio: var(--page-ratio, 210 / 297); border-radius: 4px; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); overflow: hidden; }
+.att-page canvas { display: block; width: 100%; height: 100%; }
+.att-page-err { display: grid; place-items: center; height: 100%; margin: 0; color: #6F6C64; font: 500 13px/1.4 var(--font); }
 
 /* Règles et étiquettes */
 .tag-list, .tag-pick, .rule-list { display: grid; gap: 8px; margin: 10px 0 12px; }
@@ -1558,6 +1568,13 @@ dialog.launch:not([open]) { display: none; }
   animation: laFloat 3.6s ease-in-out infinite;
 }
 .la-pill-dot { width: 8px; height: 8px; border-radius: 50%; background: #3B2A00; box-shadow: 0 0 0 3px rgba(59, 42, 0, .18); }
+/* Écran « nouvelle version » 3.3.0 : un PDF de cours et ses pages (CSS seulement) */
+.la-pdf { position: absolute; inset: 0; }
+.la-pdf-page { position: absolute; left: 50%; top: 0; width: 150px; height: 108px; translate: -50% 0; border-radius: 10px; background: #fff; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .45); }
+.la-pdf-page--1 { display: grid; align-content: start; gap: 7px; padding: 12px 14px; rotate: -3deg; }
+.la-pdf-page--1 .la-tag { justify-self: start; }
+.la-pdf-page--2 { translate: -36% 6px; rotate: 4deg; background: rgba(255, 255, 255, .7); }
+.la-pdf-page--3 { translate: -22% 12px; rotate: 9deg; background: rgba(255, 255, 255, .4); }
 /* Écran « nouvelle version » 2.4.0 : le Hub en clair et en sombre, et l'interrupteur (CSS seulement) */
 .la-theme { position: absolute; inset: 0; }
 .la-th {

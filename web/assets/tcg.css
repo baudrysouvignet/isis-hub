@@ -2189,10 +2189,9 @@ html:not(.tcg-veil) .tc-art .tc-vid { transition: filter .35s ease; }
 .tad-top .tad-sub { display: flex; align-items: center; gap: 8px; }
 .tad-top-l { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
 
-/* « Retour au Hub » dans le menu du compte : seulement dans le jeu, où il remplace le lien TCG. */
+/* « Retour au Hub » dans le menu du compte : seulement dans le jeu. */
 .menu-item--hub { display: none; }
 .app.is-tcg .menu-item--hub { display: flex; }
-.app.is-tcg .menu-item--tcg { display: none; }
 .tad-withdrawn-at { display: block; margin-top: 2px; opacity: .75; font-size: 12px; }
 
 /* Écran de secours d'une page qui n'a pas pu s'afficher : le détail technique, pour un signalement. */

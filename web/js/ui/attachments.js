@@ -9,6 +9,7 @@ import { $, h, icon, toast } from '../core/dom.js';
 import * as mail from '../portals/mail.js';
 import { modal } from './layout.js';
 import { kb, sniff, safeName, viewable, inlinePdf } from '../portals/files.js';
+import { showPdf } from './pdfview.js';
 
 export { kb, viewable };
 
@@ -28,18 +29,20 @@ function makeViewer() {
     urls.forEach((u) => URL.revokeObjectURL(u));
     urls = [];
   };
-  const sheet = modal(dialog, { onClose: () => (body.replaceChildren(), revoke()) });
+  let pdf = null; // PDF affiché par PDF.js (pdfview.js)
+  let seq = 0; // fichier en cours d'ouverture : un plus récent l'emporte
+  const closePdf = () => {
+    pdf?.destroy();
+    pdf = null;
+  };
+  const sheet = modal(dialog, { onClose: () => (seq++, closePdf(), body.replaceChildren(), revoke()) });
 
   async function bytesOf(m, a) {
     if (a.size > MAX) throw new Error('pièce jointe trop lourde pour être ouverte ici (25 Mo au plus)');
     return mail.partBytes(m, a.part);
   }
 
-  function blobUrl(bytes, type) {
-    const u = URL.createObjectURL(new Blob([bytes], { type }));
-    urls.push(u);
-    return u;
-  }
+  const keep = (u) => (urls.push(u), u);
 
   /** Enregistre des octets sous un type neutre et un nom nettoyé : jamais ouverts par la page. */
   function save(bytes, name) {
@@ -68,51 +71,77 @@ function makeViewer() {
     }
   }
 
-  /** Aperçu dans le Hub (images et PDF reconnus à leurs premiers octets), sinon proposé au téléchargement. */
-  async function viewFile({ name, size, load }) {
+  /**
+   * Aperçu dans le Hub (images et PDF reconnus à leurs premiers octets), sinon proposé au
+   * téléchargement ; `orDownload` : type inconnu d'avance, un autre fichier est alors téléchargé.
+   */
+  async function viewFile({ name, size, load, orDownload = false }) {
+    const ticket = ++seq;
+    closePdf();
     revoke();
+    const meta = $('[data-att-meta]', dialog);
     $('[data-att-title]', dialog).textContent = name;
-    $('[data-att-meta]', dialog).textContent = size ? kb(size) : '';
+    meta.textContent = size ? kb(size) : '';
     body.replaceChildren(h('p.cs-none', {}, h('span.spinner'), ' Ouverture…'));
     dl.removeAttribute('href');
     sheet.open();
     try {
       const got = await load();
+      if (ticket !== seq) return;
       const bytes = got?.bytes ?? got;
       const fileName = got?.name || name;
       const type = sniff(bytes);
-      if (!size) $('[data-att-meta]', dialog).textContent = kb(bytes.length);
-      dl.href = blobUrl(bytes, 'application/octet-stream');
+      if (!size) meta.textContent = kb(bytes.length);
+      // Une seule copie des octets : « Télécharger » (type neutre) et l'aperçu en dérivent.
+      const file = new Blob([bytes], { type: 'application/octet-stream' });
+      const as = (t) => keep(URL.createObjectURL(file.slice(0, file.size, t)));
+      dl.href = as('application/octet-stream');
       dl.setAttribute('download', safeName(fileName));
       if (type?.startsWith('image/')) {
-        body.replaceChildren(h('img.att-img', { src: blobUrl(bytes, type), alt: fileName }));
-      } else if (type === 'application/pdf' && !inlinePdf()) {
-        // Pas de lecteur PDF dans la page (Android…) : un cadre resterait gris. On ouvre le PDF
-        // avec le lecteur du téléphone, sans passer par aucun site.
-        const pdf = blobUrl(bytes, type);
-        body.replaceChildren(
-          h(
-            'div.att-nopdf',
-            {},
-            h('span.att-nopdf-ic', {}, icon('doc', 'ic')),
-            h('b', { text: fileName }),
-            h('p', { text: 'Ce navigateur n’affiche pas les PDF dans une page : ouvre-le avec le lecteur de ton téléphone.' }),
-            h('a.btn.btn--primary', { href: pdf, target: '_blank', rel: 'noopener', text: 'Ouvrir le PDF' }),
-          ),
-        );
+        body.replaceChildren(h('img.att-img', { src: as(type), alt: fileName }));
       } else if (type === 'application/pdf') {
-        const pdf = blobUrl(bytes, type);
-        // iPhone, iPad : un PDF dans un cadre n'y montre souvent que sa première page.
-        body.replaceChildren(
-          h('iframe.att-pdf', { src: pdf, title: fileName, attrs: { referrerpolicy: 'no-referrer' } }),
-          h('p.hint.att-hint', {}, 'Le PDF s’affiche mal ? ', h('a', { href: pdf, target: '_blank', rel: 'noopener', text: 'Ouvre-le en plein écran' }), ' ou utilise « Télécharger ».'),
-        );
+        const box = h('div.att-pdfv', { attrs: { tabindex: '0', 'aria-label': `PDF : ${fileName}` } }, h('p.cs-none', {}, h('span.spinner'), ' Mise en page…'));
+        body.replaceChildren(box);
+        try {
+          const view = await showPdf(box, bytes);
+          if (ticket !== seq) return view.destroy();
+          pdf = view;
+          meta.textContent += ` · ${view.pages} page${view.pages > 1 ? 's' : ''}`;
+        } catch {
+          if (ticket === seq) nativePdf(fileName, as('application/pdf'));
+        }
+      } else if (orDownload) {
+        sheet.close();
+        save(bytes, fileName);
+        toast('Ce fichier ne s’affiche pas dans le Hub : il est téléchargé.', 'download');
       } else {
         body.replaceChildren(h('p.cs-none', { text: 'Ce fichier ne peut pas être affiché ici en toute sécurité : télécharge-le pour l’ouvrir.' }));
       }
     } catch (err) {
-      body.replaceChildren(h('p.cs-none', { text: `Ouverture impossible : ${err.message}` }));
+      if (ticket === seq) body.replaceChildren(h('p.cs-none', { text: `Ouverture impossible : ${err.message}` }));
     }
+  }
+
+  /** Navigateur trop ancien pour PDF.js : son propre lecteur, dans un cadre (ou celui du téléphone). */
+  function nativePdf(fileName, url) {
+    if (!inlinePdf()) {
+      // Pas de lecteur PDF dans la page (vieil Android…) : un cadre resterait gris.
+      body.replaceChildren(
+        h(
+          'div.att-nopdf',
+          {},
+          h('span.att-nopdf-ic', {}, icon('doc', 'ic')),
+          h('b', { text: fileName }),
+          h('p', { text: 'Ce navigateur n’affiche pas les PDF dans une page : ouvre-le avec le lecteur de ton téléphone.' }),
+          h('a.btn.btn--primary', { href: url, target: '_blank', rel: 'noopener', text: 'Ouvrir le PDF' }),
+        ),
+      );
+      return;
+    }
+    body.replaceChildren(
+      h('iframe.att-pdf', { src: url, title: fileName, attrs: { referrerpolicy: 'no-referrer' } }),
+      h('p.hint.att-hint', {}, 'Le PDF s’affiche mal ? ', h('a', { href: url, target: '_blank', rel: 'noopener', text: 'Ouvre-le en plein écran' }), ' ou utilise « Télécharger ».'),
+    );
   }
 
   /** Pièce jointe d'un mail. */

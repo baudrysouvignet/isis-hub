@@ -193,7 +193,6 @@ export function setupCareer({ root, onLeave, onCounts }) {
         { key: 'df', label: 'Fin', type: 'date' },
         { key: 'mi', label: 'Missions', type: 'textarea', wide: true, rows: 4, max: 4000 },
         { key: 'th', label: 'Thème', max: 200, wide: true },
-        { key: 'et', label: 'Étudiant (prénom et nom)', max: 120 },
         { key: 'g', label: 'Gratification', type: 'check', check: 'Stage gratifié' },
         { key: 'tu', label: 'Maître de stage', type: 'select', options: people, hint: 'Parmi les contacts de la structure. Un nouveau contact s’ajoute dans le fichier JSON.' },
         { key: 'rh', label: 'Contact RH', type: 'select', options: people },
@@ -213,7 +212,6 @@ export function setupCareer({ root, onLeave, onCounts }) {
         for (const [k, v] of Object.entries(r)) if (!k.startsWith('_') && v !== '' && v !== null && v !== undefined && v !== 0 && v !== false) out[k] = v;
         out.id = s.id;
         out.e = s.e;
-        out.et = (r.et || '').trim() || s.et;
         if (out.db) {
           out.d = out.db.slice(0, 7);
           if (out.df && out.df >= out.db) out.wk = Math.max(1, Math.round((new Date(out.df) - new Date(out.db)) / 6048e5));
@@ -308,17 +306,17 @@ export function setupCareer({ root, onLeave, onCounts }) {
         editor = createEditor(edCard.lastChild, {
           name: 'les stages',
           unit: 'stages',
-          placeholder: 'Structure, ville, missions, étudiant…',
+          placeholder: 'Structure, ville, missions…',
           rows,
           id: (r) => r.id,
           title: (r) => r._co,
           kicker: (r) => `Stage ${r.au ? `${r.au}-${String(r.au + 1).slice(2)}` : ''} · FIE ${r.f ?? '?'}`,
-          sub: (r) => [P().get(r._p) && !unknown(P().get(r._p)) ? P().get(r._p).n : 'Ville ?', `FIE ${r.f ?? '?'}`, r.et].filter(Boolean).join(' · '),
-          search: (r) => `${r._co} ${P().get(r._p)?.n ?? ''} ${r.mi ?? ''} ${r.et ?? ''} ${r.th ?? ''}`,
+          sub: (r) => [P().get(r._p) && !unknown(P().get(r._p)) ? P().get(r._p).n : 'Ville ?', `FIE ${r.f ?? '?'}`].join(' · '),
+          search: (r) => `${r._co} ${P().get(r._p)?.n ?? ''} ${r.mi ?? ''} ${r.th ?? ''}`,
           issues,
           fields,
           note: () => 'Le nom de la structure se corrige dans le fichier JSON (il est partagé par tous ses stages).',
-          check: (d) => (d.db && d.df && d.df < d.db ? 'La fin est avant le début.' : !(d.et || '').trim() ? 'Le nom de l’étudiant ne peut pas être vide.' : null),
+          check: (d) => (d.db && d.df && d.df < d.db ? 'La fin est avant le début.' : null),
           async onPublish(all) {
             const next = merge(all);
             status = await stagesApi.upload(JSON.stringify(next));

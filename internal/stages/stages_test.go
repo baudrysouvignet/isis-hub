@@ -171,7 +171,7 @@ func TestFlow(t *testing.T) {
 	lea.must("GET", "/api/stages/index", nil, 401)
 	lea.must("POST", "/api/stages/join", map[string]any{"ticket": "ST-lmartin-123456789"}, 200)
 	ix := lea.must("GET", "/api/stages/index", nil, 200)
-	if bytes.Contains(ix, []byte("@")) || !bytes.Contains(ix, []byte(`"hm":true`)) || !bytes.Contains(ix, []byte("Léa Martin")) {
+	if bytes.Contains(ix, []byte("@")) || !bytes.Contains(ix, []byte(`"hm":true`)) || bytes.Contains(ix, []byte("Léa Martin")) || bytes.Contains(ix, []byte(`"et"`)) {
 		t.Fatalf("index : %s", ix)
 	}
 	out := lea.must("GET", "/api/stages/structure/e1", nil, 200)
@@ -189,8 +189,15 @@ func TestFlow(t *testing.T) {
 	json.Unmarshal(admin.must("GET", "/api/stages/admin/data", nil, 200), &kept)
 	kept.Stages[1].Mi = "Paramétrage du dossier patient"
 	admin.must("POST", "/api/stages/admin/upload", kept, 200)
-	if again := admin.must("GET", "/api/stages/admin/data", nil, 200); !bytes.Contains(again, []byte("dossier patient")) {
+	again := admin.must("GET", "/api/stages/admin/data", nil, 200)
+	if !bytes.Contains(again, []byte("dossier patient")) {
 		t.Fatal("fiche retouchée non gardée")
+	}
+	// Anonymes : les noms du fichier déposé ne sont gardés nulle part, même pour l'administration.
+	for _, name := range []string{"Léa Martin", "Hugo Bernard", "Inès Garcia"} {
+		if bytes.Contains(again, []byte(name)) {
+			t.Fatalf("nom gardé : %s", name)
+		}
 	}
 
 	// Rien sur la personne : ni son identifiant, ni ce qu'elle a ouvert, dans aucun fichier.
@@ -260,5 +267,32 @@ func TestForgetsOldTraces(t *testing.T) {
 	}
 	if len(st.st.Sessions) != 1 {
 		t.Fatalf("sessions : %+v", st.st.Sessions)
+	}
+}
+
+// Un fichier d'avant l'anonymisation (noms des étudiants gardés sur le disque) : au démarrage, les
+// noms sont effacés du disque, et un dépôt sans aucun nom est accepté.
+func TestStudentNamesNeverKept(t *testing.T) {
+	dir := t.TempDir()
+	named, _ := json.Marshal(sample())
+	if !bytes.Contains(named, []byte("Léa Martin")) {
+		t.Fatal("préparation")
+	}
+	if err := os.WriteFile(filepath.Join(dir, dataFile), named, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, dataFile)); bytes.Contains(b, []byte("Léa Martin")) || bytes.Contains(b, []byte(`"et"`)) {
+		t.Fatalf("noms encore sur le disque : %s", b)
+	}
+	d := sample()
+	for i := range d.Stages {
+		d.Stages[i].Et = ""
+	}
+	if err := s.Put(d); err != nil {
+		t.Fatalf("dépôt sans noms refusé : %v", err)
 	}
 }

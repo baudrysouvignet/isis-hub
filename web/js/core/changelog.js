@@ -18,6 +18,35 @@
 
 export const CHANGELOG = [
   {
+    version: '3.3.0',
+    date: '2026-12-03',
+    title: 'Tes PDF en entier, et un Hub plus clair',
+    launch: {
+      art: 'pdf',
+      title: 'Tous tes PDF, toutes les pages',
+      sub: 'Les documents de Moodle et des mails s’ouvrent en entier dans le Hub, sur iPhone comme sur ordinateur.',
+      steps: [
+        ['Toutes les pages', 'Le PDF s’affiche page après page dans le Hub, même dans l’application installée sur ton téléphone.'],
+        ['Ton emploi du temps', 'La salle et le type de cours sur une même ligne : plus de place pour le cours, le prof et le groupe.'],
+        ['Sécurité', 'Dans ton compte › Sécurité : ta connexion infinie, ce que fait la page et ce qui est gardé.'],
+      ],
+      privacy: 'Le lecteur PDF est servi par le Hub lui-même : ton document ne part nulle part.',
+      go: { label: 'Ouvrir Moodle', to: 'moodle' },
+    },
+    short: ['Les PDF de Moodle et des mails s’ouvrent en entier, toutes les pages, sur iPhone comme sur ordinateur.', 'Emploi du temps : la salle et le type de cours sur une ligne, pour lire le cours, le prof et le groupe.', 'Nouvelle page de connexion, et un menu « Sécurité » dans ton compte.'],
+    details: [
+      'PDF : un lecteur intégré au Hub (PDF.js, de Mozilla, servi par le Hub lui-même) dessine chaque page dans la fenêtre. Fini la seule première page sur iPhone et iPad, ou la page blanche dans l’application installée. Rien ne part ailleurs : la page n’a le droit de se connecter qu’au Hub.',
+      'Moodle : un fichier dont l’icône ne dit pas le type s’ouvre quand même (le Hub regarde ses premiers octets : aperçu d’un PDF ou d’une image, sinon téléchargement), et les gros fichiers ont plus de temps pour arriver.',
+      'Emploi du temps : la salle et le type (CM, TD, TP) sur la même ligne ; le tag « Examen » passe dessous s’il ne tient pas. Le cours en cours n’a plus d’ombre animée, qui occupait la carte graphique pendant toute la séance.',
+      'Connexion : une page redessinée, avec la connexion par Face ID ou Touch ID comme avant. Le menu du compte est allégé : « Sécurité » réunit la connexion infinie (et de quoi la désactiver) et la transparence.',
+      'Visite guidée remise à jour.',
+    ],
+    onlyDetails: {
+      tcg: ['Le code de récupération du TCG se revoit maintenant dans ton compte › Sécurité.'],
+      stages: ['Stages : anonymes. Aucun nom d’étudiant, seulement les entreprises, les sujets, les périodes et les contacts ; la fiche d’une entreprise montre d’un coup d’œil ses stages et qui contacter.'],
+    },
+  },
+  {
     version: '3.2.2',
     date: '2026-12-01',
     title: 'Préparation à la migration d’ISIS TCG',

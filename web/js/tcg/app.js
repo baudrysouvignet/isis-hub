@@ -48,9 +48,9 @@ export function createTCG(o) {
   const hub = $('#contenu');
   const link = $('.tcg-go[data-open-tcg]');
   const sep = $('[data-tcg-sep]');
-  const menuItem = $('[data-tcg-menu]');
-  const codeItem = $('[data-tcg-code]'); // menu de l'avatar : « Code de récupération TCG » (move.go)
-  codeItem?.addEventListener('click', () => showMyCode());
+  // Fiche « Sécurité » (menu de l'avatar) : « Code de récupération TCG » (move.go).
+  const codeRow = $('[data-tcg-code-row]');
+  $('[data-tcg-code]')?.addEventListener('click', () => showMyCode());
   const dot = $('[data-tcg-ready]');
   const soonChip = $('[data-tcg-soon]');
 
@@ -285,8 +285,8 @@ export function createTCG(o) {
   function syncHeader() {
     const p = phase();
     const on = shown();
-    link.hidden = sep.hidden = menuItem.hidden = !on;
-    if (codeItem) codeItem.hidden = !on || !(movePhase() || st?.me?.admin);
+    link.hidden = sep.hidden = !on;
+    if (codeRow) codeRow.hidden = !on || !(movePhase() || st?.me?.admin);
     soonChip.hidden = p !== 'soon';
     const lastBallot = st?.jury?.ballots?.[st.jury.ballots.length - 1];
     const juryPending = Boolean(lastBallot && !lastBallot.done);
@@ -427,7 +427,7 @@ export function createTCG(o) {
     }
   }
 
-  // Lien de l'en-tête et entrée du menu du compte : ouvrent le jeu (ou reviennent à son accueil).
+  // Lien de l'en-tête : ouvre le jeu (ou revient à son accueil).
   $$('[data-open-tcg]').forEach((a) =>
     a.addEventListener('click', (e) => {
       e.preventDefault();
@@ -992,7 +992,7 @@ export function createTCG(o) {
     const sec = h('section.trw.tmv', { attrs: { 'aria-label': 'Déménagement du jeu' } }, head, ...lines);
     if (host && ph !== 'moved') sec.append(h('p.trw-note', {}, 'Nouvelle adresse : ', h('b', { text: host })));
     if (acts.children.length) sec.append(acts);
-    if (ph === '' || ph === 'announce') sec.append(h('p.trw-note', { text: 'Le jour venu, le nouveau site te demandera « Souhaites-tu lier un compte existant ? » : entre ton code, tu retrouves tout, puis tu choisis un identifiant et un mot de passe. Ton code se revoit quand tu veux : menu de ton avatar, en haut à droite › Code de récupération TCG.' }));
+    if (ph === '' || ph === 'announce') sec.append(h('p.trw-note', { text: 'Le jour venu, le nouveau site te demandera « Souhaites-tu lier un compte existant ? » : entre ton code, tu retrouves tout, puis tu choisis un identifiant et un mot de passe. Ton code se revoit quand tu veux : menu de ton avatar, en haut à droite › Sécurité.' }));
     if (mv.preview) sec.append(h('p.trw-note', { text: 'Les joueurs ne voient cet encart qu’à partir de la phase « Annonce » (Administration › Cartes TCG › Déménagement du jeu).' }));
     return sec;
   }
@@ -1027,7 +1027,7 @@ export function createTCG(o) {
     else showMyCode({ auto: true });
   }
 
-  // Revoir son code (menu de l'avatar, encart du déménagement) : un ticket CAS neuf, puis le code
+  // Revoir son code (fiche « Sécurité » du menu de l'avatar, encart du déménagement) : un ticket CAS neuf, puis le code
   // déchiffré par le serveur. Sans code : on le crée (sauf pendant la migration, où rien ne s'écrit).
   async function showMyCode({ auto = false } = {}) {
     if (!st) await load().catch(() => null);
@@ -1074,7 +1074,7 @@ export function createTCG(o) {
       await loadState().catch(() => null);
       s?.close();
       if (open && !ctx.editing && !sheetOpen()) render();
-      toast('Parfait : tu pourras le revoir dans le menu de ton avatar.', 'check');
+      toast('Parfait : tu pourras le revoir dans le menu de ton avatar › Sécurité.', 'check');
     } catch (err) {
       toast(err.message, 'alert');
       if (btn) btn.disabled = false;
@@ -1125,7 +1125,7 @@ export function createTCG(o) {
         h('div.tdet-acts', {}, copy, kept),
         h('p.tmv-k', { text: 'Le jour venu' }),
         steps,
-        h('p.trw-note', { text: `Créé le ${firstOf(dateLong(made))}. Tu peux le revoir quand tu veux : menu de ton avatar, en haut à droite › Code de récupération TCG. Il ne sert qu’une fois. Le serveur le garde chiffré : une copie de ses données ne permet pas de le lire. Il est tiré au hasard : rien ne vient de ton mot de passe ni de ton identifiant.` }),
+        h('p.trw-note', { text: `Créé le ${firstOf(dateLong(made))}. Tu peux le revoir quand tu veux : menu de ton avatar, en haut à droite › Sécurité. Il ne sert qu’une fois. Le serveur le garde chiffré : une copie de ses données ne permet pas de le lire. Il est tiré au hasard : rien ne vient de ton mot de passe ni de ton identifiant.` }),
         redo,
       ),
     );

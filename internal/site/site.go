@@ -129,6 +129,8 @@ func New(root fs.FS, opt Options) (*Site, error) {
 		// l'extrait dans l'atelier, avant l'envoi.
 		"media-src 'self' blob:",
 		"frame-src blob:",
+		// Le lecteur PDF (PDF.js, web/vendor/pdfjs) travaille dans un worker : un fichier du Hub.
+		"worker-src 'self'",
 		"font-src 'self'",
 		"connect-src " + connect,
 		"manifest-src 'self'",
@@ -140,7 +142,8 @@ func New(root fs.FS, opt Options) (*Site, error) {
 		// elle-même après vérification de leurs premiers octets. Aucune adresse extérieure.
 		"object-src blob:",
 		"require-trusted-types-for 'script'",
-		"trusted-types hub-mail-parser",
+		// hub-pdf : n'autorise que le worker du lecteur PDF (web/js/ui/pdfview.js).
+		"trusted-types hub-mail-parser hub-pdf",
 	}, "; ")
 	return s, nil
 }

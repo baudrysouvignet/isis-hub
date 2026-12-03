@@ -154,10 +154,11 @@ export class PortalUnreachable extends Error {
   }
 }
 
-function timeoutSignal() {
-  if (AbortSignal.timeout) return AbortSignal.timeout(TIMEOUT_MS);
+/** Délai de toute la réponse (corps compris) : 30 s, ou plus pour un gros fichier (init.timeout). */
+function timeoutSignal(ms = TIMEOUT_MS) {
+  if (AbortSignal.timeout) return AbortSignal.timeout(ms);
   const ctl = new AbortController(); // iOS < 16 : pas d'AbortSignal.timeout
-  setTimeout(() => ctl.abort(new DOMException('délai dépassé', 'TimeoutError')), TIMEOUT_MS);
+  setTimeout(() => ctl.abort(new DOMException('délai dépassé', 'TimeoutError')), ms);
   return ctl.signal;
 }
 
@@ -165,7 +166,7 @@ let active = 0;
 const queue = [];
 
 async function once(session, url, init) {
-  const signal = timeoutSignal();
+  const signal = timeoutSignal(init.timeout);
   try {
     const res = await session.fetch(url, { method: init.method, headers: init.headers, body: init.body, redirect: 'manual', signal });
     const headers = res.raw_headers ?? [...res.headers];

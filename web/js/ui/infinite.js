@@ -41,7 +41,9 @@ export async function setupInfinite({ vault, onUnlock, onShowLogin }) {
   const form = $('[data-login-form]');
   const opt = $('[data-infinite-opt]');
   const box = $('[data-infinite]');
-  const menuItem = $('[data-infinite-menu]');
+  // Fiche « Sécurité » : état de la connexion infinie, et bouton pour la désactiver.
+  const offBtn = $('[data-infinite-menu]');
+  const stateEl = $('[data-infinite-state]');
   const dialog = $('dialog[data-infinite-sheet]');
   const next = $('[data-inf-next]', dialog);
   const cancel = $('[data-inf-cancel]', dialog);
@@ -84,7 +86,12 @@ export async function setupInfinite({ vault, onUnlock, onShowLogin }) {
     form.hidden = on && mode === 'passkey';
     back.hidden = !on || mode !== 'password';
     opt.hidden = on || support === 'unsupported';
-    menuItem.hidden = !on;
+    offBtn.hidden = !on;
+    stateEl.textContent = on
+      ? `Activée sur cet appareil : ${name} suffit pour te connecter. Ton mot de passe y est gardé, chiffré par ta passkey puis par le coffre de l’appareil ; le serveur n’en reçoit rien.`
+      : support === 'unsupported'
+        ? 'Indisponible sur cet appareil.'
+        : `Désactivée. Pour l’activer, coche « Connexion infinie sur cet appareil » à ta prochaine connexion (${name}).`;
     userEl.textContent = on ? pk.userOf(blob) : '';
     $('[data-resume-user]', resumeDialog).textContent = userEl.textContent;
     if (!pending) box.checked = false;
@@ -276,7 +283,7 @@ export async function setupInfinite({ vault, onUnlock, onShowLogin }) {
     await disable();
     toast('Connexion infinie désactivée : ton mot de passe ne sera plus gardé sur cet appareil.', 'lock');
   });
-  menuItem.addEventListener('click', async () => {
+  offBtn.addEventListener('click', async () => {
     await disable();
     toast('Connexion infinie désactivée : ton mot de passe ne sera plus gardé sur cet appareil.', 'lock');
   });

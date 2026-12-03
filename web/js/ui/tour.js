@@ -4,17 +4,17 @@ import { $$, h, restartClass, motionOK } from '../core/dom.js';
 import { markSeen } from '../core/seen.js';
 
 const STEPS = [
-  { k: 'Bienvenue', t: 'Découvre ISIS Hub en 1 minute', p: 'Une visite rapide de ce que tu peux faire. Tu pourras la revoir à tout moment depuis ton compte.', go: 'Commencer' },
-  { sel: '#edt', t: 'Ton emploi du temps', p: 'La salle d’abord, puis le cours. Passe de Jours à Semaine, et avance aussi loin que tu veux avec les flèches.' },
-  { sel: '#edt .ev.has-mdl', t: 'Un cours, son Moodle', p: 'La pastille en haut à droite d’un cours ouvre son espace Moodle. « ≈ » signale une correspondance approximative.' },
-  { sel: '[data-open-ical]', t: 'Dans l’agenda de ton téléphone', p: 'Abonne-toi à l’emploi du temps : Apple Calendrier, Google Agenda ou Outlook le tiennent à jour tout seuls.' },
-  { sel: '#mails', t: 'Tes mails, sans quitter le Hub', p: 'Clique sur un mail pour le lire ici : il est aussi marqué comme lu dans ta messagerie. Les plus anciens se chargent en faisant défiler.' },
-  { sel: '#notes', t: 'Tes notes, tes moyennes', p: 'Saisis tes notes au bon endroit : moyennes par UE et par semestre, rattrapages repérés. Le mode simulation répond à « est-ce que je valide ? ». Tout est chiffré : personne d’autre ne les lit.' },
+  { k: 'Bienvenue', t: 'Découvre ISIS Hub en 1 minute', p: 'Une visite rapide. Tu pourras la revoir quand tu veux depuis ton compte.', go: 'Commencer' },
+  { sel: '#edt', t: 'Ton emploi du temps', p: 'La salle et le type de cours en haut, puis le cours, le prof et le groupe. Passe de Jours à Semaine, et avance avec les flèches.' },
+  { sel: '#edt .ev.has-mdl', t: 'Un cours, son Moodle', p: 'La pastille en haut à droite d’un cours ouvre son Moodle. « ≈ » : correspondance approximative.' },
+  { sel: '[data-open-ical]', t: 'Dans l’agenda de ton téléphone', p: 'Abonne-toi : Apple Calendrier, Google Agenda ou Outlook tiennent l’emploi du temps à jour tout seuls.' },
+  { sel: '#mails', t: 'Tes mails, sans quitter le Hub', p: 'Clique sur un mail pour le lire ici : il est aussi marqué comme lu dans ta messagerie.' },
+  { sel: '#notes', t: 'Tes notes, tes moyennes', p: 'Moyennes par UE et par semestre, rattrapages repérés, mode simulation. Tout est chiffré : personne d’autre ne les lit.' },
   { sel: '#moodle', t: 'Le bon cours au bon moment', p: 'Le cours en cours, ou le prochain, est mis en avant. Tape « / » pour chercher parmi tous tes cours.' },
-  { sel: '[data-menu="view-menu"]', t: 'À ta façon', p: 'Affiche ou masque les tuiles. Le reste de la grille s’adapte.' },
-  { sel: '#tab-stg', t: 'Les stages d’ISIS', p: 'Tous les stages des étudiants d’ISIS sur une carte : missions, maîtres de stage et contacts RH, par région, département et ville.' },
-  { sel: '.tcg-go', t: 'Le TCG de la promo', p: 'Le jeu de cartes des étudiants, à part du Hub : des boosters chaque jour, et des cartes que la promo crée elle-même.' },
-  { sel: '[data-avatar-btn]', t: 'Tout est vérifiable', p: 'Dans ton compte, l’écran Transparence montre ce que fait la page, ce qui est gardé, et lance des contrôles en direct.', go: 'C’est parti' },
+  { sel: '[data-menu="view-menu"]', t: 'À ta façon', p: 'Affiche ou masque les tuiles : le reste de la grille s’adapte.' },
+  { sel: '#tab-stg', t: 'Les stages d’ISIS', p: 'Les entreprises où des étudiants d’ISIS ont fait leur stage, sur une carte : missions, périodes et contacts.' },
+  { sel: '.tcg-go', t: 'Le TCG de la promo', p: 'Le jeu de cartes des étudiants : des boosters chaque jour, et des cartes créées par la promo.' },
+  { sel: '[data-avatar-btn]', t: 'Ta sécurité', p: 'Dans ton compte › Sécurité : ta connexion, ce que fait la page, ce qui est gardé, et des contrôles en direct.', go: 'C’est parti' },
 ];
 
 const visible = (sel) => $$(sel).find((x) => !x.closest('[hidden]') && x.getBoundingClientRect().width > 0) || null;
