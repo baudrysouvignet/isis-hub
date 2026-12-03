@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"isishub/internal/cas"
 )
@@ -108,7 +109,6 @@ func TestSubmitValidation(t *testing.T) {
 		{"type": "spam", "zone": "Mails", "title": "a", "desc": "b"},
 		{"type": "idea", "zone": "Ailleurs", "title": "a", "desc": "b"},
 		{"type": "idea", "zone": "Mails", "title": "", "desc": "b"},
-		{"type": "idea", "zone": "Mails", "title": "a", "desc": "b", "author": "<script>"},
 	}
 	for _, b := range bad {
 		if rec := call(s, "POST", "/api/feedback", b, nil); rec.Code != http.StatusBadRequest {
@@ -217,5 +217,46 @@ func TestPersistence(t *testing.T) {
 	again, err := Open(dir)
 	if err != nil || len(again.All()) != 1 {
 		t.Fatalf("relecture : %v %d", err, len(again.All()))
+	}
+}
+
+// 4.0.0 : tous les retours sont anonymes. Un auteur envoyé (page d'avant, encore en cache) est
+// ignoré ; ni l'heure ni l'écran ne sont gardés.
+func TestFeedbackAlwaysAnonymous(t *testing.T) {
+	s, dir := newService(t)
+	in := map[string]string{"type": "bug", "zone": "Mails", "title": "Bug", "desc": "Détail", "author": "lmartin", "tech": "Safari 18 · écran 390 × 844 · v4.0.0"}
+	if rec := call(s, "POST", "/api/feedback", in, nil); rec.Code != http.StatusCreated {
+		t.Fatalf("envoi : %d %s", rec.Code, rec.Body)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "feedback.json"))
+	for _, bad := range []string{"lmartin", "author", "écran", "390"} {
+		if strings.Contains(string(raw), bad) {
+			t.Fatalf("« %s » gardé : %s", bad, raw)
+		}
+	}
+	var items []Item
+	json.Unmarshal(raw, &items)
+	if len(items) != 1 || !items[0].Created.Equal(items[0].Created.Truncate(24*time.Hour)) || items[0].Tech != "Safari 18 · v4.0.0" {
+		t.Fatalf("enregistré : %+v", items)
+	}
+}
+
+// Les retours signés d'avant la 4.0.0 perdent leur auteur, leur heure et leur écran à l'ouverture.
+func TestFeedbackOldAuthorsErased(t *testing.T) {
+	dir := t.TempDir()
+	old := `[{"id":1,"created":"2026-11-20T14:32:07Z","updated":"2026-11-20T14:32:07Z","type":"idea","zone":"Mails","title":"T","desc":"D","tech":"Chrome 140 · écran 1440 × 900 · v3.4.0","author":"lmartin","status":"new","tokenHash":"x"}]`
+	os.WriteFile(filepath.Join(dir, "feedback.json"), []byte(old), 0o600)
+	st, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "feedback.json"))
+	for _, bad := range []string{"lmartin", "author", "14:32", "écran"} {
+		if strings.Contains(string(raw), bad) {
+			t.Fatalf("« %s » encore dans le fichier : %s", bad, raw)
+		}
+	}
+	if it := st.All()[0]; it.Title != "T" || it.Tech != "Chrome 140 · v3.4.0" || it.Created.Format(time.RFC3339) != "2026-11-20T00:00:00Z" {
+		t.Fatalf("retour relu : %+v", it)
 	}
 }

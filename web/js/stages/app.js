@@ -132,7 +132,6 @@ export function createStages(o) {
     o.beforeOpen?.();
     o.modes.set('stages');
   }
-  $$('[data-open-stages]').forEach((b) => b.addEventListener('click', enter));
 
   /** Affiche la page (chargement, erreur ou résultats). */
   async function show() {

@@ -1631,6 +1631,10 @@ html.is-modal { overflow: hidden; }
 .fb .sheet-body { display: grid; gap: 16px; padding-top: 18px; align-content: start; }
 .fb-types { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
 .fb-type-row { display: flex; flex-wrap: wrap; gap: 6px; }
+/* « Toujours anonyme » : un cadenas et le texte, sur fond doux (aucun choix à faire). */
+.fb-anon { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--sunken); color: var(--text-2); }
+.fb-anon > .ic { flex: none; margin-top: 1px; color: var(--brand); }
+.fb-anon b { color: var(--text); font-weight: 650; }
 .fb-type { position: relative; }
 .fb-type input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .fb-type span {

@@ -634,6 +634,30 @@ async function logout() {
 // ------------------------------------------------------------ Transparence
 
 const transparency = setupTransparency({ sessionPlace: () => vault.place, syncId: UD.syncId });
+
+// « Supprimer mes données sauvegardées » (Sécurité) : appareil et sauvegarde anonyme. Le serveur
+// garde une pierre tombale sans donnée : les autres appareils effacent leur copie à leur tour.
+$$('[data-erase-data]').forEach((b) =>
+  b.addEventListener('click', async () => {
+    if (!confirm('Effacer tes notes saisies, séances marquées examen, étiquettes et règles de mails, sur cet appareil, dans la sauvegarde et sur tes autres appareils ? C’est définitif.')) return;
+    try {
+      await withdrawVotes(state.promo); // votes anonymes des séances à venir retirés aussi
+      await UD.eraseEverywhere();
+      await infinite.disable();
+      vault.forgetSync();
+      notes?.load(state.promo, state.choice);
+      schedule?.rerender();
+      toast('Tes données sauvegardées ont été effacées.', 'check');
+    } catch (err) {
+      toast(`Effacement impossible : ${err.message}`, 'alert');
+    }
+  }),
+);
+// « Une idée ? » : toujours anonyme, rien qui désigne l'étudiant (ui/feedback.js).
+let versionText = '';
+setupFeedback({ version: () => versionText });
+$$('[data-open-transparence]').forEach((b) => b.addEventListener('click', () => transparency.open()));
+versionLabel().then((label) => (versionText = label));
 // Échap ferme le calque le plus haut.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;

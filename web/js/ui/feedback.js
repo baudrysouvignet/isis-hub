@@ -1,7 +1,7 @@
-// « Une idée ? » : propositions et bugs envoyés à l'équipe ISIS Hub.
-// Seule donnée du serveur qui peut être reliée à quelqu'un (si « Envoyer anonymement » n'est pas
-// coché). Pas de compte : à l'envoi, le serveur rend un jeton secret, gardé par la page (dans la
-// sauvegarde chiffrée si l'étudiant est connecté), qui permet de retrouver ses propositions.
+// « Une idée ? » : propositions et bugs envoyés à l'équipe ISIS Hub. Toujours anonymes (4.0.0) :
+// ni identifiant, ni nom, ni heure, ni écran ; l'équipe ne sait pas qui a écrit. Pas de compte : à
+// l'envoi, le serveur rend un jeton secret, gardé par la page (dans la sauvegarde chiffrée si
+// l'étudiant est connecté), qui permet de retrouver ses propositions et la réponse de l'équipe.
 
 import { $, $$, h, icon, restartClass, motionOK, EASE } from '../core/dom.js';
 import { prefs } from '../core/store.js';
@@ -25,7 +25,7 @@ async function post(path, body) {
   return data;
 }
 
-export function setupFeedback({ username, version }) {
+export function setupFeedback({ version }) {
   const dialog = $('[data-feedback]');
   const form = $('[data-fb-form]', dialog);
   const sent = $('[data-fb-sent]', dialog);
@@ -74,7 +74,8 @@ export function setupFeedback({ username, version }) {
     /Chrome\/(\d+)/.exec(ua)?.[0].replace('/', ' ') ||
     (/Version\/(\d+).*Safari/.exec(ua) && `Safari ${/Version\/(\d+)/.exec(ua)[1]}`) ||
     'Navigateur';
-  const tech = () => `${browser} · écran ${innerWidth} × ${innerHeight} · ${version()}`;
+  // Navigateur et version du Hub seulement : la taille d'écran aiderait à reconnaître un appareil.
+  const tech = () => `${browser} · ${version()}`;
 
   function reset() {
     form.reset();
@@ -165,14 +166,12 @@ export function setupFeedback({ username, version }) {
     label.textContent = 'Envoi…';
     const data = new FormData(form);
     try {
-      const anonymous = $('[data-fb-anon]', form).checked;
       const res = await post('api/feedback', {
         type: data.get('type'),
         zone: data.get('zone'),
         title: title.value,
         desc: desc.value,
-        tech: !anonymous && $('[data-fb-tech]', form).checked ? tech() : '', // anonyme : rien qui identifie l'appareil
-        author: anonymous ? '' : username() || '',
+        tech: $('[data-fb-tech]', form).checked ? tech() : '',
       });
       const mine = { id: res.id, token: res.token };
       if (UD.isConnected()) UD.set('feedback', [...valid(UD.get('feedback')), mine].slice(-50));

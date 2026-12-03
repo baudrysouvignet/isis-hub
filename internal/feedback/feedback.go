@@ -1,9 +1,10 @@
 // Package feedback gère les retours envoyés depuis « Une idée ? » et leur administration.
 //
-// Avec la sauvegarde chiffrée et anonyme (vault.go) et les compteurs de fréquentation (stats.go),
-// c'est ce que le serveur conserve ; c'est la seule donnée qui peut être reliée à quelqu'un, et
-// seulement si l'étudiant ne coche pas « Envoyer anonymement ». Principes :
-//   - l'étudiant choisit d'envoyer, et peut le faire anonymement ;
+// Depuis la 4.0.0, tous les retours sont anonymes : aucun nom, aucun identifiant d'étudiant n'est
+// gardé, et l'administration ne peut pas savoir qui a écrit. Principes :
+//   - ni auteur, ni heure (seulement le jour), ni écran : rapprochés du journal d'un proxy, ils
+//     suffiraient à retrouver qui a écrit ; les infos techniques, si l'étudiant les joint, se
+//     limitent au navigateur et à la version du Hub ;
 //   - aucune adresse IP n'est enregistrée (elle sert seulement, en mémoire, à limiter le débit) ;
 //   - « Mes propositions » fonctionne sans compte : à l'envoi, la page reçoit un jeton secret qu'elle
 //     garde sur l'appareil ; le serveur n'en conserve que l'empreinte SHA-256 ;
@@ -22,13 +23,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
+	"isishub/internal/disk"
 	"isishub/internal/httpx"
 )
 
@@ -48,8 +50,7 @@ type Item struct {
 	Zone      string    `json:"zone"`
 	Title     string    `json:"title"`
 	Desc      string    `json:"desc"`
-	Tech      string    `json:"tech,omitempty"`
-	Author    string    `json:"author,omitempty"` // identifiant déclaré par la page, non vérifié
+	Tech      string    `json:"tech,omitempty"` // navigateur et version du Hub, si l'étudiant les joint
 	Status    string    `json:"status"`
 	Reply     string    `json:"reply,omitempty"`
 	Note      string    `json:"note,omitempty"` // note interne, jamais montrée à l'étudiant
@@ -89,10 +90,38 @@ func Open(dir string) (*Store, error) {
 	if err := json.Unmarshal(raw, &s.items); err != nil {
 		return nil, err
 	}
+	// Retours d'avant la 4.0.0 : l'auteur (champ « author », ignoré à la lecture), l'heure exacte et
+	// la taille d'écran disparaissent du fichier, réécrit tout de suite.
+	changed := bytes.Contains(raw, []byte(`"author":`))
+	for i := range s.items {
+		changed = anonymize(&s.items[i]) || changed
+	}
+	if changed {
+		if err := s.save(); err != nil {
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
-// save écrit de façon atomique : fichier temporaire, synchronisation disque, renommage.
+// screenRE : la taille d'écran que les infos techniques portaient avant la 4.0.0.
+var screenRE = regexp.MustCompile(` · écran \d+ × \d+`)
+
+// anonymize : jour seulement (UTC), infos techniques sans l'écran. Rend true si l'entrée a changé.
+func anonymize(it *Item) bool {
+	day := it.Created.UTC().Truncate(24 * time.Hour)
+	tech := screenRE.ReplaceAllString(it.Tech, "")
+	if day.Equal(it.Created) && tech == it.Tech {
+		return false
+	}
+	if it.Updated.Equal(it.Created) {
+		it.Updated = day
+	}
+	it.Created, it.Tech = day, tech
+	return true
+}
+
+// save écrit le fichier d'un seul coup (disk.WriteFile).
 func (s *Store) save() error {
 	// Sans échappement HTML (« < » restait « \u003c », six fois plus long) : le fichier n'est
 	// jamais servi tel quel, et la page d'administration affiche tout comme du texte.
@@ -103,24 +132,7 @@ func (s *Store) save() error {
 	if err := enc.Encode(s.items); err != nil {
 		return err
 	}
-	raw := buf.Bytes()
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".feedback-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(raw); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), s.path)
+	return disk.WriteFile(s.path, buf.Bytes())
 }
 
 // clean retire les caractères de contrôle (sauf saut de ligne dans les textes longs) et coupe.
@@ -150,39 +162,24 @@ func token() (raw, hash string) {
 }
 
 type NewItem struct {
-	Type   string `json:"type"`
-	Zone   string `json:"zone"`
-	Title  string `json:"title"`
-	Desc   string `json:"desc"`
-	Tech   string `json:"tech"`
+	Type  string `json:"type"`
+	Zone  string `json:"zone"`
+	Title string `json:"title"`
+	Desc  string `json:"desc"`
+	Tech  string `json:"tech"`
+	// Author : envoyé par les pages d'avant la 4.0.0 (encore en cache), accepté et jamais gardé.
 	Author string `json:"author"`
 }
 
 var ErrInvalid = errors.New("proposition incomplète ou invalide")
 var ErrFull = errors.New("trop de propositions enregistrées")
 
-func validAuthor(a string) bool {
-	if a == "" {
-		return true
-	}
-	if utf8.RuneCountInString(a) > 64 {
-		return false
-	}
-	for _, r := range a {
-		if !(r == '.' || r == '-' || r == '_' || r == '@' || r < 128 && (unicode.IsLetter(r) || unicode.IsDigit(r))) {
-			return false
-		}
-	}
-	return true
-}
-
 // Add enregistre une proposition et rend son numéro et le jeton secret de son auteur.
 func (s *Store) Add(in NewItem) (int, string, error) {
 	in.Title = clean(in.Title, 80, false)
 	in.Desc = clean(in.Desc, 1000, true)
 	in.Tech = clean(in.Tech, 200, false)
-	in.Author = clean(in.Author, 64, false)
-	if !Types[in.Type] || !Zones[in.Zone] || in.Title == "" || in.Desc == "" || !validAuthor(in.Author) {
+	if !Types[in.Type] || !Zones[in.Zone] || in.Title == "" || in.Desc == "" {
 		return 0, "", ErrInvalid
 	}
 	s.mu.Lock()
@@ -195,17 +192,13 @@ func (s *Store) Add(in NewItem) (int, string, error) {
 		id = s.items[n-1].ID + 1
 	}
 	raw, hash := token()
-	now := time.Now().UTC().Truncate(time.Second)
-	// Retour anonyme : ni l'heure (seulement le jour), ni le navigateur et l'écran. Rapprochés du
-	// journal d'un proxy, ils suffiraient à retrouver qui l'a envoyé (S-19).
-	if in.Author == "" {
-		now = now.Truncate(24 * time.Hour)
-		in.Tech = ""
+	it := Item{
+		ID: id, Created: time.Now().UTC(), Type: in.Type, Zone: in.Zone, Title: in.Title, Desc: in.Desc,
+		Tech: in.Tech, Status: "new", TokenHash: hash,
 	}
-	s.items = append(s.items, Item{
-		ID: id, Created: now, Updated: now, Type: in.Type, Zone: in.Zone, Title: in.Title, Desc: in.Desc,
-		Tech: in.Tech, Author: in.Author, Status: "new", TokenHash: hash,
-	})
+	it.Updated = it.Created
+	anonymize(&it) // aucun auteur ; le jour seulement ; pas d'écran
+	s.items = append(s.items, it)
 	if err := s.save(); err != nil {
 		s.items = s.items[:len(s.items)-1]
 		return 0, "", err

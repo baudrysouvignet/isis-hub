@@ -43,7 +43,7 @@ export function setupFeedback({ root, app, api, onCount }) {
         h('button.adm-chip', { type: 'button', attrs: { 'aria-pressed': String(st.status === v) }, on: { click: () => ((st.status = v), render()) } }, lab, h('b', { text: String(items.filter((f) => matches(f, v)).length) })),
       ),
     );
-    const shown = items.filter((f) => matches(f, st.status) && (!st.q || norm(`${f.title} ${f.desc} ${f.zone} ${f.author ?? ''} ${f.id}`).includes(st.q)));
+    const shown = items.filter((f) => matches(f, st.status) && (!st.q || norm(`${f.title} ${f.desc} ${f.zone} ${f.id}`).includes(st.q)));
     list.replaceChildren(
       ...shown.map((f) =>
         h(
@@ -80,7 +80,7 @@ export function setupFeedback({ root, app, api, onCount }) {
       h(
         'dl.facts',
         {},
-        h('div.fact', {}, h('dt', {}, icon('user', 'ic ic--sm'), 'Auteur'), h('dd', { text: f.author ? `${f.author} (déclaré par la page, non vérifié)` : 'Anonyme' })),
+        h('div.fact', {}, h('dt', {}, icon('user', 'ic ic--sm'), 'Auteur'), h('dd', { text: 'Anonyme (aucun retour ne dit qui l’a écrit)' })),
         h('div.fact', {}, h('dt', {}, icon('clock', 'ic ic--sm'), 'Dates'), h('dd', { text: `Reçu le ${dateFmt.format(new Date(f.created))}${f.updated !== f.created ? ` · modifié le ${dateFmt.format(new Date(f.updated))}` : ''}` })),
         h('div.fact', {}, h('dt', {}, icon('doc', 'ic ic--sm'), 'Appareil'), h('dd', { text: f.tech || 'Non joint' })),
       ),

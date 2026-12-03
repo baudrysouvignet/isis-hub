@@ -3,8 +3,8 @@
 Emploi du temps ADE (FIE1 à FIE5, FIA3 à FIA5), mails et cours Moodle d'ISIS sur une seule page, sur ordinateur comme sur
 téléphone. Tout est lu **en direct sur les portails de l'université**, et le serveur ne peut rien lire
 de ce qui transite par lui. Le serveur conserve seulement : les retours que les étudiants
-choisissent d'envoyer depuis « Une idée ? » (seule donnée qui peut être reliée à quelqu'un, et
-seulement sans « Envoyer anonymement »), une sauvegarde chiffrée et anonyme de ce qu'ils créent dans
+choisissent d'envoyer depuis « Une idée ? » (toujours anonymes : aucun nom ni identifiant
+d'étudiant n'est gardé), une sauvegarde chiffrée et anonyme de ce qu'ils créent dans
 le Hub, et des compteurs de fréquentation anonymes. La rubrique Stages et le simulateur de salaire
 ne gardent rien sur qui les consulte : seulement les fichiers déposés par l'administration, et leurs ouvertures
 comptées comme les visites du Hub.
@@ -83,14 +83,14 @@ code servi. D'où les moyens de vérification ci-dessous.
 
 ## Ce que le serveur garde
 
-Tout est dans le volume `/data` (fichiers en 600, écrits d'un seul coup). Rien n'y désigne une
-personne, sauf les retours signés et les sessions d'administration.
+Tout est dans le volume `/data` (fichiers en 600, écrits d'un seul coup). Aucun nom ni identifiant
+d'étudiant n'y figure ; seules les sessions d'administration (en mémoire) portent un identifiant.
 
 | Fichier | Contenu | Durée |
 | --- | --- | --- |
 | `vault3/` | sauvegardes chiffrées dans la page (AES-GCM), rangées sous HMAC(poivre, id) ; preuve d'accès sous HMAC(poivre, auth) ; mois de la dernière écriture | 18 mois sans usage |
 | `vault3/` (pierre tombale) | après « Supprimer mes données » : la seule preuve, sans donnée, pour que les autres appareils effacent leur copie | 18 mois |
-| `feedback.json` | retours « Une idée ? » : texte, type, rubrique, statut, réponse ; identifiant si signé ; jour seulement et aucune info technique si anonyme ; empreinte du jeton « Mes propositions » | jusqu'à suppression en administration |
+| `feedback.json` | retours « Une idée ? », tous anonymes : texte, type, rubrique, jour (sans l'heure), navigateur et version du Hub si joints, statut, réponse, empreinte du jeton « Mes propositions ». Ni auteur, ni écran, ni adresse IP | jusqu'à suppression en administration |
 | `stats.json` | compteurs par jour (visites, comptes distincts, classes, appareils, rubriques, combinaisons) ; jetons du jour en cours seulement | jetons : le jour même |
 | `exams.json` | votes « examen » : jeton propre à la séance, par classe | 2 jours après la séance |
 | `stages-state.json`, `salaires-state.json` | rubrique ouverte ou non ; sessions : empreinte du jeton et date d'expiration, rien d'autre (20 000 au plus) | 30 jours |

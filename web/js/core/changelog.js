@@ -28,7 +28,7 @@ export const CHANGELOG = [
       steps: [
         ['Déconnexion complète', 'Se déconnecter ferme aussi les sessions d’Insertion pro et du simulateur, et vide le brouillon de mail : sur un ordinateur partagé, la personne suivante n’hérite de rien.'],
         ['Supprimer, partout', '« Supprimer mes données » efface aussi la copie de tes autres appareils, dès qu’ils se reconnectent.'],
-        ['Moins de traces', 'Un retour anonyme ne garde plus l’heure ni les infos techniques. La fiche Sécurité dit précisément ce qui est gardé.'],
+        ['Retours anonymes', 'Tous tes retours « Une idée ? » sont anonymes : ni ton identifiant, ni l’heure. L’équipe ne sait pas qui a écrit.'],
       ],
       privacy: 'Rien de nouveau n’est gardé sur toi : la 4.0 en garde moins qu’avant.',
       go: { label: 'Voir ce qui est gardé', to: 'security' },
@@ -36,13 +36,13 @@ export const CHANGELOG = [
     short: [
       'Plus sûr : la déconnexion ferme tout, et « Supprimer mes données » vaut pour tous tes appareils.',
       'Le TCG quitte le Hub : il vit sur son propre site, avec ton compte de jeu.',
-      'La fiche Sécurité dit précisément ce qui est gardé, sur le serveur et sur ton appareil.',
+      'Tous les retours « Une idée ? » sont anonymes : aucun nom d’étudiant n’est gardé.',
     ],
     details: [
       'TCG : le jeu de cartes quitte ISIS Hub et vit sur son propre site, avec ton compte de jeu. Le Hub ne garde plus rien du jeu, et efface de ton appareil ce qu’il en restait (préférences, duels en cours, personnes indiquées sur une photo).',
       'Déconnexion : « Se déconnecter », ou une session universitaire expirée, ferme aussi les sessions d’Insertion pro et du simulateur, vide le brouillon de mail en cours et oublie les cookies de tous les portails. À l’ouverture sans session, ceux d’un compte précédent sont effacés.',
       'Supprimer mes données : la sauvegarde est effacée et le serveur ne garde qu’une marque sans aucune donnée. Tes autres appareils effacent leur copie dès qu’ils se reconnectent, au lieu de tout renvoyer.',
-      'Retours « Une idée ? » envoyés anonymement : ni l’heure (seulement le jour), ni les infos techniques.',
+      'Retours « Une idée ? » : tous anonymes, sans case à cocher. Ni identifiant, ni nom, ni heure (seulement le jour), ni taille d’écran ; les infos techniques, si tu les joins, se limitent au navigateur et à la version du Hub. Les retours déjà reçus perdent leur auteur. La fiche Sécurité dit précisément ce qui est gardé.',
       'Mails : Entrée dans l’objet ou dans un destinataire n’envoie plus le message (elle passe au texte) ; Ctrl ou ⌘ + Entrée envoie. Le nom et les destinataires récents d’un compte ne s’affichent plus chez la personne suivante.',
       'Connexion : le mot de passe quitte le champ dès qu’il est lu, et un formulaire n’est jamais renvoyé vers un autre site par une redirection.',
       'Insertion pro : les anciennes adresses des contacts ne sont plus envoyées à ta page, et une fausse « dernière offre » ne peut plus allumer la pastille ni cacher une vraie nouvelle offre.',
