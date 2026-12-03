@@ -393,12 +393,15 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 
 /* Insertion pro : barre des trois volets (Offres, Stages des anciens, Salaires), volet Offres (bleu),
    liens entre offres et anciens stages. Les offres sont en bleu (--brand), les stages des anciens
-   étudiants en vert (--stg-past). Aucune animation infinie. */
+   étudiants en vert (--stg-past). Seule la pastille « nouvelle offre » respire (transform seulement). */
 .app { --stg-offer: var(--brand); --stg-offer-soft: var(--brand-soft); }
 .mode-dot {
   position: absolute; top: 4px; right: 5px; width: 8px; height: 8px; border-radius: 50%;
   background: var(--stg-offer); box-shadow: 0 0 0 2px var(--sunken);
 }
+.mode-dot { animation: modeDot 2s ease-in-out infinite; }
+@keyframes modeDot { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { .mode-dot { animation: none; } }
 .mode-dot[hidden], .ip-dot[hidden] { display: none; }
 
 .ip-nav { width: 100%; max-width: 1480px; margin: 0 auto; padding: 14px 24px 0; }
@@ -505,8 +508,6 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   .ip-b { transition: none; }
 }
-/* « Insertion pro » tient sur une ligne dans l'en-tête, même sur un petit téléphone */
-
 /* Offres sous cadenas (Alumni pas encore relié) et la petite fenêtre qui explique */
 .ip-lock { display: inline-flex; color: var(--text-3); }
 .ip-lock[hidden] { display: none; }

@@ -69,7 +69,7 @@ export function createStages(o) {
   let loading = null;
   let failed = null; // dernière erreur de chargement
   let map = null;
-  const contacts = new Map(); // structure → Map(contact → { mail, old, chk }), lue fiche par fiche
+  const contacts = new Map(); // structure → Map(contact → { mail, chk }), lue fiche par fiche
   const st = { f: blank(), zone: { kind: 'fr' }, view: 'map', page: 0, sort: 'count' };
 
   // ---------------------------------------------------------------- données
@@ -157,7 +157,7 @@ export function createStages(o) {
       h(
         'li.stg-empty',
         {},
-        h('p', { text: closed ? 'La rubrique Stages n’est pas ouverte pour l’instant.' : err?.message || 'Les stages n’ont pas pu être chargés.' }),
+        h('p', { text: closed ? (prefs.get('stages-apercu') === true ? 'Aperçu : ouvre d’abord l’administration sur cet appareil (sa session dure 8 heures), puis reviens ici.' : 'La rubrique Stages n’est pas ouverte pour l’instant.') : err?.message || 'Les stages n’ont pas pu être chargés.' }),
         closed ? null : h('button.btn.btn--sm', { type: 'button', text: 'Réessayer', on: { click: show } }),
       ),
     );
@@ -480,7 +480,6 @@ export function createStages(o) {
     const flags = [];
     if (p.mail && p.generic) flags.push(h('span.stg-flag', { text: 'Boîte de service' }));
     if (p.mail && p.chk) flags.push(h('span.stg-flag.stg-flag--warn', { text: 'Adresse qui ne porte pas son nom' }));
-    if (p.old?.length) flags.push(h('span.stg-flag', { text: `Ancienne adresse : ${p.old.join(', ')}` }));
     if (p.last && p.last < '2025-01') flags.push(h('span.stg-flag', { text: `Dernier stage en ${monthLabel(p.last)} : a pu changer de poste` }));
     return h(
       'li.stg-person',

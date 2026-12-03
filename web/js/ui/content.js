@@ -1,7 +1,7 @@
 // Raccourcis publiés par l'administrateur (GET api/content).
 // Ce contenu est public et ne dépend pas de l'étudiant : aucune donnée personnelle n'est envoyée.
 
-import { $, $$, h } from '../core/dom.js';
+import { $, h } from '../core/dom.js';
 
 const tpl = (id) => $(`#${id}`).content.firstElementChild.cloneNode(true);
 

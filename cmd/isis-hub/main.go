@@ -137,16 +137,26 @@ func checkProduction(origin, pepper string, dev bool) error {
 	return nil
 }
 
-func serve() error {
+// app : le serveur assemblé (routes, services, fichiers de données), sans écouter de port. serve
+// l'écoute ; les tests de routes (main_test.go) l'interrogent directement.
+type app struct {
+	handler http.Handler
+	site    *site.Site
+	flush   func() // compteurs et examens écrits sur le disque (arrêt)
+	admins  int
+}
+
+// build assemble le serveur d'après l'environnement (voir l'en-tête du fichier).
+func build() (*app, error) {
 	s, err := newSite()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// Réglages communs à tous les services, lus une fois.
 	origin := strings.TrimRight(os.Getenv("PUBLIC_ORIGIN"), "/")
 	pepper := os.Getenv("VAULT_PEPPER")
 	if err := checkProduction(origin, pepper, os.Getenv("DEV") == "1"); err != nil {
-		return err
+		return nil, err
 	}
 	var origins []string
 	if origin != "" {
@@ -171,44 +181,44 @@ func serve() error {
 	// l'administration si elle existe.
 	rawClasses, err := web.Files.ReadFile("data/classes.json")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var defaults calendar.Data
 	if err := json.Unmarshal(rawClasses, &defaults); err != nil {
-		return fmt.Errorf("classes.json : %w", err)
+		return nil, fmt.Errorf("classes.json : %w", err)
 	}
 	store, err := feedback.Open(dataDir)
 	if err != nil {
-		return fmt.Errorf("retours : %w", err)
+		return nil, fmt.Errorf("retours : %w", err)
 	}
 	content, err := feedback.OpenContent(dataDir, defaults)
 	if err != nil {
-		return fmt.Errorf("contenu : %w", err)
+		return nil, fmt.Errorf("contenu : %w", err)
 	}
 	// VAULT_PEPPER : secret du serveur, gardé hors du dossier de données. Sauvegardes anonymes sous
 	// une clé de compte tirée du poivre et de l'identité CAS, jamais du mot de passe (voir
 	// feedback/vaultkey.go). Ce qui dérivait du mot de passe jusqu'à la 3.1.1 est effacé ici.
 	if err := feedback.PurgePasswordDerived(dataDir); err != nil {
-		return fmt.Errorf("coffre (effacement des anciennes sauvegardes) : %w", err)
+		return nil, fmt.Errorf("coffre (effacement des anciennes sauvegardes) : %w", err)
 	}
 	vaultStore, err := feedback.OpenVaultStore(dataDir, pepper)
 	if err != nil {
-		return fmt.Errorf("coffre : %w", err)
+		return nil, fmt.Errorf("coffre : %w", err)
 	}
 	vaultKey, err := feedback.VaultAccountKey(dataDir, pepper)
 	if err != nil {
-		return fmt.Errorf("clé des sauvegardes : %w", err)
+		return nil, fmt.Errorf("clé des sauvegardes : %w", err)
 	}
 	if n := envInt("VAULT_MAX_BYTES", 0); n > 0 {
 		vaultStore.MaxBytes = int64(n)
 	}
 	stats, err := feedback.OpenStats(dataDir)
 	if err != nil {
-		return fmt.Errorf("statistiques : %w", err)
+		return nil, fmt.Errorf("statistiques : %w", err)
 	}
 	exams, err := feedback.OpenExams(dataDir)
 	if err != nil {
-		return fmt.Errorf("examens signalés : %w", err)
+		return nil, fmt.Errorf("examens signalés : %w", err)
 	}
 	// Calendriers filtrés par groupe, langue et parcours (abonnement des agendas).
 	calendars := calendar.New(content.Classes())
@@ -238,12 +248,12 @@ func serve() error {
 	// Rubrique Stages : fermée tant que l'administration ne l'ouvre pas (données déposées en JSON).
 	stagesStore, err := stages.Open(dataDir)
 	if err != nil {
-		return fmt.Errorf("stages : %w", err)
+		return nil, fmt.Errorf("stages : %w", err)
 	}
 	// Offres de l'école : lues sur Alumni par chaque page ; ici, la dernière vue et les villes situées.
 	stagesOffers, err := stages.OpenOffers(dataDir)
 	if err != nil {
-		return fmt.Errorf("offres de stage : %w", err)
+		return nil, fmt.Errorf("offres de stage : %w", err)
 	}
 	stagesAPI := (&stages.Service{
 		Store:          stagesStore,
@@ -260,7 +270,7 @@ func serve() error {
 	// sondage restent sur le serveur, la page ne reçoit que des groupes d'au moins 5 réponses.
 	salairesStore, err := salaires.Open(dataDir)
 	if err != nil {
-		return fmt.Errorf("salaires : %w", err)
+		return nil, fmt.Errorf("salaires : %w", err)
 	}
 	salairesAPI := (&salaires.Service{
 		Store:          salairesStore,
@@ -320,10 +330,25 @@ func serve() error {
 		io.WriteString(w, "ok\n")
 	})
 	mux.Handle("/", s)
+	return &app{
+		handler: mux,
+		site:    s,
+		flush: func() {
+			stats.Flush() // compteurs du jour écrits avant l'arrêt
+			exams.Flush()
+		},
+		admins: len(admins),
+	}, nil
+}
 
+func serve() error {
+	a, err := build()
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr:              env("ADDR", ":8080"),
-		Handler:           mux,
+		Handler:           a.handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		// Corps envoyé goutte à goutte, réponse jamais lue : la connexion ne reste pas ouverte
 		// indéfiniment. Sans effet sur le relais : upgrade() lève ces délais après la réponse 101.
@@ -345,16 +370,15 @@ func serve() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		srv.Shutdown(ctx)
-		stats.Flush() // compteurs du jour écrits avant l'arrêt
-		exams.Flush()
+		a.flush()
 	}()
 	// Seule ligne écrite par le serveur : de quoi comparer avec le dépôt, rien sur les visiteurs.
 	admin := "administration désactivée"
-	if len(admins) > 0 {
-		admin = fmt.Sprintf("administration : %d identifiant(s)", len(admins))
+	if a.admins > 0 {
+		admin = fmt.Sprintf("administration : %d identifiant(s)", a.admins)
 	}
 	log.Printf("ISIS Hub %s sur %s · empreinte %s · %d fichiers · relais limité à %s · %s",
-		Version, srv.Addr, s.Manifest.Fingerprint, len(s.Manifest.Files), strings.Join(Portals, ", "), admin)
+		Version, srv.Addr, a.site.Manifest.Fingerprint, len(a.site.Manifest.Files), strings.Join(Portals, ", "), admin)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

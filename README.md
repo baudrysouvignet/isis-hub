@@ -574,6 +574,12 @@ go test -race ./...
 npm test
 ```
 
+Trois familles de tests gardent la page et le serveur entiers d'une version à l'autre :
+`test/wiring.test.js` (chaque import sert, chaque sélecteur a son élément, chaque attribut d'une page
+est lu, chaque écran de version mène quelque part), `cmd/isis-hub/routes_test.go` (toutes les routes
+du serveur assemblé, sans compte, étudiant, administrateur) et `cmd/isis-hub/identity_test.go` (après
+un parcours complet, aucun identifiant, nom, adresse, ticket ni clé dans le dossier de données).
+
 Les tests comparent les filtres à la sortie du projet de référence « Calendriers ISIS », enregistrée
 dans `test/fixtures/calendars/expected.json` (séances) et `internal/calendar/testdata/reference.json`
 (empreinte de chaque fichier .ics) sur ses propres instantanés ADE.

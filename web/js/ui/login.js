@@ -79,10 +79,10 @@ export function createLogin({ onSubmit, onSkip }) {
     err.hidden = true;
     [id, pw].forEach((f) => f.removeAttribute('aria-invalid'));
     busy(true);
-    // Le mot de passe ne reste dans la page que le temps de cette lecture : le champ est vidé tout
-    // de suite, pendant la connexion comme après (à retaper si elle échoue).
+    // Le mot de passe ne reste dans le champ que le temps de la connexion : vidé à la fin, qu'elle
+    // réussisse ou non (à retaper si elle échoue). Pas avant : le navigateur doit pouvoir proposer
+    // de l'enregistrer au moment de l'envoi.
     const password = pw.value;
-    pw.value = '';
     try {
       await onSubmit(id.value.trim(), password);
     } catch (error) {
@@ -92,6 +92,7 @@ export function createLogin({ onSubmit, onSkip }) {
       } else showError(`Connexion impossible : ${error.message}`);
       pw.focus();
     } finally {
+      pw.value = '';
       busy(false);
     }
   });

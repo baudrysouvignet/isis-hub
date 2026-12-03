@@ -1,0 +1,136 @@
+{
+ "format": "isis-hub-stages",
+ "version": 1,
+ "built": "2026-11-28",
+ "source": "Test",
+ "places": [
+  {
+   "id": "fr:81065",
+   "n": "Castres",
+   "dep": "81",
+   "reg": "76",
+   "x": 548.7,
+   "y": 851.2
+  },
+  {
+   "id": "abroad:montreal",
+   "n": "Montréal",
+   "zone": "monde",
+   "pays": "Canada",
+   "iso": "CA"
+  }
+ ],
+ "companies": [
+  {
+   "id": "e1",
+   "n": "Centre Hospitalier de Castres",
+   "m": "CH",
+   "c": 3,
+   "p": "fr:81065",
+   "w": "www.ch-exemple.fr",
+   "s": "Santé",
+   "st": "Hôpital public",
+   "sites": [],
+   "k": [
+    "s1",
+    "s2"
+   ],
+   "paid": 1,
+   "n0": 2,
+   "variants": [
+    "CHIC"
+   ],
+   "also": []
+  },
+  {
+   "id": "e2",
+   "n": "Polytechnique Montréal",
+   "m": "PM",
+   "c": 5,
+   "p": "abroad:montreal",
+   "s": "Enseignement",
+   "sites": [],
+   "k": [
+    "s3"
+   ],
+   "paid": 0,
+   "n0": 0,
+   "variants": [],
+   "also": []
+  }
+ ],
+ "stages": [
+  {
+   "id": "s1",
+   "e": "e1",
+   "pr": 2028,
+   "f": 3,
+   "au": 2025,
+   "d": "2026-04",
+   "wk": 8,
+   "mi": "Catalogue d'examens",
+   "et": "Léa Martin",
+   "tu": "p1",
+   "rh": "p2",
+   "ob": true,
+   "db": "2026-04-27",
+   "df": "2026-06-19",
+   "g": 1
+  },
+  {
+   "id": "s2",
+   "e": "e1",
+   "pr": 2027,
+   "f": 3,
+   "au": 2024,
+   "d": "2025-04",
+   "wk": 8,
+   "et": "Hugo Bernard",
+   "tu": "p1"
+  },
+  {
+   "id": "s3",
+   "e": "e2",
+   "pr": 2026,
+   "f": 5,
+   "au": 2025,
+   "d": "2026-02",
+   "wk": 24,
+   "et": "Inès Garcia",
+   "tu": "p3"
+  }
+ ],
+ "contacts": [
+  {
+   "id": "p1",
+   "civ": "M.",
+   "n": "Paul Durand",
+   "role": "Ingénieur",
+   "mail": "paul.durand@ch-exemple.fr",
+   "kinds": [
+    "maitre"
+   ],
+   "last": "2026-04"
+  },
+  {
+   "id": "p2",
+   "civ": "Mme",
+   "n": "Claire Moreau",
+   "role": "DRH",
+   "mail": "rh@ch-exemple.fr",
+   "generic": true,
+   "kinds": [
+    "rh"
+   ],
+   "last": "2026-04"
+  },
+  {
+   "id": "p3",
+   "n": "Marc Tremblay",
+   "role": "Professeur",
+   "kinds": [
+    "maitre"
+   ]
+  }
+ ]
+}

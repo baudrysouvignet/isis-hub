@@ -218,7 +218,7 @@ export function createSalaires(o) {
       h(
         'div.sal-wait',
         {},
-        h('p', { text: closed ? 'Le simulateur n’est pas ouvert pour l’instant.' : err?.message || 'Le simulateur n’a pas pu être chargé.' }),
+        h('p', { text: closed ? (prefs.get('salaires-apercu') === true ? 'Aperçu : ouvre d’abord l’administration sur cet appareil (sa session dure 8 heures), puis reviens ici.' : 'Le simulateur n’est pas ouvert pour l’instant.') : err?.message || 'Le simulateur n’a pas pu être chargé.' }),
         closed ? null : h('button.btn.btn--sm', { type: 'button', text: 'Réessayer', on: { click: show } }),
       ),
     );

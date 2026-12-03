@@ -23,7 +23,7 @@ import { createMails } from './ui/mails.js';
 import { createMoodle } from './ui/moodle.js';
 import { createMoodleView } from './ui/moodle-view.js';
 import { createDeadlines } from './ui/deadlines.js';
-import { setupMenus, setupBento, setupIcal, anyMenuOpen, closeMenus, modal } from './ui/layout.js';
+import { setupMenus, setupBento, setupIcal, anyMenuOpen, closeMenus } from './ui/layout.js';
 import { createComposer } from './ui/composer.js';
 import { createCourseSheet } from './ui/course.js';
 import { createCrousSheet, menus as crousMenus } from './ui/crous.js';
@@ -116,7 +116,9 @@ async function connectSaved() {
   const saved = await vault.loadSync();
   // Connecté sans sauvegarde branchée : la clé de compte suffit, pas besoin du mot de passe.
   if (!saved) return state.signedIn ? startSync() : undefined;
-  if (saved.scheme === 3) return UD.connect(saved.bits, { create: saved.c });
+  // Secret gardé avant la 4.0.0 (sans preuve de création) : connecté, la page la redemande avec la
+  // clé de compte, sinon une sauvegarde disparue ne pourrait plus être recréée.
+  if (saved.scheme === 3) return saved.c || !state.signedIn ? UD.connect(saved.bits, { create: saved.c }) : startSync({ sameAccount: true });
   // Secret d'avant la 3.1.2 : il dérivait du mot de passe, il est effacé tout de suite. Connecté au
   // CAS, la page prend le secret de la clé de compte et renvoie ses données (gardées sur l'appareil).
   vault.forgetSync();
@@ -179,6 +181,8 @@ const matcher = createMatcher({ search: (q) => moodle.searchCourses(q), enabled:
 
 /** Après une connexion acceptée par le CAS (mot de passe tapé, ou connexion infinie). */
 async function completeLogin(username, password) {
+  // Session perdue puis autre compte : le brouillon de mail du compte d'avant est oublié.
+  if (state.username && state.username.toLowerCase() !== username.toLowerCase()) composer?.reset();
   await vault.save(jar.toJSON());
   state.signedIn = true;
   state.username = username;
@@ -564,7 +568,6 @@ let lostOnce = false;
  * partagé, la personne suivante n'hérite d'aucune.
  */
 function endServerSessions() {
-  composer?.reset(); // brouillon, destinataires et pièces jointes oubliés sans demander
   const admin = fetch('api/admin/logout', { method: 'POST', headers: { 'X-Hub-Admin': '1' }, credentials: 'same-origin', cache: 'no-store' }).catch(() => {});
   return Promise.all([admin, stages?.signedOut(), salaires?.signedOut()]);
 }
@@ -610,6 +613,7 @@ async function logout() {
   vault.forgetSync();
   forgetLocal();
   prefs.set('feedback', null); // « Mes propositions » : rien ne reste pour la personne suivante
+  composer?.reset(); // brouillon, destinataires et pièces jointes oubliés sans demander
   await endServerSessions(); // administration, Stages et simulateur : sessions fermées, pages vidées
   welcomed = false;
   resetMailPrefs();

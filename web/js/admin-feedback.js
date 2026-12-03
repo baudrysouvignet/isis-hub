@@ -13,7 +13,8 @@ const STATUSES = [
 ];
 const LAB = Object.fromEntries(STATUSES);
 const TYP = { idea: 'Idée', better: 'Amélioration', bug: 'Bug', other: 'Autre' };
-const dateFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Paris' });
+// Jour seulement : un retour ne garde pas l'heure (anonymat), et son jour est enregistré en UTC.
+const dateFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const shortFmt = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Europe/Paris' });
 const norm = (t) => (t ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const open = (f) => f.status === 'new' || f.status === 'review';

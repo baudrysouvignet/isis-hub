@@ -677,7 +677,11 @@ export function createOffres(c) {
       if (!c.available() || !c.o.isSignedIn()) return;
       const ls = linkState();
       if (ls?.s === 'activate' && Date.now() - ls.t < 12 * HOUR) return c.changed();
-      idle(() => load({ fresh: 6 * HOUR, quiet: true }));
+      // Le serveur annonce une offre que la liste gardée n'a pas : elle est relue tout de suite (la
+      // pastille ne s'allume que pour une offre qu'Alumni a montrée, voir server()).
+      const kept = alumni.keptOffers() ?? S.list;
+      const announced = Boolean(S.server) && !kept.some((x) => x.id === S.server.id);
+      idle(() => load({ fresh: announced ? 0 : 6 * HOUR, quiet: true }));
     },
     reset() {
       alumni.reset();

@@ -1,0 +1,2835 @@
+{
+ "boite_a_idees": [
+  {
+   "id": "x",
+   "title": "IDEE-SECRETE",
+   "userHasVoted": 1
+  }
+ ],
+ "conseils_anecdotes": [
+  {
+   "conseil": "Négociez votre premier salaire.",
+   "experience": 3,
+   "poste": "Chef de Projet",
+   "secteur": "ESN / Conseil"
+  },
+  {
+   "conseil": "Négociez votre premier salaire."
+  },
+  {
+   "conseil": "  "
+  }
+ ],
+ "metadata": {
+  "application": "sondage.exemple.test",
+  "extraction_date": "2026-11-28 13:19:48"
+ },
+ "reponses_individuelles": [
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Bretagne",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 42500,
+   "salaire_total": 45500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Bretagne",
+   "poste": "Autre",
+   "salaire_base": 57500,
+   "salaire_total": 58500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Data / BI",
+   "salaire_base": 47500,
+   "salaire_total": 47500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Groupe de 2 profils identiques (Moyenne)",
+   "type_structure": "Start-up",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Non renseigné",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 42500,
+   "salaire_total": 42500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 57500,
+   "salaire_total": 59500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Chef de Projet",
+   "salaire_base": 57500,
+   "salaire_total": 58500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "International",
+   "poste": "Chef de Projet",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "RTT / Congés"
+   ],
+   "departement": "Occitanie",
+   "poste": "Chef de Projet",
+   "salaire_base": 57500,
+   "salaire_total": 59500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 42500,
+   "salaire_total": 45500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 42500,
+   "salaire_total": 43500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 47500,
+   "salaire_total": 48500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Autre",
+   "salaire_base": 42500,
+   "salaire_total": 42500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "Occitanie",
+   "poste": "Chef de Projet",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Non renseigné",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Chef de Projet",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "Occitanie",
+   "poste": "Autre",
+   "salaire_base": 47500,
+   "salaire_total": 50500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 47500,
+   "salaire_total": 47500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 42500,
+   "salaire_total": 45500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 47500,
+   "salaire_total": 47500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail"
+   ],
+   "departement": "International",
+   "poste": "Autre",
+   "salaire_base": 47500,
+   "salaire_total": 48500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "Occitanie",
+   "poste": "Autre",
+   "salaire_base": 47500,
+   "salaire_total": 47500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Non renseigné",
+   "salaire_base": 57500,
+   "salaire_total": 58500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 37500,
+   "salaire_total": 38500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Autre",
+   "salaire_base": 37500,
+   "salaire_total": 39500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Chef de Projet",
+   "salaire_base": 57500,
+   "salaire_total": 58500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Chef de Projet",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 47500,
+   "salaire_total": 48500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Chef de Projet",
+   "salaire_base": 42500,
+   "salaire_total": 42500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto"
+   ],
+   "departement": "Occitanie",
+   "poste": "Chef de Projet",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 47500,
+   "salaire_total": 48500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "International",
+   "poste": "Chef de Projet",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 37500,
+   "salaire_total": 40500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "RTT / Congés"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 62500,
+   "salaire_total": 62500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Chef de Projet",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Non renseigné",
+   "salaire_base": 62500,
+   "salaire_total": 65500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Chef de Projet",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "RTT / Congés"
+   ],
+   "departement": "Occitanie",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 37500,
+   "salaire_total": 40500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto"
+   ],
+   "departement": "Occitanie",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 37500,
+   "salaire_total": 37500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 37500,
+   "salaire_total": 40500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "Occitanie",
+   "poste": "Non renseigné",
+   "salaire_base": 57500,
+   "salaire_total": 58500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Chef de Projet",
+   "salaire_base": 37500,
+   "salaire_total": 39500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 42500,
+   "salaire_total": 45500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Chef de Projet",
+   "salaire_base": 47500,
+   "salaire_total": 48500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "Occitanie",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 42500,
+   "salaire_total": 44500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Chef de Projet",
+   "salaire_base": 52500,
+   "salaire_total": 53500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 52500,
+   "salaire_total": 53500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Chef de Projet",
+   "salaire_base": 37500,
+   "salaire_total": 40500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 37500,
+   "salaire_total": 39500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 62500,
+   "salaire_total": 62500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "RTT / Congés"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 47500,
+   "salaire_total": 50500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 52500,
+   "salaire_total": 53500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 37500,
+   "salaire_total": 39500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail"
+   ],
+   "departement": "International",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "RTT / Congés"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Non renseigné",
+   "salaire_base": 57500,
+   "salaire_total": 57500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Télétravail"
+   ],
+   "departement": "Occitanie",
+   "poste": "Non renseigné",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "RTT / Congés"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Non renseigné",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Autre",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail"
+   ],
+   "departement": "International",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 42500,
+   "salaire_total": 44500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 47500,
+   "salaire_total": 50500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 42500,
+   "salaire_total": 43500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Chef de Projet",
+   "salaire_base": 42500,
+   "salaire_total": 43500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 42500,
+   "salaire_total": 45500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 37500,
+   "salaire_total": 39500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Autre",
+   "salaire_base": 37500,
+   "salaire_total": 37500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail"
+   ],
+   "departement": "Occitanie",
+   "poste": "Autre",
+   "salaire_base": 42500,
+   "salaire_total": 44500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Autre",
+   "salaire_base": 62500,
+   "salaire_total": 62500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 42500,
+   "salaire_total": 44500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Autre",
+   "salaire_base": 42500,
+   "salaire_total": 42500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Non renseigné",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 62500,
+   "salaire_total": 65500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Non renseigné",
+   "salaire_base": 47500,
+   "salaire_total": 50500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 52500,
+   "salaire_total": 54500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Chef de Projet",
+   "salaire_base": 37500,
+   "salaire_total": 38500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 62500,
+   "salaire_total": 62500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 42500,
+   "salaire_total": 42500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Non renseigné",
+   "salaire_base": 57500,
+   "salaire_total": 58500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Télétravail"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 62500,
+   "salaire_total": 64500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 57500,
+   "salaire_total": 60500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Autre",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "International",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 47500,
+   "salaire_total": 50500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Autre",
+   "salaire_base": 42500,
+   "salaire_total": 43500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 37500,
+   "salaire_total": 40500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 42500,
+   "salaire_total": 44500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 37500,
+   "salaire_total": 40500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 62500,
+   "salaire_total": 65500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 42500,
+   "salaire_total": 42500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Télétravail"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Chef de Projet",
+   "salaire_base": 37500,
+   "salaire_total": 39500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Télétravail"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Non renseigné",
+   "salaire_base": 42500,
+   "salaire_total": 45500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Non renseigné",
+   "salaire_base": 57500,
+   "salaire_total": 57500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Chef de Projet",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Autre",
+   "salaire_base": 42500,
+   "salaire_total": 45500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 52500,
+   "salaire_total": 54500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Non renseigné",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 42500,
+   "salaire_total": 42500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Chef de Projet",
+   "salaire_base": 62500,
+   "salaire_total": 63500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 37500,
+   "salaire_total": 38500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 37500,
+   "salaire_total": 40500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 47500,
+   "salaire_total": 48500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Autre",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Télétravail"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Autre",
+   "salaire_base": 52500,
+   "salaire_total": 53500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Chef de Projet",
+   "salaire_base": 32500,
+   "salaire_total": 33500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Non renseigné",
+   "salaire_base": 52500,
+   "salaire_total": 54500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Non renseigné",
+   "salaire_base": 42500,
+   "salaire_total": 44500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 47500,
+   "salaire_total": 47500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 52500,
+   "salaire_total": 54500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Autre",
+   "salaire_base": 62500,
+   "salaire_total": 63500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Autre",
+   "salaire_base": 52500,
+   "salaire_total": 53500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 47500,
+   "salaire_total": 50500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail"
+   ],
+   "departement": "International",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2022",
+   "annees_experience": 3,
+   "avantages": [
+    "RTT / Congés"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 42500,
+   "salaire_total": 42500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 47500,
+   "salaire_total": 47500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2017",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Autre",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Non renseigné",
+   "salaire_base": 32500,
+   "salaire_total": 33500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2024",
+   "annees_experience": 1,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 32500,
+   "salaire_total": 33500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2025",
+   "annees_experience": 1,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 37500,
+   "salaire_total": 40500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "0-1 an"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "International",
+   "poste": "Non renseigné",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 57500,
+   "salaire_total": 58500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 52500,
+   "salaire_total": 55500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Chef de Projet",
+   "salaire_base": 47500,
+   "salaire_total": 50500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail"
+   ],
+   "departement": "International",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 47500,
+   "salaire_total": 49500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 47500,
+   "salaire_total": 47500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Autre",
+   "salaire_base": 57500,
+   "salaire_total": 57500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 47500,
+   "salaire_total": 50500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 52500,
+   "salaire_total": 52500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2016",
+   "annees_experience": 9,
+   "avantages": [
+    "Intéressement"
+   ],
+   "departement": "Île-de-France",
+   "poste": "Autre",
+   "salaire_base": 57500,
+   "salaire_total": 58500,
+   "secteur": "Structure de Soins",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "10+ ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 47500,
+   "salaire_total": 48500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Grand groupe",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Chef de Projet",
+   "salaire_base": 47500,
+   "salaire_total": 50500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "International",
+   "poste": "Consultant / Intégrateur",
+   "salaire_base": 47500,
+   "salaire_total": 47500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2018",
+   "annees_experience": 7,
+   "avantages": [
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 52500,
+   "salaire_total": 54500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2021",
+   "annees_experience": 5,
+   "avantages": [
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Autre",
+   "salaire_base": 52500,
+   "salaire_total": 53500,
+   "secteur": "Tech / Industrie / Autre",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Administration publique",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2023",
+   "annees_experience": 3,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Développeur / Ingénieur",
+   "salaire_base": 47500,
+   "salaire_total": 47500,
+   "secteur": "ESN / Conseil",
+   "sexe": "Femme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "2-3 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2019",
+   "annees_experience": 7,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés"
+   ],
+   "departement": "Full Télétravail",
+   "poste": "Autre",
+   "salaire_base": 57500,
+   "salaire_total": 58500,
+   "secteur": "Éditeur Logiciel Santé",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "6-9 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "RTT / Congés",
+    "Intéressement"
+   ],
+   "departement": "Occitanie",
+   "poste": "Product Owner / Product Manager",
+   "salaire_base": 42500,
+   "salaire_total": 44500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "Start-up",
+   "xp_group": "4-5 ans"
+  },
+  {
+   "anecdote": "ANECDOTE-SECRETE",
+   "annee_diplome": "2020",
+   "annees_experience": 5,
+   "avantages": [
+    "Tickets Resto",
+    "Télétravail",
+    "Intéressement"
+   ],
+   "departement": "Nouvelle-Aquitaine",
+   "poste": "Non renseigné",
+   "salaire_base": 42500,
+   "salaire_total": 43500,
+   "secteur": "Structure de Soins",
+   "sexe": "Homme",
+   "statut_resolution": "Isolé (100% exact)",
+   "type_structure": "PME",
+   "xp_group": "4-5 ans"
+  }
+ ],
+ "statistiques_globales": {
+  "mean": 1
+ }
+}

@@ -2142,6 +2142,9 @@ button.link { width: 100%; border: 0; background: transparent; text-align: left;
 .app.is-stg .mode-tab--stg { color: var(--brand-ink); }
 .app.is-stg .hub-only { display: none; }
 .hub-only { display: contents; }
+/* Menu du compte : assez large pour l'indication à droite de chaque entrée (« Sécurité », etc.). */
+#user-menu { min-width: 290px; }
+#user-menu .menu-item small { margin-left: auto; }
 @media (max-width: 1279.98px) {
   .top .label-md { display: none; }
   .top .fb-btn, .top [data-menu="view-menu"] { width: 36px; padding: 0; justify-content: center; }
