@@ -154,6 +154,14 @@ func VariantsWith(promo string, c Class, labels map[string]string) []Variant {
 	return out
 }
 
+// crlf : un calendrier .ics termine chaque ligne par CRLF (RFC 5545), quelle que soit la
+// provenance du bloc (ADE sert \r\n, mais un export téléchargé ou normalisé par git peut être
+// en \n). Les \r isolés (données) sont laissés tels quels.
+func crlf(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.ReplaceAll(s, "\n", "\r\n")
+}
+
 // Build produit le fichier .ics d'une variante à partir de l'export ADE complet de la classe,
 // exactement comme le projet de référence (propriétés des séances conservées telles quelles).
 func Build(text string, c Class, v Variant) (string, int, error) {
@@ -205,7 +213,7 @@ func Build(text string, c Class, v Variant) (string, int, error) {
 		}
 	}
 	lines = append(lines, "END:VCALENDAR", "")
-	return strings.Join(lines, "\r\n"), count, nil
+	return crlf(strings.Join(lines, "\r\n")), count, nil
 }
 
 // ------------------------------------------------------------ service
