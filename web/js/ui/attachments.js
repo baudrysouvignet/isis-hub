@@ -1,14 +1,16 @@
 // Pièces jointes : vues et téléchargées dans ISIS Hub, sans repasser par la messagerie.
 //
-// Sécurité : le contenu d'une pièce jointe n'est JAMAIS interprété comme une page. Seuls les
-// images (PNG, JPEG, GIF, WebP) et les PDF sont affichés, et seulement si leurs premiers octets
-// le confirment (le type annoncé par l'expéditeur ne compte pas). HTML, SVG et tout le reste
-// sont seulement proposés au téléchargement, sous le type neutre application/octet-stream.
+// Sécurité : le contenu d'une pièce jointe n'est JAMAIS interprété comme une page. Sont affichés,
+// d'après leur contenu (le type annoncé par l'expéditeur ne compte pas) : les images (PNG, JPEG,
+// GIF, WebP), les PDF, et les documents Word, Excel, PowerPoint, CSV, code et carnets Jupyter,
+// relus et redessinés comme du texte (ui/preview.js : ni scripts, ni macros, ni liens actifs).
+// Le reste (SVG, anciens formats Office…) est seulement proposé au téléchargement, sous le type
+// neutre application/octet-stream ; un .html s'affiche en code source.
 
 import { $, h, icon, toast } from '../core/dom.js';
 import * as mail from '../portals/mail.js';
 import { modal } from './layout.js';
-import { kb, sniff, safeName, viewable, inlinePdf } from '../portals/files.js';
+import { kb, previewKind, safeName, viewable, inlinePdf } from '../portals/files.js';
 import { showPdf } from './pdfview.js';
 
 export { kb, viewable };
@@ -29,13 +31,13 @@ function makeViewer() {
     urls.forEach((u) => URL.revokeObjectURL(u));
     urls = [];
   };
-  let pdf = null; // PDF affiché par PDF.js (pdfview.js)
+  let shown = null; // aperçu en cours (PDF, document) : sa mémoire est rendue à la fermeture
   let seq = 0; // fichier en cours d'ouverture : un plus récent l'emporte
-  const closePdf = () => {
-    pdf?.destroy();
-    pdf = null;
+  const closeShown = () => {
+    shown?.destroy();
+    shown = null;
   };
-  const sheet = modal(dialog, { onClose: () => (seq++, closePdf(), body.replaceChildren(), revoke()) });
+  const sheet = modal(dialog, { onClose: () => (seq++, closeShown(), body.replaceChildren(), revoke()) });
 
   async function bytesOf(m, a) {
     if (a.size > MAX) throw new Error('pièce jointe trop lourde pour être ouverte ici (25 Mo au plus)');
@@ -72,12 +74,12 @@ function makeViewer() {
   }
 
   /**
-   * Aperçu dans le Hub (images et PDF reconnus à leurs premiers octets), sinon proposé au
+   * Aperçu dans le Hub (reconnu à son contenu : portals/files.js, previewKind), sinon proposé au
    * téléchargement ; `orDownload` : type inconnu d'avance, un autre fichier est alors téléchargé.
    */
   async function viewFile({ name, size, load, orDownload = false }) {
     const ticket = ++seq;
-    closePdf();
+    closeShown();
     revoke();
     const meta = $('[data-att-meta]', dialog);
     $('[data-att-title]', dialog).textContent = name;
@@ -90,7 +92,7 @@ function makeViewer() {
       if (ticket !== seq) return;
       const bytes = got?.bytes ?? got;
       const fileName = got?.name || name;
-      const type = sniff(bytes);
+      const type = previewKind(fileName, bytes);
       if (!size) meta.textContent = kb(bytes.length);
       // Une seule copie des octets : « Télécharger » (type neutre) et l'aperçu en dérivent.
       const file = new Blob([bytes], { type: 'application/octet-stream' });
@@ -105,10 +107,23 @@ function makeViewer() {
         try {
           const view = await showPdf(box, bytes);
           if (ticket !== seq) return view.destroy();
-          pdf = view;
+          shown = view;
           meta.textContent += ` · ${view.pages} page${view.pages > 1 ? 's' : ''}`;
         } catch {
           if (ticket === seq) nativePdf(fileName, as('application/pdf'));
+        }
+      } else if (type) {
+        // Word, Excel, PowerPoint, CSV, code, carnet : lus dans la page (chargés à la demande).
+        const box = h('div.pv', { attrs: { tabindex: '0', 'aria-label': `Aperçu : ${fileName}` } }, h('p.cs-none', {}, h('span.spinner'), ' Mise en page…'));
+        body.replaceChildren(box);
+        try {
+          const { showPreview } = await import('./preview.js');
+          const view = await showPreview(box, bytes, type);
+          if (ticket !== seq) return view.destroy();
+          shown = view;
+          if (view.summary) meta.textContent += ` · ${view.summary}`;
+        } catch (err) {
+          if (ticket === seq) noPreview(fileName, err);
         }
       } else if (orDownload) {
         sheet.close();
@@ -120,6 +135,21 @@ function makeViewer() {
     } catch (err) {
       if (ticket === seq) body.replaceChildren(h('p.cs-none', { text: `Ouverture impossible : ${err.message}` }));
     }
+  }
+
+  /** Aperçu impossible (fichier abîmé, protégé, navigateur trop ancien) : on propose le téléchargement. */
+  function noPreview(fileName, err) {
+    const why = err instanceof Error && /^[a-zà-ÿ’' ]+$/i.test(err.message) ? ` (${err.message})` : '';
+    body.replaceChildren(
+      h(
+        'div.att-nopdf',
+        {},
+        h('span.att-nopdf-ic', {}, icon('doc', 'ic')),
+        h('b', { text: fileName }),
+        h('p', { text: `L’aperçu de ce fichier n’a pas pu être affiché${why}. Télécharge-le pour l’ouvrir.` }),
+        h('a.btn.btn--primary', { href: dl.href, attrs: { download: safeName(fileName) }, text: 'Télécharger' }),
+      ),
+    );
   }
 
   /** Navigateur trop ancien pour PDF.js : son propre lecteur, dans un cadre (ou celui du téléphone). */

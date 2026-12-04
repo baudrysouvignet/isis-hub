@@ -13,13 +13,13 @@ import { HOSTS, NotSignedIn } from '../portals/config.js';
 import { normalize, codeOfCourse } from '../portals/match.js';
 import { rich, loadImages, linksOnly, plainText } from './moodle-rich.js';
 import { createAttachmentViewer } from './attachments.js';
+import { PREVIEW_EXT } from '../portals/files.js';
 import { rendusList, onRendus } from '../core/rendus.js';
 import * as UD from '../core/userdata.js';
 
 const DAY = 864e5;
 const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
-const PREVIEW = new Set(['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp']);
 const HEAVY = new Set(['mp4', 'mov', 'avi', 'mkv', 'webm', 'mp3', 'wav', 'm4a', 'video', 'audio']);
 const KIND = { pdf: 'pdf', zip: 'zip', rar: 'zip', '7z': 'zip', gz: 'zip', tar: 'zip', ipynb: 'code', py: 'code', r: 'code', sql: 'code', js: 'code', html: 'code', htm: 'code', java: 'code', c: 'code', cpp: 'code', code: 'code', csv: 'data', json: 'data', xlsx: 'data', xls: 'data', ods: 'data', xml: 'data', hl7: 'data', txt: 'doc', md: 'doc', doc: 'doc', docx: 'doc', odt: 'doc', rtf: 'doc', ppt: 'slide', pptx: 'slide', odp: 'slide', png: 'img', jpg: 'img', jpeg: 'img', svg: 'img', gif: 'img', webp: 'img', mp4: 'img', mp3: 'img' };
 const OTHER = { forum: ['Forum', 'chat'], quiz: ['QCM', 'quiz'], lesson: ['Leçon', 'book'], choice: ['Sondage', 'quiz'], feedback: ['Questionnaire', 'quiz'], questionnaire: ['Questionnaire', 'quiz'], h5pactivity: ['Activité interactive', 'spark'], hvp: ['Activité interactive', 'spark'], workshop: ['Atelier', 'pen'], scorm: ['Module SCORM', 'book'], wiki: ['Wiki', 'doc'], glossary: ['Glossaire', 'book'], page: ['Page', 'doc'], book: ['Livre', 'book'], url: ['Lien', 'link'], lti: ['Outil externe', 'ext'], data: ['Base de données', 'doc'], chat: ['Chat', 'chat'], bigbluebuttonbn: ['Classe virtuelle', 'chat'], attendance: ['Présences', 'check'], assign: ['Devoir', 'upload'], resource: ['Fichier', 'doc'], folder: ['Dossier', 'folder'], label: ['Texte', 'doc'] };
@@ -295,7 +295,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     const e = ext || extOf(name);
     // Type inconnu (l'icône de Moodle ne le dit pas) : on l'ouvre quand même, et ses premiers octets
     // décident (aperçu d'un PDF ou d'une image, sinon téléchargement).
-    const canView = PREVIEW.has(e) || !e;
+    const canView = PREVIEW_EXT.has(e) || !e;
     const t = h('span.mc-it-t', {}, h('b', {}, name, fresh ? newTag() : null));
     const meta = sub ?? [e ? e.toUpperCase() : 'Fichier', fSize(size)].filter(Boolean).join(' · ');
     if (!small || meta) t.append(h('span', { text: meta }));
@@ -1404,7 +1404,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       const name = rf.dataset.mcFileName || 'fichier';
       const load = () => MC.fetchFile({ url: rf.dataset.mcFile, name });
       const ext = extOf(name);
-      if (PREVIEW.has(ext) || !ext) viewer.viewFile({ name, load, orDownload: !ext });
+      if (PREVIEW_EXT.has(ext) || !ext) viewer.viewFile({ name, load, orDownload: !ext });
       else viewer.downloadFile({ name, load }, rf);
       return;
     }

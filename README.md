@@ -161,6 +161,14 @@ villes introuvables (un jour).
   « Se déconnecter ».
 - **Pièces jointes vues et téléchargées dans le Hub** : images et PDF affichés seulement si leurs
   premiers octets le confirment (jamais HTML ni SVG), tout le reste téléchargé sous un type neutre.
+- **Word, Excel, PowerPoint, code et carnets ouverts dans le Hub** (mails, Moodle, offres de stage) :
+  `.docx`, `.xlsx`, `.pptx` (reconnus à ce que contient l'archive, quel que soit leur nom), CSV, code
+  (Python, R, SQL…) et carnets Jupyter. Lus dans la page par le Hub lui-même, sans bibliothèque
+  (`web/js/preview/` : ZIP par la décompression du navigateur, XML lu sans DTD), chargés seulement
+  à l'ouverture d'un tel fichier, et redessinés comme du texte : ni macro, ni script, ni lien actif,
+  seules les images PNG, JPEG, GIF et WebP. Garde-fous : fichier décompressé arrêté à 48 Mo, feuille
+  Excel lue sur ses 4 premiers Mo (1 500 lignes au plus). Les anciens formats (`.doc`, `.xls`,
+  `.ppt`), graphiques et animations restent à télécharger.
 - **Écrire, répondre, répondre à tous, transférer**, avec pièces jointes (15 Mo au total) et
   l'**annuaire partagé** de la messagerie (autocomplétion et fiche Annuaire). Le message part par la
   messagerie de l'étudiant : pièces déposées, message créé dans la boîte d'envoi, expédition demandée
@@ -618,6 +626,7 @@ web/                la page (servie telle quelle)
   js/net/           moteur TLS, cookies et redirections, coffre de session chiffré
   js/portals/       CAS, ADE, Moodle, messagerie, correspondance des cours, nettoyage des mails
   js/ui/            écrans et tuiles
+  js/preview/       lecture des fichiers Word, Excel, PowerPoint, CSV et carnets (sans bibliothèque)
   js/stages/        Insertion pro : offres de l'école (lues sur Alumni), stages des anciens (carte, recherche, fiches)
   js/salaires/      simulateur de salaire (page, carte, graphiques ; les calculs sont faits par le serveur)
   js/admin*.js      administration : cadre et rubriques, vue d'ensemble, retours, carrière (éditeur), notes

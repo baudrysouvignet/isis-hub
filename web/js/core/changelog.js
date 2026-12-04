@@ -18,6 +18,30 @@
 
 export const CHANGELOG = [
   {
+    version: '4.1.0',
+    date: '2026-12-04',
+    title: 'Word, Excel et PowerPoint s’ouvrent dans le Hub',
+    launch: {
+      art: 'docs',
+      title: 'Word, Excel, PowerPoint : ouverts dans le Hub',
+      sub: 'Les fichiers de Moodle et des mails s’affichent tout de suite, sans application ni téléchargement.',
+      steps: [
+        ['Word et PowerPoint', 'Le texte, les titres, les tableaux et les images ; chaque diapositive avec ses couleurs, à sa place.'],
+        ['Excel et CSV', 'Chaque feuille, avec les dates et les montants comme dans Excel. Touche une cellule pour lire tout son texte.'],
+        ['Code et carnets', 'Python, R, SQL… et les carnets Jupyter, avec leurs résultats et leurs graphiques.'],
+      ],
+      privacy: 'Tout est lu dans ta page : ton fichier ne part nulle part, et rien de ce qu’il contient n’est exécuté.',
+      go: { label: 'Ouvrir Moodle', to: 'moodle' },
+    },
+    short: ['Word, Excel et PowerPoint s’ouvrent dans le Hub, depuis Moodle et les mails.', 'Aussi le code (Python, R, SQL…), les CSV et les carnets Jupyter.'],
+    details: [
+      'Aperçu des fichiers Word (.docx), Excel (.xlsx) et PowerPoint (.pptx) de Moodle, des mails et des offres de stage : lus dans ta page par le Hub lui-même, sans service extérieur, et chargés seulement quand un tel fichier s’ouvre.',
+      'Word : titres, listes, tableaux, images et zones de texte. PowerPoint : chaque diapositive avec ses textes, images, formes, tableaux, couleurs et polices. Excel : chaque feuille, cellules fusionnées, dates, pourcentages et montants ; toucher une cellule montre tout son texte. Une très grande feuille montre ses 1 500 premières lignes.',
+      'Texte : code (Python, R, SQL, Java…), CSV en tableau (accents d’Excel compris) et carnets Jupyter avec leurs sorties et graphiques. Un fichier .html s’affiche en code source.',
+      'Ni macro, ni script, ni lien actif : le fichier est relu et redessiné comme du texte. Les anciens formats (.doc, .xls, .ppt), les graphiques et les animations restent à télécharger.',
+    ],
+  },
+  {
     version: '4.0.1',
     date: '2026-12-04',
     title: 'Les PDF s’affichent en entier',
