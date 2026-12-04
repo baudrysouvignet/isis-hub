@@ -13,6 +13,7 @@ const BASE = new URL('../../vendor/pdfjs/', import.meta.url);
 const WORKER = new URL('pdf.worker.min.mjs', BASE).href;
 const MAX_PIXELS = 12e6; // par page : sous la limite des canvas de Safari sur iPhone
 const NEAR = '150% 0px'; // pages dessinées autour de l'écran ; plus loin, elles sont libérées
+const SHARPER = 1.15; // fenêtre agrandie de plus de 15 % : pages redessinées, pour rester nettes
 
 let lib = null;
 let worker = null;
@@ -35,6 +36,28 @@ async function ready() {
   return lib;
 }
 
+/** Rapport largeur / hauteur d'une page, pour aspect-ratio. */
+const ratio = (v) => `${v.width} / ${v.height}`;
+
+/**
+ * Échelle de dessin d'une page (base : sa taille à l'échelle 1, en points) affichée sur cssWidth
+ * pixels CSS : nette sur les écrans haute densité (×2 au plus), et jamais plus de MAX_PIXELS.
+ */
+export function pageScale(base, cssWidth, dpr = 1) {
+  let scale = (cssWidth / base.width) * Math.min(dpr > 0 ? dpr : 1, 2);
+  const pixels = base.width * base.height * scale * scale;
+  if (pixels > MAX_PIXELS) scale *= Math.sqrt(MAX_PIXELS / pixels);
+  return scale;
+}
+
+/** Une page dessinée pour drawnWidth est-elle trop floue à width (rotation, plein écran) ? */
+export const needsRedraw = (drawnWidth, width) => width > drawnWidth * SHARPER;
+
+/** Libère tout de suite la mémoire d'un canvas (iPhone : limite de mémoire des canvas). */
+const free = (canvas) => {
+  canvas.width = canvas.height = 0;
+};
+
 /**
  * Affiche le PDF `bytes` dans `box` (vidé). Les octets sont confiés au worker de PDF.js : ne plus
  * s'en servir ensuite. Rend { pages, destroy() } ; échoue si le navigateur ne peut pas le lire.
@@ -55,7 +78,7 @@ export async function showPdf(box, bytes) {
   const doc = await task.promise;
   const first = (await doc.getPage(1)).getViewport({ scale: 1 });
   box.replaceChildren();
-  box.style.setProperty('--page-ratio', `${first.width} / ${first.height}`);
+  box.style.setProperty('--page-ratio', ratio(first)); // toutes les pages, en attendant la leur
 
   const slots = [];
   for (let n = 1; n <= doc.numPages; n++) {
@@ -65,46 +88,100 @@ export async function showPdf(box, bytes) {
     box.append(slot);
   }
 
-  const drawn = new Map(); // page → tâche de dessin en cours, ou true
+  let closed = false;
+  // La taille de chaque page, en arrière-plan : un PDF qui mêle portrait et paysage a chaque page
+  // à sa hauteur avant qu'elle soit dessinée (rien ne saute en faisant défiler).
+  (async () => {
+    for (let n = 2; n <= doc.numPages && !closed; n++) {
+      try {
+        const v = (await doc.getPage(n)).getViewport({ scale: 1 });
+        if (!closed) slots[n - 1].style.setProperty('aspect-ratio', ratio(v));
+      } catch {
+        // page abîmée : son dessin le dira
+      }
+    }
+  })();
+
+  // Page → son dessin (en cours ou fait) : { job, width }. Un dessin plus récent de la même page
+  // remplace le précédent, qui s'arrête sans rien afficher.
+  const drawn = new Map();
+  const near = new Set(); // pages autour de l'écran
   async function draw(slot) {
+    const width = slot.clientWidth;
+    if (!width || closed) return; // pas encore mise en page : redessinée quand elle le sera (ResizeObserver)
+    drawn.get(slot)?.job?.cancel();
+    const mine = { job: null, width };
+    drawn.set(slot, mine);
     const n = Number(slot.dataset.page);
-    if (drawn.has(n)) return;
-    drawn.set(n, true);
+    let canvas = null;
     try {
       const page = await doc.getPage(n);
+      if (drawn.get(slot) !== mine) return;
       const base = page.getViewport({ scale: 1 });
-      slot.style.setProperty('aspect-ratio', `${base.width} / ${base.height}`);
-      let scale = ((slot.clientWidth || box.clientWidth) / base.width) * Math.min(window.devicePixelRatio || 1, 2);
-      const pixels = base.width * base.height * scale * scale;
-      if (pixels > MAX_PIXELS) scale *= Math.sqrt(MAX_PIXELS / pixels);
-      const viewport = page.getViewport({ scale });
-      const canvas = h('canvas');
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
-      const job = page.render({ canvas, viewport });
-      drawn.set(n, job);
-      await job.promise;
-      if (drawn.get(n) === job) slot.replaceChildren(canvas);
+      slot.style.setProperty('aspect-ratio', ratio(base));
+      const viewport = page.getViewport({ scale: pageScale(base, width, window.devicePixelRatio) });
+      canvas = h('canvas');
+      canvas.width = Math.max(1, Math.floor(viewport.width));
+      canvas.height = Math.max(1, Math.floor(viewport.height));
+      mine.job = page.render({ canvas, viewport });
+      await mine.job.promise;
+      if (drawn.get(slot) !== mine) return free(canvas);
+      slot.querySelectorAll('canvas').forEach(free); // l'ancien dessin (plus flou) part une fois le nouveau prêt
+      slot.replaceChildren(canvas);
     } catch (err) {
-      if (err?.name !== 'RenderingCancelledException') slot.replaceChildren(h('p.att-page-err', { text: `Page ${n} illisible` }));
+      if (canvas) free(canvas);
+      if (drawn.get(slot) === mine && err?.name !== 'RenderingCancelledException') slot.replaceChildren(h('p.att-page-err', { text: `Page ${n} illisible` }));
     }
   }
   function release(slot) {
-    const n = Number(slot.dataset.page);
-    const job = drawn.get(n);
-    if (!job) return;
-    job.cancel?.();
-    drawn.delete(n);
-    for (const c of slot.querySelectorAll('canvas')) c.width = c.height = 0; // rend la mémoire tout de suite (iPhone)
+    const cur = drawn.get(slot);
+    if (!cur) return;
+    cur.job?.cancel();
+    drawn.delete(slot);
+    slot.querySelectorAll('canvas').forEach(free);
     slot.replaceChildren();
   }
-  const io = new IntersectionObserver((entries) => entries.forEach((e) => (e.isIntersecting ? draw(e.target) : release(e.target))), { root: box, rootMargin: NEAR });
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) {
+          near.add(e.target);
+          if (!drawn.has(e.target)) draw(e.target);
+        } else {
+          near.delete(e.target);
+          release(e.target);
+        }
+      }
+    },
+    { root: box, rootMargin: NEAR },
+  );
   slots.forEach((s) => io.observe(s));
+
+  // Fenêtre agrandie (rotation du téléphone, plein écran) : les pages proches sont redessinées à
+  // la nouvelle largeur, pour rester nettes ; une page pas encore mise en page est dessinée.
+  let settle = 0;
+  const ro =
+    typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+          clearTimeout(settle);
+          settle = setTimeout(() => {
+            for (const slot of near) {
+              const cur = drawn.get(slot);
+              if (!cur || needsRedraw(cur.width, slot.clientWidth)) draw(slot);
+            }
+          }, 200);
+        })
+      : null;
+  ro?.observe(box);
 
   return {
     pages: doc.numPages,
     destroy() {
+      closed = true;
+      clearTimeout(settle);
       io.disconnect();
+      ro?.disconnect();
       slots.forEach(release);
       task.destroy();
     },

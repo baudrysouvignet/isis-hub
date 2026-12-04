@@ -18,6 +18,18 @@
 
 export const CHANGELOG = [
   {
+    version: '4.0.1',
+    date: '2026-12-04',
+    title: 'Les PDF s’affichent en entier',
+    quiet: true, // correctif : au journal, sans pop-up
+    short: ['Les PDF de plusieurs pages s’affichent en entier : une page ne cache plus le bas de la précédente.'],
+    details: [
+      'Lecteur PDF : les pages s’affichent en entier, l’une sous l’autre. Depuis la 3.3.0, dès qu’un PDF avait plusieurs pages, chacune cachait le bas de la précédente.',
+      'Un PDF qui mêle pages en portrait et en paysage montre chaque page à sa taille.',
+      'Les pages sont redessinées nettes quand la fenêtre s’agrandit (téléphone tourné, plein écran).',
+    ],
+  },
+  {
     version: '4.0.0',
     date: '2026-12-03',
     title: 'Un Hub plus sûr, et le TCG sur son propre site',
