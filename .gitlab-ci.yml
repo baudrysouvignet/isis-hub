@@ -9,6 +9,7 @@ variables:
 
 stages:
   - package
+  - deploy
 
 docker-build:
   stage: package
