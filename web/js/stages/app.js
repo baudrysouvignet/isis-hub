@@ -18,7 +18,8 @@ import { prefs } from '../core/store.js';
 import { modal, copyButton } from '../ui/layout.js';
 import { api, StagesError } from './api.js';
 import { createModel, blank, yearLabel, DURATIONS, STATUTS } from './model.js';
-import { sic, logo, monthLabel, plural, dayLabel, initials, AWAY, mapLevel, zoneNav } from './kit.js';
+import { sic, logo, monthLabel, plural, dayLabel, initials, AWAY, mapLevel, zoneNav, appliedChip, appliedBox } from './kit.js';
+import { companyKey, onAppliedChange } from './applied.js';
 import { whenKnown } from '../core/seen.js';
 import { withOffers } from './offers.js';
 import { createOffres } from './offres.js';
@@ -177,7 +178,7 @@ export function createStages(o) {
   function mountMap() {
     import('./map.js').then(({ createFranceMap }) => {
       els.map.replaceChildren();
-      map = createFranceMap(els.map, geo, { onPick: pick });
+      map = createFranceMap(els.map, geo, { onPick: pick, onUp: up });
       render({ instant: true });
     });
   }
@@ -386,12 +387,14 @@ export function createStages(o) {
     ];
     const hires = offres.forCompany(it.id).length;
     if (hires) chips.unshift(h('span.stg-c-hire', {}, icon('briefcase', 'ic ic--xs'), hires > 1 ? `${hires} offres en cours` : 'Recrute en ce moment'));
+    const applied = appliedChip(companyKey(it.name, it.place?.id));
+    chips.unshift(applied);
     return h(
       'li.stg-card-li',
       {},
       h(
         'button.stg-card',
-        { type: 'button', on: { click: () => openSheet(it.id, it.stageIds) }, attrs: { 'aria-label': `${it.name}, ${placeLine(it.place)}, ${plural(it.n, 'stage')}${hires ? ', recrute en ce moment' : ''}` } },
+        { type: 'button', on: { click: () => openSheet(it.id, it.stageIds) }, attrs: { 'aria-label': `${it.name}, ${placeLine(it.place)}, ${plural(it.n, 'stage')}${hires ? ', recrute en ce moment' : ''}${applied ? ', tu y as postulé' : ''}` } },
         logo(it),
         h(
           'span.stg-c-main',
@@ -459,6 +462,7 @@ export function createStages(o) {
   const sheet = modal(dlg);
   const fBody = $('[data-stg-f-body]', dlg);
   let current = null; // { id, matchIds }
+  onAppliedChange(() => render()); // repère « Postulé » des cartes (ici, ou depuis un autre appareil)
 
   /** Une personne (maître de stage, RH), avec son adresse, de quoi la copier et lui écrire. */
   function personEl(p, metaText, pending) {
@@ -591,6 +595,7 @@ export function createStages(o) {
     const full = contacts.get(id) ?? null;
     const body = [
       hiringBanner(id),
+      appliedBox(companyKey(d.n, d.p)),
       summaryEl(d),
       h(
         'section.sheet-section',

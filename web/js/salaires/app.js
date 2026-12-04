@@ -1,6 +1,6 @@
 // Simulateur de salaire, d'après le sondage des alumni d'ISIS : une page à part entière du Hub, à la
-// place du tableau de bord (l'en-tête reste). Entrée : un bouton à gauche de la barre des
-// raccourcis, et « #salaires » ; « Hub », l'onglet Hub ou Échap ramènent au tableau de bord.
+// place du tableau de bord (l'en-tête reste). Entrée : le volet « Salaires » de l'onglet Insertion pro
+// (ui/insertion.js), et « #salaires » ; « Hub », l'onglet Hub ou Échap ramènent au tableau de bord.
 //
 // Les réponses ne viennent jamais sur l'appareil : la page envoie le profil coché et reçoit des
 // groupes déjà calculés par le serveur (internal/salaires) — médiane à partir de 5 réponses,
@@ -71,7 +71,6 @@ const blank = () => ({ xp: [0], poste: [], secteur: [], structure: [], region: [
 export function createSalaires(o) {
   const page = $('[data-sal-page]');
   const body = page;
-  const goBtns = $$('[data-open-salaires]');
 
   let available = false;
   let info = null; // catégories, chiffres du sondage, conseils
@@ -194,7 +193,6 @@ export function createSalaires(o) {
   function close() {
     if (open) o.modes.set('hub');
   }
-  goBtns.forEach((b) => b.addEventListener('click', enter));
 
   async function show() {
     if (!info) {
@@ -840,20 +838,15 @@ export function createSalaires(o) {
   }
 
   // ---------------------------------------------------------------- ouverture par l'administration
-  function setAvailable(on, n) {
+  function setAvailable(on) {
     available = on;
-    for (const b of goBtns) {
-      b.hidden = !on;
-      b.nextElementSibling?.matches?.('.sal-go-sep') && (b.nextElementSibling.hidden = !on);
-    }
-    $$('[data-sal-n]').forEach((e) => (e.textContent = n ? `${n} alumni` : 'les alumni'));
     o.onAvailable?.(on);
   }
 
   let statusReady = null;
   function checkStatus() {
     statusReady = (async () => {
-      // Aperçu (appareil de l'administrateur, choisi depuis l'administration) : le bouton se montre
+      // Aperçu (appareil de l'administrateur, choisi depuis l'administration) : le volet se montre
       // ici avant l'ouverture ; le serveur ne sert le simulateur qu'aux identifiants de l'administration.
       const preview = prefs.get('salaires-apercu') === true;
       let res = { enabled: false };
@@ -862,7 +855,7 @@ export function createSalaires(o) {
       } catch {
         res = { enabled: false };
       }
-      setAvailable(Boolean(res.enabled) || preview, res.n);
+      setAvailable(Boolean(res.enabled) || preview);
       if (location.hash === '#salaires' && available && o.isSignedIn()) setTimeout(enter, 50);
     })();
     return statusReady;

@@ -29,7 +29,7 @@ function svg(name, attrs = {}, ...kids) {
 export const MODULES = [
   { id: 'all', name: 'Tout le Hub', hint: 'Tableau de bord ouvert', icon: 'inbox', get: (d, m) => (m === 'accounts' ? (d.accounts ?? 0) : (d.visits ?? 0)) },
   { id: 'stages', name: 'Stages', hint: 'Carte et fiches des stages', icon: 'briefcase' },
-  { id: 'salaires', name: 'Simulateur de salaire', hint: 'Depuis la barre des raccourcis', icon: 'chart' },
+  { id: 'salaires', name: 'Simulateur de salaire', hint: 'Depuis Insertion pro', icon: 'chart' },
   { id: 'notes', name: 'Notes', hint: 'Calcul des moyennes', icon: 'task' },
   { id: 'mails', name: 'Mails', hint: 'Lecture en grand', icon: 'send' },
 ];

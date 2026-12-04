@@ -1,10 +1,12 @@
 // Rubrique Stages : carte de France en SVG (régions, puis départements, puis villes). On clique une
 // région pour y entrer, un département, puis une ville. Couleurs par nombre de stages (5 paliers),
 // une pastille par ville dont la taille suit le nombre de stages. Une ville où l'école propose des
-// offres a un anneau bleu (une pastille bleue si personne n'y a encore fait de stage). Aucune image,
-// aucune requête : la géométrie vient de geo.js (Lambert 93).
+// offres a un anneau bleu (une pastille bleue si personne n'y a encore fait de stage). Pincer pour
+// dézoomer remonte d'un niveau (pinch.js). Aucune image, aucune requête : la géométrie vient de
+// geo.js (Lambert 93).
 
 import { motionOK } from '../core/dom.js';
+import { onPinchOut } from './pinch.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const svgEl = (name, attrs = {}) => {
@@ -24,9 +26,9 @@ export function bucket(n, max) {
 
 /**
  * host : l'élément qui reçoit la carte ; geo : { BOUNDS, DEPTS, REGIONS, COAST, REGION_BORDERS } ;
- * onPick({ kind: 'reg' | 'dep' | 'place', code | id }).
+ * onPick({ kind: 'reg' | 'dep' | 'place', code | id }) ; onUp() : pincement pour dézoomer.
  */
-export function createFranceMap(host, geo, { onPick }) {
+export function createFranceMap(host, geo, { onPick, onUp }) {
   const { BOUNDS, DEPTS, REGIONS, COAST, REGION_BORDERS } = geo;
   const DEP = new Map(DEPTS.map((d) => [d.c, d]));
   const REG = new Map(REGIONS.map((r) => [r.c, r]));
@@ -239,6 +241,7 @@ export function createFranceMap(host, geo, { onPick }) {
     if (dep) (level.kind === 'fr' ? dep.parentNode : dep).classList.add('is-hover');
   });
   svg.addEventListener('pointerleave', () => svg.querySelectorAll('.is-hover').forEach((x) => x.classList.remove('is-hover')));
+  onPinchOut(svg, onUp);
   new ResizeObserver(() => setView(targetFor(level))).observe(host);
 
   return {

@@ -4,6 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createModel, blank, PAGE } from '../web/js/stages/model.js';
+import { pinchSteps, wheelScale, STEP, GAP } from '../web/js/stages/pinch.js';
+import { offerKey, companyKey, appliedOn, setApplied, onAppliedChange, mergeApplied } from '../web/js/stages/applied.js';
+import * as UD from '../web/js/core/userdata.js';
+import * as sync from '../web/js/net/sync.js';
 
 const geo = {
   DEPTS: [{ c: '81', n: 'Tarn', r: '76' }, { c: '31', n: 'Haute-Garonne', r: '76' }, { c: '75', n: 'Paris', r: '11' }],
@@ -127,4 +131,164 @@ test('stages : tuile « comme moi »', () => {
   assert.equal(r.companies, 1);
   assert.equal(r.cities, 1);
   assert.equal(m.forLevel(null).stages, 7);
+});
+
+// ---------------------------------------------------------------- carte : pincer pour dézoomer
+
+test('pincement : un pas quand les doigts se rapprochent de 30 %, pas avant', () => {
+  let n = 0;
+  const p = pinchSteps(() => n++, () => 0);
+  for (let i = 0; i < 3; i++) p.scale(0.9); // 0,729 : pas encore
+  assert.equal(n, 0);
+  p.scale(0.95); // 0,69 : un niveau
+  assert.equal(n, 1);
+  p.scale(0.99);
+  assert.equal(n, 1, 'repart de zéro après un pas');
+});
+
+test('pincement : zoomer ne fait rien et ne met rien de côté', () => {
+  let n = 0;
+  const p = pinchSteps(() => n++, () => 0);
+  p.scale(3);
+  assert.equal(n, 0);
+  p.scale(0.69); // pas besoin de « défaire » le zoom d'avant
+  assert.equal(n, 1);
+  p.scale(0); // valeurs absurdes ignorées
+  p.scale(NaN);
+  p.scale(-1);
+  assert.equal(n, 1);
+});
+
+test('pincement : un geste qui continue remonte encore, un niveau par animation au plus', () => {
+  let n = 0;
+  let t = 1000;
+  const p = pinchSteps(() => n++, () => t);
+  p.scale(0.5);
+  p.scale(0.5); // trop tôt : la carte est encore en train de bouger
+  assert.equal(n, 1);
+  t += GAP;
+  p.scale(0.99); // l'élan gardé suffit, le délai est passé
+  assert.equal(n, 2);
+  p.scale(0.8);
+  p.reset(); // doigts levés : le geste suivant repart de zéro
+  t += GAP;
+  p.scale(0.8);
+  assert.equal(n, 2);
+});
+
+test('pincement : molette avec Ctrl (pavé tactile, souris)', () => {
+  assert.ok(Math.abs(wheelScale({ deltaY: -100 * Math.log(0.7), deltaMode: 0 }) - 0.7) < 1e-9, 'Chrome : deltaY = -100 × ln(échelle)');
+  assert.ok(Math.log(wheelScale({ deltaY: 100, deltaMode: 0 })) <= STEP, 'un cran de souris vers soi : un niveau');
+  assert.ok(wheelScale({ deltaY: -100, deltaMode: 0 }) > 1, 'vers l’avant : zoom, rien ne se passe');
+  assert.equal(wheelScale({ deltaY: 3, deltaMode: 1 }), wheelScale({ deltaY: 48, deltaMode: 0 }), 'une ligne vaut 16 px');
+});
+
+// ---------------------------------------------------------------- « J'ai postulé »
+
+test('postulé : clés stables d’un dépôt à l’autre', () => {
+  assert.equal(offerKey(4821), 'o:4821');
+  assert.equal(companyKey('Pierre Fabre', 'fr:81065'), companyKey('PIERRE  FABRE ', 'fr:81065'), 'casse et espaces');
+  assert.equal(companyKey('Hôpital Général', 'fr:81065'), companyKey('hopital general', 'fr:81065'), 'accents');
+  assert.notEqual(companyKey('Pierre Fabre', 'fr:81065'), companyKey('Pierre Fabre', 'fr:31555'), 'une structure par commune');
+  assert.ok(companyKey('x'.repeat(500), 'fr:1'.repeat(50)).length <= 130);
+});
+
+test('postulé : cocher garde le jour, décocher efface, et l’affichage est prévenu', () => {
+  let changes = 0;
+  onAppliedChange(() => changes++);
+  const k = offerKey(12);
+  assert.equal(appliedOn(k), null);
+  setApplied(k, true);
+  assert.match(appliedOn(k), /^\d{4}-\d{2}-\d{2}$/);
+  setApplied(k, true); // déjà coché : rien ne change
+  assert.equal(changes, 1);
+  setApplied(k, false);
+  assert.equal(appliedOn(k), null);
+  assert.equal(changes, 2);
+  assert.equal(UD.get('postule')[k].d, null, 'décochée : retenue, pour que les autres appareils la décochent');
+  assert.ok(UD.SECTIONS.includes('postule'), 'rubrique de la sauvegarde chiffrée');
+});
+
+const DAY = 86_400_000;
+const NOW = Date.UTC(2026, 11, 4);
+const on = (t, d = '2026-12-01') => ({ d, t });
+const off = (t) => ({ d: null, t });
+
+test('postulé : fusion case par case entre deux appareils', () => {
+  const phone = { 'o:1': on(NOW - 3 * DAY), 'o:2': on(NOW - 2 * DAY), 'e:chic@fr:81065': on(NOW - DAY) };
+  const laptop = { 'o:1': off(NOW - DAY), 'o:2': on(NOW - 5 * DAY, '2026-11-29'), 'o:3': on(NOW - 4 * DAY) };
+  const m = mergeApplied(phone, laptop, NOW);
+  assert.deepEqual(m['o:1'], off(NOW - DAY), 'décochée après : reste décochée');
+  assert.deepEqual(m['o:2'], on(NOW - 2 * DAY), 'le dernier changement gagne');
+  assert.ok(m['o:3'] && m['e:chic@fr:81065'], 'chaque appareil garde ce que l’autre n’a pas');
+  assert.deepEqual(mergeApplied(laptop, phone, NOW), m, 'même résultat dans les deux sens');
+  assert.deepEqual(Object.keys(m), Object.keys(mergeApplied(laptop, phone, NOW)), 'même ordre : les appareils s’accordent');
+});
+
+test('postulé : une case décochée est oubliée après un an, 300 changements au plus, valeurs abîmées ignorées', () => {
+  assert.deepEqual(mergeApplied({ 'o:1': off(NOW - 366 * DAY), 'o:2': on(NOW - 400 * DAY) }, {}, NOW), { 'o:2': on(NOW - 400 * DAY) });
+  const many = Object.fromEntries(Array.from({ length: 320 }, (_, i) => [offerKey(i), on(NOW - i * 1000)]));
+  const m = mergeApplied(many, {}, NOW);
+  assert.equal(Object.keys(m).length, 300);
+  assert.ok(m[offerKey(0)] && !m[offerKey(319)], 'les plus récents restent');
+  assert.deepEqual(mergeApplied({ 'o:1': '2026-12-04', 'o:2': { d: 'hier', t: 1 }, 'o:3': { d: '2026-12-01' }, ['x'.repeat(200)]: on(1), 'o:4': on(NOW) }, [1, 2], NOW), { 'o:4': on(NOW) });
+});
+
+test('postulé : suit l’étudiant d’un appareil à l’autre, même cochées hors ligne des deux côtés', async () => {
+  // Faux serveur en mémoire : même contrat que /api/vault (voir notes.test.js).
+  const server = new Map();
+  globalThis.fetch = async (_url, init) => {
+    const { op, id, auth, v, data } = JSON.parse(init.body);
+    const rec = server.get(id);
+    const json = (status, body) => ({ status, json: async () => body });
+    if (rec && rec.auth !== auth) return json(403, { error: 'refusé' });
+    if (op === 'read') return rec ? json(200, { v: rec.v, data: rec.data }) : json(404, {});
+    if (op === 'write') {
+      if ((rec?.v ?? 0) !== v) return json(409, { v: rec.v, data: rec.data });
+      server.set(id, { auth, v: v + 1, data });
+      return json(200, { v: v + 1 });
+    }
+    server.delete(id);
+    return { status: 204, json: async () => null };
+  };
+  const secret = await sync.accountSecret('P'.repeat(43));
+  const copies = { phone: null, laptop: null };
+  const device = (name) => ({ loadUserData: async () => copies[name], saveUserData: (d) => (copies[name] = structuredClone(d)) });
+  const remote = async () => (await sync.open(await sync.credentials(secret), [...server.values()][0].data)).sections.postule.data;
+
+  // Ordinateur, hors ligne : coche une structure.
+  UD.disconnect();
+  await UD.initUserData(device('laptop'));
+  setApplied(companyKey('CHIC', 'fr:81065'), true);
+  UD.disconnect({ wipeLocal: false });
+
+  // Téléphone : coche une offre, plus tard, et l'envoie.
+  await UD.initUserData(device('phone'));
+  setApplied(offerKey(660434), true);
+  await UD.connect(secret);
+  assert.deepEqual(Object.keys(await remote()), [offerKey(660434)]);
+
+  // L'ordinateur se connecte : sa rubrique est plus ancienne, mais sa case n'est pas perdue.
+  UD.disconnect({ wipeLocal: false });
+  await UD.initUserData(device('laptop'));
+  let seen = 0;
+  onAppliedChange(() => seen++);
+  await UD.connect(secret);
+  assert.ok(appliedOn(offerKey(660434)), 'l’offre cochée sur le téléphone arrive');
+  assert.ok(appliedOn(companyKey('CHIC', 'fr:81065')), 'la structure cochée hors ligne reste');
+  assert.ok(seen > 0, 'les cartes et la fiche ouvertes se mettent à jour');
+  assert.deepEqual(Object.keys(await remote()).sort(), [companyKey('CHIC', 'fr:81065'), offerKey(660434)].sort(), 'renvoyée : la sauvegarde a les deux');
+
+  // Décochée sur l'ordinateur : décochée sur le téléphone aussi.
+  setApplied(offerKey(660434), false);
+  UD.disconnect({ wipeLocal: false });
+  await UD.connect(secret); // envoie le changement en attente
+  UD.disconnect({ wipeLocal: false });
+  await UD.initUserData(device('phone'));
+  await UD.connect(secret);
+  assert.equal(appliedOn(offerKey(660434)), null);
+  assert.ok(appliedOn(companyKey('CHIC', 'fr:81065')));
+  const sealed = [...server.values()][0].data;
+  assert.ok(!Buffer.from(sealed, 'base64').toString('latin1').includes('chic'), 'chiffré : le serveur ne voit pas où tu as postulé');
+  UD.disconnect();
 });

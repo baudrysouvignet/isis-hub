@@ -89,12 +89,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p := strings.TrimPrefix(r.URL.Path, "/api/salaires/")
 	switch {
 	case p == "status" && r.Method == http.MethodGet:
-		on := s.Store.Enabled()
-		out := map[string]any{"enabled": on}
-		if on {
-			out["n"] = s.Store.N()
-		}
-		httpx.Reply(w, http.StatusOK, out)
+		httpx.Reply(w, http.StatusOK, map[string]bool{"enabled": s.Store.Enabled()})
 	case p == "join":
 		s.handleJoin(w, r)
 	case p == "leave":

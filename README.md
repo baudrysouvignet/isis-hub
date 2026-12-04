@@ -182,7 +182,8 @@ villes introuvables (un jour).
   maquette retire reste, en note personnelle de la même matière (la maquette garde ses évaluations
   retirées, `retired`, même pour les notes enregistrées avant leur description).
 - **Sauvegarde anonyme et chiffrée** des données créées dans le Hub (notes, séances marquées
-  examen, étiquettes et règles de mails, notes de cours, « déjà vu ») : retrouvées sur tous les appareils.
+  examen, étiquettes et règles de mails, notes de cours, « J'ai postulé », « déjà vu ») : retrouvées
+  sur tous les appareils.
   **Rien n'est tiré du mot de passe** (règle n° 1, `internal/feedback/vaultkey.go`) : après la
   connexion, la page obtient un ticket CAS ; le serveur le fait valider par l'université et rend une
   **clé de compte**, tirée de `VAULT_PEPPER` et de l'identifiant confirmé par l'université (20 fois par
@@ -324,8 +325,22 @@ Onglet **Insertion pro**, deuxième de la bascule de l'en-tête (*Hub* / *Insert
 volets reliés par une barre (`web/js/ui/insertion.js`) : **Offres** (offres de stage de l'école, plus
 bas), **Stages des anciens étudiants** (la rubrique Stages) et **Salaires** (le simulateur). La
 recherche est commune aux deux premiers ; l'onglet ouvre les offres s'il y en a une nouvelle, sinon le
-dernier volet ouvert. Une structure qui recrute le dit sur sa carte et sur sa fiche (« Recrute en ce
+dernier volet ouvert. **Réservé aux étudiants connectés** : sans connexion, l'onglet (ou `#stages`,
+`#offres`, `#salaires`) demande de se connecter, et le serveur ne sert rien sans une session tirée
+d'un ticket validé par l'université ; seul l'état (ouvert ou non) est public, pour montrer l'onglet
+(`TestInsertionProNeedsSignIn`, et `test/wiring.test.js` pour la page). Une structure qui recrute le dit sur sa carte et sur sa fiche (« Recrute en ce
 moment »), une offre dit ce qu'ISIS sait déjà de la structure (stages faits là, ou dans la ville).
+
+Sur les deux cartes, **pincer pour dézoomer** remonte d'un niveau (ville → département → région →
+France) : deux doigts sur un écran tactile, le pavé tactile (Ctrl + molette pour Chrome, Edge et
+Firefox, `gesturechange` pour Safari), ou Ctrl + molette à la souris (`web/js/stages/pinch.js`).
+La fiche d'une offre et celle d'une structure ont une case **« J'ai postulé »** (avec le jour), et
+leur carte un repère « Postulé » (`web/js/stages/applied.js`). C'est une rubrique de la sauvegarde
+anonyme et chiffrée, sous une clé stable (id Alumni de l'offre ; nom et commune de la structure,
+dont l'identifiant change à chaque dépôt) : le serveur ne sait pas où l'étudiant a postulé. Elle
+suit l'étudiant sur tous ses appareils et se fusionne **case par case** (`UD.mergeEntries`) : des
+cases cochées sur deux appareils, même hors ligne, restent toutes ; le dernier changement d'une même
+case gagne, décochée comprise (une case décochée est retenue un an pour les autres appareils).
 
 La rubrique **Stages** (volet *Stages des anciens étudiants*) montre
 les stages faits par les étudiants d'ISIS, **anonymes** : une carte de France (région, puis
@@ -410,7 +425,7 @@ gratification. Durée, mois de début et compteur des stages gratifiés suivent.
 ## Simulateur de salaire
 
 Une page à part entière du Hub, à la place du tableau de bord (l'en-tête reste, l'onglet Hub reste choisi),
-ouverte depuis un bouton à gauche de la barre des raccourcis ou par `#salaires` ; « Hub », l'onglet Hub ou
+ouverte depuis le volet *Salaires* de l'onglet Insertion pro ou par `#salaires` ; « Hub », l'onglet Hub ou
 Échap ramènent au tableau de bord :
 ce que gagnent les alumni d'ISIS d'après leur sondage « Panorama des Carrières ». Le profil se coche
 critère par critère (expérience, poste, lieu, secteur, type de structure, plusieurs cases possibles) :

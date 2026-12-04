@@ -44,10 +44,18 @@ export const CHANGELOG = [
       'Supprimer mes données : la sauvegarde est effacée et le serveur ne garde qu’une marque sans aucune donnée. Tes autres appareils effacent leur copie dès qu’ils se reconnectent, au lieu de tout renvoyer.',
       'Retours « Une idée ? » : tous anonymes, sans case à cocher. Ni identifiant, ni nom, ni heure (seulement le jour), ni taille d’écran ; les infos techniques, si tu les joins, se limitent au navigateur et à la version du Hub. Les retours déjà reçus perdent leur auteur. La fiche Sécurité dit précisément ce qui est gardé.',
       'Mails : Entrée dans l’objet ou dans un destinataire n’envoie plus le message (elle passe au texte) ; Ctrl ou ⌘ + Entrée envoie. Le nom et les destinataires récents d’un compte ne s’affichent plus chez la personne suivante.',
-      'Connexion : le mot de passe quitte le champ dès qu’il est lu, et un formulaire n’est jamais renvoyé vers un autre site par une redirection.',
+      'Connexion : le mot de passe est vidé du champ à la fin de la connexion, réussie ou non, et un formulaire n’est jamais renvoyé vers un autre site par une redirection.',
       'Insertion pro : les anciennes adresses des contacts ne sont plus envoyées à ta page, et une fausse « dernière offre » ne peut plus allumer la pastille ni cacher une vraie nouvelle offre.',
       'Serveur : protections contre la saturation (connexions par visiteur, validations auprès de l’université, création d’une sauvegarde réservée à un compte confirmé), et un plantage possible des compteurs de fréquentation corrigé.',
+      'En bas du Hub et d’Insertion pro : qui a imaginé le Hub, avec un lien vers son site.',
     ],
+    onlyDetails: {
+      stages: [
+        'Insertion pro : sur la carte des offres et des stages des anciens, pince pour dézoomer (deux doigts, ou le pavé tactile) : tu remontes d’un niveau, du département à la région, puis à la France.',
+        'Insertion pro : une case « J’ai postulé » sur la fiche d’une offre et sur celle d’une structure, avec le jour, et un repère « Postulé » sur sa carte. Gardé dans ta sauvegarde chiffrée et retrouvé sur tous tes appareils, même avec des cases cochées sur deux appareils à la fois : le serveur ne sait pas où tu postules.',
+      ],
+      salaires: ['Simulateur de salaire : son bouton quitte la barre des raccourcis de l’accueil ; il s’ouvre depuis l’onglet Insertion pro (volet « Salaires »).'],
+    },
   },
   {
     version: '3.4.0',

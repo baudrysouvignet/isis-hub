@@ -20,33 +20,6 @@
 .app[data-theme="dark"] { --sal-warn-bg: rgba(243, 193, 82, .14); --sal-warn-fg: #F6D58C; }
 @media (prefers-color-scheme: dark) { .app[data-theme="auto"] { --sal-warn-bg: rgba(243, 193, 82, .14); --sal-warn-fg: #F6D58C; } }
 
-/* ------------------------------------------------------------ barre des raccourcis, découpée */
-
-.tile--strip .sal-go {
-  flex: none; display: inline-flex; align-items: center; gap: 10px;
-  height: 42px; padding: 0 12px 0 6px; border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--line-2));
-  background: color-mix(in srgb, var(--brand-soft) 55%, var(--surface));
-  color: var(--text); text-decoration: none;
-  transition: background-color var(--d-fast), border-color var(--d-fast), transform var(--d-fast) var(--ease);
-}
-.tile--strip .sal-go:hover { background: var(--brand-soft); border-color: color-mix(in srgb, var(--brand) 50%, transparent); }
-.tile--strip .sal-go:active { transform: scale(.97); }
-.sal-go-ic { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--brand); color: var(--brand-ink); }
-.sal-go-txt { display: grid; line-height: 1.15; }
-.sal-go-txt b { font: 620 13px/1.2 var(--font); white-space: nowrap; }
-.sal-go-txt span { font: 500 11px/1.2 var(--font); color: var(--text-3); white-space: nowrap; }
-.sal-go .btn-arrow { color: var(--text-3); }
-.sal-go-short { display: none; }
-.sal-go:hover .btn-arrow { transform: translateX(2px); color: var(--text); }
-.sal-go-sep { flex: none; align-self: stretch; width: 1px; margin: 4px 2px; background: var(--line-2); }
-@media (max-width: 720px) {
-  .sal-go-txt span, .sal-go-full { display: none; }
-  .sal-go-short { display: block; }
-  .tile--strip .sal-go { padding-right: 10px; }
-  .tile--strip .sal-go { height: 44px; }
-}
-
 /* ------------------------------------------------------------ page */
 
 /* Page : à la place du tableau de bord, sous l'en-tête (qui reste). */
@@ -302,7 +275,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tile--strip .sal-go, .sal-fr-r path, .sal-xp-b, .sal-tab, .sal-away-b { transition: none; }
+  .sal-fr-r path, .sal-xp-b, .sal-tab, .sal-away-b { transition: none; }
 }
 
 /* Critères à choix multiples : puces à cocher (aria-pressed), aucune = tous */

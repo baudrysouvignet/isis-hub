@@ -381,7 +381,7 @@ export function setupCareer({ root, onLeave, onCounts }) {
           rerender: renderCard,
           note: `Discrétion appliquée par le serveur : les réponses ne quittent jamais le serveur ; rien ne s’affiche ni ne se filtre sous ${s.min ?? 5} réponses, les quartiles à partir de ${s.spread ?? 10}. Année de diplôme, années d’expérience exactes, anecdotes et boîte à idées ne sont jamais gardées ; les catégories rares sont fusionnées.${s.mdae ? ` Précision du modèle : ±${Math.round(s.mdae * 100)} % une fois sur deux.` : ''}`,
           async onToggle(on, input) {
-            if (on && !confirm('Ouvrir le simulateur à tout le monde ? Le bouton apparaît dans la barre des raccourcis au prochain chargement du Hub.')) return (input.checked = false);
+            if (on && !confirm('Ouvrir le simulateur à tout le monde ? Le volet « Salaires » apparaît dans l’onglet Insertion pro au prochain chargement du Hub.')) return (input.checked = false);
             try {
               status = await salApi.enabled(on);
               toast(on ? 'Simulateur ouvert : visible dans la barre des raccourcis.' : 'Simulateur masqué.', 'check');

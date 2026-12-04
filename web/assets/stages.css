@@ -167,7 +167,8 @@
 .stg[data-view="list"] .stg-cards { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
 
 /* Carte */
-.sm { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+/* Un doigt fait défiler la page ; deux doigts qui pincent remontent d'un niveau (pinch.js), sans zoomer la page. */
+.sm { display: block; width: 100%; height: 100%; touch-action: pan-x pan-y; }
 .sm-dep { fill: var(--stg-land); stroke: var(--stg-line); stroke-width: .8; vector-effect: non-scaling-stroke; transition: fill .35s var(--ease); }
 .sm-dep.q1 { fill: var(--stg-q1); } .sm-dep.q2 { fill: var(--stg-q2); } .sm-dep.q3 { fill: var(--stg-q3); }
 .sm-dep.q4 { fill: var(--stg-q4); } .sm-dep.q5 { fill: var(--stg-q5); }
@@ -268,6 +269,21 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 .stg-c-side { display: grid; justify-items: end; gap: 6px; }
 .stg-c-sector { font: 600 11.5px/1 var(--font); color: var(--text-3); white-space: nowrap; }
 .stg-c-paid { display: inline-flex; align-items: center; gap: 4px; font: 600 11.5px/1 var(--font); color: var(--ok); white-space: nowrap; }
+/* « J'ai postulé » (applied.js) : repère sur la carte, case sur la fiche. */
+.stg-c-applied { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; background: var(--text); color: var(--bg); font: 650 11.5px/1 var(--font); }
+.stg-applied {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 12px; padding: 0 16px 0 12px;
+  border: 1px solid var(--line-2); border-radius: 999px; background: var(--surface); color: var(--text-2); cursor: pointer;
+  transition: background-color var(--d-fast), border-color var(--d-fast), color var(--d-fast);
+}
+.stg-applied:hover { background: var(--hover); color: var(--text); }
+.stg-applied input { width: 18px; height: 18px; margin: 0; accent-color: var(--text); cursor: pointer; }
+.stg-applied-t { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.stg-applied-t b { font: 620 13.5px/1.2 var(--font); }
+.stg-applied-d { font: 500 12px/1.2 var(--font); color: var(--text-3); }
+.stg-applied.is-on { border-color: color-mix(in srgb, var(--text) 45%, var(--line-2)); color: var(--text); }
+.stg-applied:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.off-go .stg-applied { margin: 0; }
 .stg-empty { display: grid; justify-items: start; gap: 10px; padding: 22px; border-radius: 18px; border: 1px dashed var(--line-2); color: var(--text-2); }
 .stg-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; }
 .stg-pager:empty { display: none; }

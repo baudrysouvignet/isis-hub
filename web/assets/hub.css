@@ -760,7 +760,16 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
 .has-expanded .bento > .tile:not(.is-expanded) {
   opacity: 0; transform: translateY(18px) scale(.97); filter: blur(2px); pointer-events: none;
 }
-.has-overlay .bento > .tile, .has-overlay .dock { opacity: .0; transform: scale(.975); pointer-events: none; }
+.has-overlay .bento > .tile, .has-overlay .dock, .has-overlay .credit { opacity: .0; transform: scale(.975); pointer-events: none; }
+
+/* Crédit, en bas du Hub et d'Insertion pro (un seul élément, après leurs pages). */
+.credit {
+  width: 100%; max-width: 1480px; margin: 0 auto; padding: 4px 24px calc(28px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box;
+  text-align: center; font: 450 12px/1.55 var(--font); color: var(--text-3);
+  transition: opacity var(--d) var(--ease), transform var(--d) var(--ease);
+}
+.credit a { color: var(--text-2); font-weight: 560; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 2px; }
+.credit a:hover { color: var(--text); text-decoration-color: currentColor; }
 
 /* ==========================================================================
    Mails
@@ -1263,7 +1272,8 @@ html.is-modal { overflow: hidden; }
   .seg-btn { height: 38px; }
   .avatar-btn { margin-left: 2px; }
 
-  .main { padding: 10px 12px 96px; }
+  .main { padding: 10px 12px 24px; } /* la ligne de crédit qui suit laisse la place sous la barre d'onglets */
+  .credit { padding-inline: 16px; }
   .bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: auto; gap: 12px; }
   .bento > .tile { grid-column: 1 / -1; overflow: visible; }
   .tile--edt .cal, .moodle-list .course-list { overflow: visible; margin-right: 0; padding-right: 0; }

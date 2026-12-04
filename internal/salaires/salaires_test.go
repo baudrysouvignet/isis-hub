@@ -331,7 +331,8 @@ func TestFlow(t *testing.T) {
 
 	// Ouverture.
 	admin.must("POST", "/api/salaires/admin/enabled", map[string]any{"on": true}, 200)
-	if out := lea.must("GET", "/api/salaires/status", nil, 200); !bytes.Contains(out, []byte(`"n":150`)) {
+	// Ouvert : rien d'autre que l'état (le nombre de réponses n'est servi qu'aux étudiants connectés, par /info).
+	if out := lea.must("GET", "/api/salaires/status", nil, 200); string(bytes.TrimSpace(out)) != `{"enabled":true}` {
 		t.Fatalf("statut ouvert : %s", out)
 	}
 	lea.must("GET", "/api/salaires/info", nil, 401)

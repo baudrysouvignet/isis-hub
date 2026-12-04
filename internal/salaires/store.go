@@ -185,16 +185,6 @@ func (s *Store) Enabled() bool {
 	return s.st.Enabled && s.data != nil
 }
 
-// N : nombre de réponses (0 sans fichier).
-func (s *Store) N() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.data == nil {
-		return 0
-	}
-	return len(s.data.Rows)
-}
-
 // InfoJSON : Info encodée (nil sans réponses).
 func (s *Store) InfoJSON() []byte {
 	s.mu.Lock()

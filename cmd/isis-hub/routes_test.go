@@ -120,6 +120,7 @@ func TestRoutes(t *testing.T) {
 	guest := newClient(t, a)
 	guest.run([]step{
 		{name: "page d'accueil", method: "GET", path: "/", want: 200, contains: "<title>ISIS Hub</title>"},
+		{name: "crédit en bas du Hub", method: "GET", path: "/", want: 200, contains: `<footer class="credit">Imaginé par <a href="https://baudrysouvignet.fr"`},
 		{name: "module de la page", method: "GET", path: "/js/main.js", want: 200},
 		{name: "page d'administration (fichier du manifeste)", method: "GET", path: "/admin.html", want: 200},
 		{name: "administration sans session", method: "GET", path: "/admin", want: http.StatusFound},
@@ -173,5 +174,35 @@ func TestAdminRedirect(t *testing.T) {
 	a.handler.ServeHTTP(w, r)
 	if loc, _ := url.Parse(w.Header().Get("Location")); w.Code != http.StatusFound || loc.Fragment != "admin" {
 		t.Fatalf("/admin : %d %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+// Insertion pro (offres, stages des anciens, simulateur) : réservé aux étudiants connectés. Même
+// ouvert par l'administration, rien ne se lit sans une session tirée d'un ticket validé par
+// l'université ; seul l'état (ouvert ou non) est public, pour montrer l'onglet.
+func TestInsertionProNeedsSignIn(t *testing.T) {
+	a, _ := testApp(t)
+	newClient(t, a).run([]step{
+		{name: "connexion admin", method: "POST", path: "/api/admin/cas", body: map[string]string{"ticket": "ST-pbernard-123456789"}, headers: admin, want: 200},
+		{name: "dépôt Stages", method: "POST", path: "/api/stages/admin/upload", body: fixture(t, "stages.json"), headers: stg, want: 200},
+		{name: "Stages ouvert", method: "POST", path: "/api/stages/admin/enabled", body: map[string]bool{"on": true}, headers: stg, want: 200},
+		{name: "dépôt du sondage", method: "POST", path: "/api/salaires/admin/upload", body: fixture(t, "salaires.json"), headers: sal, want: 200},
+		{name: "simulateur ouvert", method: "POST", path: "/api/salaires/admin/enabled", body: map[string]bool{"on": true}, headers: sal, want: 200},
+	})
+	guest := newClient(t, a)
+	guest.run([]step{
+		{name: "Stages : état public", method: "GET", path: "/api/stages/status", want: 200, contains: `"enabled":true`},
+		{name: "simulateur : état public", method: "GET", path: "/api/salaires/status", want: 200, contains: `"enabled":true`},
+		{name: "stages des anciens sans session", method: "GET", path: "/api/stages/index", want: http.StatusUnauthorized},
+		{name: "fiche d'une structure sans session", method: "GET", path: "/api/stages/structure/e1", want: http.StatusUnauthorized},
+		{name: "offre vue sans session", method: "POST", path: "/api/stages/offers/seen", body: map[string]any{"id": 660434, "at": "2026-12-02 10:17:13"}, headers: stg, want: http.StatusUnauthorized},
+		{name: "villes des offres sans session", method: "POST", path: "/api/stages/offers/places", body: map[string]any{"cities": []any{}}, headers: stg, want: http.StatusUnauthorized},
+		{name: "simulateur sans session", method: "GET", path: "/api/salaires/info", want: http.StatusUnauthorized},
+		{name: "calcul sans session", method: "POST", path: "/api/salaires/estimate", body: map[string]any{"f": map[string]any{"xp": []int{1}}, "target": "base"}, headers: sal, want: http.StatusUnauthorized},
+		{name: "faux ticket refusé par l'université", method: "POST", path: "/api/stages/join", body: map[string]string{"ticket": "ST-987654321"}, headers: stg, want: http.StatusForbidden},
+		{name: "toujours rien après un faux ticket", method: "GET", path: "/api/stages/index", want: http.StatusUnauthorized},
+	})
+	if len(guest.cookies) != 0 {
+		t.Fatalf("aucun cookie de session pour un visiteur : %v", guest.cookies)
 	}
 }

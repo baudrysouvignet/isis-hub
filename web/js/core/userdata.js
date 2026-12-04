@@ -4,7 +4,8 @@
 // appareils, illisibles et impossibles à relier à quelqu'un côté serveur.
 //
 // Fusion : chaque rubrique garde la version la plus récente (horodatage de la dernière
-// modification). Une rubrique touchée sur deux appareils hors ligne garde la dernière.
+// modification). Une rubrique touchée sur deux appareils hors ligne garde la dernière, sauf celles
+// qui se fusionnent entrée par entrée (mergeEntries : « J'ai postulé »).
 
 import * as sync from '../net/sync.js';
 
@@ -14,7 +15,8 @@ import * as sync from '../net/sync.js';
 // feedback : jetons « Mes propositions » (suivi des retours envoyés).
 // rendus : échéances Moodle masquées à la main (identifiant de l'événement → jour du masquage).
 // cours : éléments des cours Moodle déjà vus (identifiants seulement), pour signaler les nouveautés.
-export const SECTIONS = ['notes', 'evals', 'mail', 'profile', 'memos', 'seen', 'feedback', 'rendus', 'cours'];
+// postule : offres et structures où tu as coché « J'ai postulé » (clé → jour), voir stages/applied.js.
+export const SECTIONS = ['notes', 'evals', 'mail', 'profile', 'memos', 'seen', 'feedback', 'rendus', 'cours', 'postule'];
 
 let local = { sections: {} };
 let vault = null;
@@ -75,12 +77,27 @@ export function set(section, data) {
 
 // ------------------------------------------------------------ synchronisation
 
+// Rubriques fusionnées entrée par entrée : fn(copie de l'appareil, copie de la sauvegarde) → fusion,
+// la même dans les deux sens. Sans elle, toute la rubrique la plus récente gagne.
+const mergers = new Map();
+export const mergeEntries = (section, fn) => mergers.set(section, fn);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
 function merge(remote) {
   const touched = [];
   for (const k of SECTIONS) {
     const r = remote?.sections?.[k];
     const l = local.sections[k];
-    if (r && Number.isFinite(r.ts) && (!l || r.ts > l.ts)) {
+    if (!r || !Number.isFinite(r.ts)) continue;
+    const fn = mergers.get(k);
+    if (fn && l) {
+      const data = fn(l.data, r.data ?? null);
+      const toLocal = !same(data, l.data);
+      const toRemote = !same(data, r.data ?? null);
+      // Ce que la sauvegarde n'a pas encore : plus récent qu'elle, donc renvoyé (needsPush).
+      if (toLocal || toRemote) local.sections[k] = { ts: toRemote ? Math.max(l.ts, r.ts + 1) : r.ts, data };
+      if (toLocal) touched.push(k);
+    } else if (!l || r.ts > l.ts) {
       local.sections[k] = { ts: r.ts, data: r.data ?? null };
       touched.push(k);
     }

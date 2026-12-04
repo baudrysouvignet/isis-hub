@@ -1,6 +1,7 @@
 // Rubrique Stages et volet Offres : pictogrammes, logos et libellés communs.
 
 import { h, icon } from '../core/dom.js';
+import { appliedOn, setApplied, onAppliedChange } from './applied.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 // Pictogrammes propres à la rubrique (secteurs, lieux, contacts) : « C… » trace un cercle.
@@ -159,4 +160,31 @@ export function zoneNav(geo, placeOf) {
   }
 
   return { dep, reg, deps: () => lookup().dep, name, parent, crumbs };
+}
+
+// ---------------------------------------------------------------- « J'ai postulé » (applied.js)
+
+/** Repère « Postulé » d'une carte (offre ou structure), sinon null. */
+export const appliedChip = (key) => (appliedOn(key) ? h('span.stg-c-applied', {}, icon('check', 'ic ic--xs'), 'Postulé') : null);
+
+const boxes = new Map(); // case affichée → sa mise à jour, si la marque change (autre appareil)
+onAppliedChange(() => boxes.forEach((sync) => sync()));
+
+/** Case « J'ai postulé » d'une fiche, avec le jour où elle a été cochée. */
+export function appliedBox(key) {
+  const input = h('input', { type: 'checkbox' });
+  const when = h('span.stg-applied-d');
+  const box = h('label.stg-applied', {}, input, h('span.stg-applied-t', {}, h('b', { text: 'J’ai postulé' }), when));
+  const sync = () => {
+    const d = appliedOn(key);
+    input.checked = Boolean(d);
+    box.classList.toggle('is-on', Boolean(d));
+    const [y, m, day] = (d ?? '').split('-').map(Number);
+    when.textContent = d ? `le ${day === 1 ? '1er' : day} ${MONTHS_LONG[m - 1]}${y !== new Date().getFullYear() ? ` ${y}` : ''}` : '';
+  };
+  input.addEventListener('change', () => setApplied(key, input.checked));
+  for (const b of boxes.keys()) if (!b.isConnected) boxes.delete(b); // fiches refermées ou remplacées
+  boxes.set(box, sync);
+  sync();
+  return box;
 }

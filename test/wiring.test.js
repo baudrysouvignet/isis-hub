@@ -133,3 +133,18 @@ test('écrans « nouvelle version » : chaque bouton « Accéder » mène à une
   assert.ok(targets.size > 0, 'launchTargets introuvable dans main.js');
   for (const e of CHANGELOG.filter((x) => x.launch?.go)) assert.ok(targets.has(e.launch.go.to), `${e.version} : « ${e.launch.go.to} » sans action`);
 });
+
+test('Insertion pro : chaque volet ne s’ouvre qu’après la connexion (sinon : se connecter)', () => {
+  const opened = [];
+  for (const [file, src] of JS) {
+    for (const m of src.matchAll(/modes\.set\(\s*'(offres|stages|salaires)'\s*\)/g)) {
+      const before = src.slice(0, m.index);
+      const fn = before.slice(before.lastIndexOf('function ')); // la fonction qui ouvre le volet, jusqu'à l'ouverture
+      opened.push(m[1]);
+      assert.match(fn, /if \(!(?:\w+\.)*isSignedIn\(\)\) \{[\s\S]*?onLogin\(\)/, `${rel(file)} : « ${m[1]} » s’ouvre sans vérifier la connexion`);
+    }
+  }
+  assert.deepEqual([...new Set(opened)].sort(), ['offres', 'salaires', 'stages'], 'les trois volets');
+  // L'onglet de l'en-tête passe par ces fonctions (sans elles, ui/modes.js ouvrirait le volet directement).
+  assert.match(JS.get(join(ROOT, 'js/ui/insertion.js')), /modes\.onTab\('stages', enter\)/);
+});

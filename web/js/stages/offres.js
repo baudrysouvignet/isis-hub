@@ -22,7 +22,8 @@ import { peek, put } from '../net/cache.js';
 import { textToFragment } from '../portals/sanitize.js';
 import { seen, markSeen } from '../core/seen.js';
 import { onUserData } from '../core/userdata.js';
-import { sic, logo, plural, dayLabel, initials, AWAY, mapLevel, zoneNav } from './kit.js';
+import { sic, logo, plural, dayLabel, initials, AWAY, mapLevel, zoneNav, appliedChip, appliedBox } from './kit.js';
+import { offerKey, onAppliedChange } from './applied.js';
 import { citiesToAsk, placeOffers, offersIn, isNew, hasNewOffer, newest, sameCompanies, ago, sectorOf, colorOf } from './offers.js';
 
 const MIN = 60e3;
@@ -254,7 +255,7 @@ export function createOffres(c) {
       geo = g;
       import('./map.js').then(({ createFranceMap }) => {
         els.map.replaceChildren();
-        map = createFranceMap(els.map, geo, { onPick: pick });
+        map = createFranceMap(els.map, geo, { onPick: pick, onUp: up });
         render({ instant: true });
       });
     });
@@ -330,12 +331,13 @@ export function createOffres(c) {
     const isFresh = fresh(x);
     const d = alumni.keptDetail(x.id);
     const pastN = x.past?.reduce((n, co) => n + co.k.length, 0) ?? 0;
+    const applied = appliedChip(offerKey(x.id));
     return h(
       'li.stg-card-li',
       {},
       h(
         `button.stg-card.off-card${isFresh ? '.is-new' : ''}`,
-        { type: 'button', on: { click: () => openOffer(x.id) }, attrs: { 'aria-label': `${isFresh ? 'Nouvelle offre : ' : ''}${x.title}, ${x.company}, ${where(x)}` } },
+        { type: 'button', on: { click: () => openOffer(x.id) }, attrs: { 'aria-label': `${isFresh ? 'Nouvelle offre : ' : ''}${x.title}, ${x.company}, ${where(x)}${applied ? ', tu y as postulé' : ''}` } },
         logo({ mono: initials(x.company), color: colorOf(x.company), sector: sectorOf(x) }),
         h(
           'span.stg-c-main',
@@ -346,6 +348,7 @@ export function createOffres(c) {
           h(
             'span.stg-c-chips',
             {},
+            applied,
             x.contract && x.contract !== 'Stage' ? h('span.stg-c-chip', { text: x.contract }) : null,
             d?.duration ? h('span.stg-c-chip', { text: d.duration }) : null,
             pastN ? h('span.stg-c-n', { text: `ISIS y a fait ${plural(pastN, 'stage')}` }) : x.cityN ? h('span.stg-c-chip', { text: `${plural(x.cityN, 'stage')} d’ISIS dans la ville` }) : null,
@@ -436,6 +439,7 @@ export function createOffres(c) {
 
   // ---------------------------------------------------------------- fiche d'une offre
   let current = null;
+  onAppliedChange(() => render()); // repère « Postulé » des cartes (ici, ou depuis un autre appareil)
   const viewer = () => createAttachmentViewer();
 
   function contactEl(p) {
@@ -479,7 +483,8 @@ export function createOffres(c) {
     $('[data-stg-f-sub]', dlg).textContent = [x.company, where(x)].filter(Boolean).join(' · ');
     const chip = (ic, text) => h('li', {}, sic(ic, 'ic ic--xs'), h('span', { text }));
     const facts = h('ul.stg-summary', { attrs: { 'aria-label': 'En bref' } });
-    const acts = h('div.off-go', {}, extLink('Postuler sur Alumni', alumni.alumniLink(x.path), 'a.btn.btn--primary'));
+    const applied = appliedBox(offerKey(x.id));
+    const acts = h('div.off-go', {}, extLink('Postuler sur Alumni', alumni.alumniLink(x.path), 'a.btn.btn--primary'), applied);
     const annonce = h('div.off-desc', {}, alumni.keptDetail(id) ? null : waitEl('Chargement de l’annonce…', 'Lue sur Alumni avec ta session : l’annonce, le contact et la présentation de l’entreprise arrivent.', 4));
     const contact = h('section.sheet-section', { hidden: true }, h('div.sheet-section-head', {}, h('h3', { text: 'Personne à contacter' })));
     const company = h('section.sheet-section', { hidden: true }, h('div.sheet-section-head', {}, h('h3', { text: `L’entreprise${x.company ? ` : ${x.company}` : ''}` })));
@@ -504,7 +509,7 @@ export function createOffres(c) {
       if (!d) return;
       if (d.file && !$('[data-off-file]', acts)) {
         const name = decodeURIComponent(d.file.split('/').pop());
-        acts.append(h('button.btn', { type: 'button', data: { offFile: '' }, on: { click: () => viewer().viewFile({ name: `Annonce · ${x.company || x.title}`, load: () => alumni.offerFile(d.file), orDownload: true }) } }, icon('clip', 'ic ic--sm'), /\.pdf$/i.test(name) ? 'Pièce jointe (PDF)' : 'Pièce jointe'));
+        applied.before(h('button.btn', { type: 'button', data: { offFile: '' }, on: { click: () => viewer().viewFile({ name: `Annonce · ${x.company || x.title}`, load: () => alumni.offerFile(d.file), orDownload: true }) } }, icon('clip', 'ic ic--sm'), /\.pdf$/i.test(name) ? 'Pièce jointe (PDF)' : 'Pièce jointe'));
       }
       const parts = [];
       if (d.text) parts.push(textToFragment(d.text));
