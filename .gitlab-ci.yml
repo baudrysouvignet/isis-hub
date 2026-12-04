@@ -36,7 +36,7 @@ deploy_k8s:
     - chmod 600 ~/.kube/config
     - kubectl config set-context --current -n isishub
   script:
-    - kubectl set image deployment/isishub application="$IMAGE" -n isishub
+    - kubectl set image deployment/isishub isishub="$IMAGE" -n isishub
     - kubectl rollout status deployment/isishub -n isishub --timeout=180s
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
