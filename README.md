@@ -277,8 +277,16 @@ Quatre rubriques (barre de gauche, barre du bas sur téléphone), avec une pasti
   jour touché sur la courbe montre ses propres parcours et répartitions.
 - **Retours des étudiants** : filtres par statut, recherche, réponse visible dans « Mes propositions »,
   note interne, suppression.
-- **Contenu du Hub** : raccourcis (ordre, ajout, retrait), ambiance de saison, répartition des
+- **Contenu du Hub** : raccourcis (ordre, ajout, retrait), ambiances de saison, répartition des
   emplois du temps, maquettes de notes.
+- **Ambiances de saison** (Noël, Nouvel An) : chacune coupée, toujours visible, ou programmée chaque
+  année entre deux dates (jour et mois, sans année : elle revient d'elle-même). La page compare avec
+  la date de l'appareil de l'étudiant et change à minuit, Hub ouvert compris ; si deux se
+  chevauchent, celle qui a commencé le plus récemment l'emporte (`web/js/core/seasons.js`). Hors de
+  ses dates, rien du décor n'est chargé. Nouvel An : l'année en or à côté du logo et, à la première
+  visite de la période, un feu d'artifice qui écrit l'année (une fois par étudiant et par année, tous
+  appareils confondus ; à revoir depuis le menu du compte ; sans animation avec « mouvement
+  réduit »). Chacun peut couper un décor pour soi, dans le menu du compte.
 - **Carrière** : Stages et simulateur de salaire. Pour chacun, le fichier déposé (remplacer,
   télécharger le JSON gardé, supprimer), l'ouverture aux étudiants, l'aperçu sur cet appareil, et un
   **éditeur des lignes importées** : fiches de stage incomplètes (ville, missions, dates, maître de

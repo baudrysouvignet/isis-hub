@@ -38,3 +38,50 @@
 .amb-chip-b { padding: 6px 12px; border: 0; border-radius: 99px; background: #D7263D; color: #fff; font: 700 12px/1 var(--font, system-ui); cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) { .amb-bulb ellipse { animation: none; } }
+
+/* Nouvel An (ui/newyear.js) : l'année en or à côté du logo, et le feu d'artifice. Rien ne tourne en
+   boucle : l'année apparaît une fois (transform et opacité), le spectacle s'arrête de lui-même. */
+.ny-year {
+  display: inline-block; flex: none; padding: 4px 8px; border-radius: 999px;
+  font: 800 12px/1 var(--font); letter-spacing: .03em; font-variant-numeric: tabular-nums; color: #3B2A00;
+  background: linear-gradient(135deg, #FFF0B8 0%, #FFD36B 45%, #F5A524 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 4px 14px -6px rgba(245, 165, 36, .9);
+  transform-origin: left center;
+}
+.ny-year.is-new { animation: nyPop .8s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes nyPop { from { opacity: 0; transform: scale(.3) translateY(4px); } to { opacity: 1; transform: none; } }
+
+.ny-show {
+  /* Par-dessus toute la page, hors de .app : même police que le Hub. */
+  --font: "Inter", "InterVariable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  position: fixed; inset: 0; z-index: 2147483000; background: #000; opacity: 0; transition: opacity .7s ease;
+  touch-action: none; -webkit-user-select: none; user-select: none; cursor: crosshair;
+}
+.ny-show.is-on { opacity: 1; }
+.ny-show.is-off { opacity: 0; transition-duration: .9s; pointer-events: none; }
+.ny-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ny-words {
+  position: absolute; left: 0; right: 0; top: 62%; margin: 0; text-align: center; pointer-events: none;
+  font: 650 clamp(16px, 3vw, 28px)/1.2 var(--font); letter-spacing: .32em; text-transform: uppercase; color: #FFF1C9;
+  text-shadow: 0 0 18px rgba(255, 196, 77, .7), 0 0 2px rgba(255, 241, 201, .9);
+  opacity: 0; transform: translateY(10px); transition: opacity 1.1s ease, transform 1.1s ease;
+}
+.ny-words.is-on { opacity: 1; transform: none; }
+.ny-skip {
+  position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom));
+  padding: 9px 16px; border: 1px solid rgba(255, 255, 255, .22); border-radius: 999px; cursor: pointer;
+  background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .82); font: 600 13px/1 var(--font);
+}
+.ny-skip:hover { background: rgba(255, 255, 255, .16); }
+.ny-skip:focus-visible { outline: 2px solid #FFD36B; outline-offset: 2px; }
+/* Mouvement réduit : l'année et « Bonne année », en fondu, sans rien qui bouge. */
+.ny-still { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; }
+.ny-still b {
+  font: 800 clamp(72px, 18vw, 180px)/1 var(--font); letter-spacing: -.02em;
+  background: linear-gradient(180deg, #FFF3C4, #FFC94D 60%, #E89B12); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.ny-still .ny-words { position: static; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .ny-year.is-new { animation: none; }
+  .ny-words { transition: opacity .6s ease; transform: none; }
+}

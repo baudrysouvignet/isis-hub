@@ -1,5 +1,8 @@
-// Ambiance de saison du Hub (décor choisi par l'administration). Ce module n'est chargé que si
-// l'ambiance est active (api/content), ou en aperçu sur l'appareil de l'administrateur.
+// Ambiances de saison du Hub (décors choisis et programmés par l'administration : core/seasons.js).
+// Ce module n'est chargé que si une ambiance est de saison (api/content), ou en aperçu sur
+// l'appareil de l'administrateur. Deux décors :
+//   - « noel » : neige, guirlande et houx (ci-dessous) ;
+//   - « nouvelan » : l'année à côté du logo et le feu d'artifice (ui/newyear.js, chargé à part).
 //
 // Neige : un calque <canvas> fixe au-dessus de la page, qui ne capte ni clic ni toucher. Elle est
 // pleine en haut de la page, puis de plus en plus légère plus bas, pour que tout reste lisible. Une
@@ -12,9 +15,21 @@
 
 import { isDark, onThemeChange } from '../core/theme.js';
 import { prefs } from '../core/store.js';
+import { closeMenus } from './layout.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const OFF = 'ambiance-off'; // préférence locale : décor coupé sur cet appareil
+// Chaque décor : son interrupteur dans le menu du compte (préférence gardée sur l'appareil), son
+// étiquette d'aperçu, et de quoi le lancer (rend { stop }, et replay pour le Nouvel An).
+const KINDS = {
+  noel: { label: 'Neige de Noël', off: 'ambiance-off', chip: 'Aperçu de l’ambiance de Noël', start: (app) => decor(app) },
+  nouvelan: {
+    label: 'Décor du Nouvel An',
+    off: 'ambiance-off-nouvelan',
+    chip: 'Aperçu du Nouvel An',
+    replay: 'Revoir le feu d’artifice',
+    start: (app, opts) => later(import('./newyear.js').then((m) => m.newYear(app, opts))),
+  },
+};
 const STEP = 2; // largeur d'une colonne de neige posée (px)
 const CAP = 5; // épaisseur maximale de la neige posée (px)
 const REACH = 90; // rayon d'action de la souris (px)
@@ -25,16 +40,34 @@ const svg = (tag, attrs = {}) => {
   return el;
 };
 
+/** Un décor chargé à part : { stop, replay } disponibles tout de suite, appliqués à son arrivée. */
+function later(promise) {
+  let real = null;
+  let stopped = false;
+  promise.then((d) => (stopped ? d.stop() : (real = d))).catch(() => {});
+  return {
+    stop() {
+      stopped = true;
+      real?.stop();
+    },
+    replay: () => real?.replay?.(),
+  };
+}
+
 /**
- * Ambiance « noel » sur le Hub : le décor (s'il n'est pas coupé sur cet appareil) et son
- * interrupteur dans le menu du compte. preview : aperçu sur cet appareil seulement.
+ * Ambiance `kind` sur le Hub : le décor (s'il n'est pas coupé sur cet appareil) et son interrupteur
+ * dans le menu du compte. preview : aperçu sur cet appareil seulement. signedIn : l'étudiant est
+ * connecté (le Nouvel An se souvient alors du feu d'artifice vu, sur tous ses appareils).
  */
-export function startAmbiance({ app, preview = false, onStopPreview } = {}) {
-  if (!app || app.querySelector('.amb-menu')) return null;
+export function startAmbiance({ app, kind = 'noel', preview = false, onStopPreview, signedIn } = {}) {
+  const K = KINDS[kind];
+  if (!app || !K || app.querySelector('.amb-menu')) return null;
   const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'assets/ambiance.css' });
   document.head.append(link);
   let current = null;
+  const OFF = K.off;
   const on = () => !prefs.get(OFF, false);
+  const start = () => K.start(app, { preview, signedIn });
 
   // Interrupteur, juste sous le choix du thème (menu du compte).
   const input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: on() });
@@ -43,13 +76,24 @@ export function startAmbiance({ app, preview = false, onStopPreview } = {}) {
   const label = Object.assign(document.createElement('label'), { className: 'menu-switch amb-menu' });
   const knob = Object.assign(document.createElement('span'), { className: 'switch' });
   knob.setAttribute('aria-hidden', 'true');
-  label.append(Object.assign(document.createElement('span'), { textContent: 'Neige de Noël' }), input, knob);
+  label.append(Object.assign(document.createElement('span'), { textContent: K.label }), input, knob);
   const theme = app.querySelector('.menu-theme');
   theme?.after(label);
+  // Nouvel An : revoir le feu d'artifice, depuis le menu du compte.
+  const again = K.replay ? Object.assign(document.createElement('button'), { type: 'button', className: 'menu-item amb-replay', textContent: K.replay }) : null;
+  if (again) {
+    again.setAttribute('role', 'menuitem');
+    again.addEventListener('click', () => {
+      closeMenus();
+      if (!current) current = start();
+      current.replay?.();
+    });
+    label.after(again);
+  }
   input.addEventListener('change', () => {
     prefs.set(OFF, input.checked ? null : true);
     input.setAttribute('aria-checked', String(input.checked));
-    if (input.checked && !current) current = decor(app);
+    if (input.checked && !current) current = start();
     if (!input.checked && current) {
       current.stop();
       current = null;
@@ -63,6 +107,7 @@ export function startAmbiance({ app, preview = false, onStopPreview } = {}) {
       current?.stop();
       current = null;
       label.remove();
+      again?.remove();
       chip?.remove();
       link.remove();
     },
@@ -71,7 +116,7 @@ export function startAmbiance({ app, preview = false, onStopPreview } = {}) {
     const stop = Object.assign(document.createElement('button'), { type: 'button', className: 'amb-chip-b', textContent: 'Arrêter' });
     chip = Object.assign(document.createElement('div'), { className: 'amb-chip' });
     chip.setAttribute('role', 'status');
-    chip.append(Object.assign(document.createElement('span'), { textContent: 'Aperçu de l’ambiance · sur cet appareil seulement' }), stop);
+    chip.append(Object.assign(document.createElement('span'), { textContent: `${K.chip} · sur cet appareil seulement` }), stop);
     stop.addEventListener('click', () => {
       onStopPreview?.();
       api.stop();
@@ -79,7 +124,7 @@ export function startAmbiance({ app, preview = false, onStopPreview } = {}) {
     app.append(chip); // dans .app : les couleurs du thème (clair ou sombre)
   }
 
-  if (on()) current = decor(app);
+  if (on()) current = start();
   return api;
 }
 

@@ -3,16 +3,19 @@
 // (« w:p » → « p ») ; attributs avec (« r:id »).
 //
 // Sûr par construction : ni DTD ni entités déclarées (seules les 5 entités XML et les références
-// numériques sont lues), donc ni « bombe » d'entités ni lecture de fichier externe.
+// numériques sont lues), donc ni « bombe » d'entités ni lecture de fichier externe. Lu d'un seul
+// passage, caractère après caractère (aucune expression régulière qui revienne en arrière) : un
+// fichier piégé ne peut pas bloquer la page. Profondeur et nombre d'éléments bornés : au-delà, la
+// lecture s'arrête (`truncated` sur la racine) et l'aperçu montre le début.
 
-const TOKEN = /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE(?:[^>[]|\[[^\]]*\])*>|<\/([^\s>]+)\s*>|<([^\s/>!?]+)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g;
-const ATTR = /([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+export const MAX_NODES = 500_000; // éléments lus au plus (mémoire d'un téléphone)
+export const MAX_DEPTH = 256; // imbrication au plus (le parcours des aperçus est récursif)
 const NAMED = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 
 /** Texte XML → texte lisible (&amp; → &, &#233; → é…). */
 export function unescapeXml(s) {
   if (!s.includes('&')) return s;
-  return s.replace(/&(#x[0-9a-f]+|#\d+|lt|gt|amp|quot|apos);/gi, (_, e) => {
+  return s.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|lt|gt|amp|quot|apos);/gi, (_, e) => {
     if (e[0] !== '#') return NAMED[e.toLowerCase()];
     const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
     return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '';
@@ -20,32 +23,106 @@ export function unescapeXml(s) {
 }
 
 const local = (name) => name.slice(name.indexOf(':') + 1);
+const isSpace = (c) => c === 32 || c === 9 || c === 10 || c === 13;
+
+/** Attributs d'une balise (« a="1" b='2' »), lus d'un seul passage. */
+function readAttrs(s) {
+  const attrs = {};
+  const n = s.length;
+  let i = 0;
+  while (i < n) {
+    while (i < n && isSpace(s.charCodeAt(i))) i++;
+    const from = i;
+    while (i < n && s[i] !== '=' && !isSpace(s.charCodeAt(i))) i++;
+    const name = s.slice(from, i);
+    while (i < n && isSpace(s.charCodeAt(i))) i++;
+    if (s[i] !== '=' || !name) {
+      i += 1; // pas un attribut : on passe
+      continue;
+    }
+    i += 1;
+    while (i < n && isSpace(s.charCodeAt(i))) i++;
+    const q = s[i];
+    if (q !== '"' && q !== "'") continue;
+    const close = s.indexOf(q, i + 1);
+    if (close < 0) break;
+    attrs[name] = unescapeXml(s.slice(i + 1, close));
+    i = close + 1;
+  }
+  return attrs;
+}
 
 /** Analyse un document XML ; rend la racine (élément « #doc » qui contient tout). */
 export function parseXml(text) {
-  const root = { name: '#doc', attrs: {}, kids: [] };
+  const root = { name: '#doc', attrs: {}, kids: [], truncated: false };
   const stack = [root];
-  TOKEN.lastIndex = 0;
-  for (let m; (m = TOKEN.exec(text)); ) {
+  const n = text.length;
+  let nodes = 0;
+  let i = 0;
+  const skipTo = (end, from) => {
+    const at = text.indexOf(end, from);
+    return at < 0 ? n : at + end.length;
+  };
+  while (i < n) {
     const top = stack[stack.length - 1];
-    if (m[1] !== undefined) top.kids.push(m[1]);
-    else if (m[2] !== undefined) {
-      const name = local(m[2]);
-      // Fermeture : on remonte jusqu'à l'élément ouvert du même nom (XML mal fermé toléré).
-      for (let i = stack.length - 1; i > 0; i--) {
-        if (stack[i].name === name) {
-          stack.length = i;
-          break;
-        }
+    const lt = text.indexOf('<', i);
+    if (lt < 0 || lt > i) top.kids.push(unescapeXml(text.slice(i, lt < 0 ? n : lt)));
+    if (lt < 0) break;
+    if (text.startsWith('<!--', lt)) i = skipTo('-->', lt + 4);
+    else if (text.startsWith('<![CDATA[', lt)) {
+      const end = text.indexOf(']]>', lt + 9);
+      top.kids.push(text.slice(lt + 9, end < 0 ? n : end));
+      i = end < 0 ? n : end + 3;
+    } else if (text.startsWith('<?', lt)) i = skipTo('?>', lt + 2);
+    else if (text.startsWith('<!', lt)) {
+      // DOCTYPE et déclarations : passées, sous-ensemble [ … ] compris (rien n'y est lu).
+      let j = lt + 2;
+      let depth = 0;
+      for (; j < n; j++) {
+        const c = text[j];
+        if (c === '[') depth++;
+        else if (c === ']') depth--;
+        else if (c === '>' && depth <= 0) break;
       }
-    } else if (m[3] !== undefined) {
-      const attrs = {};
-      if (m[4]) for (let a; (a = ATTR.exec(m[4])); ) attrs[a[1]] = unescapeXml(a[2] ?? a[3]);
-      ATTR.lastIndex = 0;
-      const el = { name: local(m[3]), attrs, kids: [] };
+      i = j + 1;
+    } else {
+      // Balise : jusqu'au « > » qui n'est pas entre guillemets.
+      let j = lt + 1;
+      let quote = 0;
+      for (; j < n; j++) {
+        const c = text.charCodeAt(j);
+        if (quote) {
+          if (c === quote) quote = 0;
+        } else if (c === 34 || c === 39) quote = c;
+        else if (c === 62) break;
+      }
+      if (j >= n) break; // balise jamais fermée : fin du document
+      const inner = text.slice(lt + 1, j);
+      i = j + 1;
+      if (inner[0] === '/') {
+        // Fermeture : on remonte jusqu'à l'élément ouvert du même nom (XML mal fermé toléré),
+        // sans chercher plus haut que 64 niveaux.
+        const name = local(inner.slice(1).trim());
+        for (let k = stack.length - 1; k > 0 && k >= stack.length - 64; k--) {
+          if (stack[k].name === name) {
+            stack.length = k;
+            break;
+          }
+        }
+        continue;
+      }
+      if (++nodes > MAX_NODES) {
+        root.truncated = true;
+        break;
+      }
+      const self = inner.endsWith('/');
+      const body = self ? inner.slice(0, -1) : inner;
+      let k = 0;
+      while (k < body.length && !isSpace(body.charCodeAt(k))) k++;
+      const el = { name: local(body.slice(0, k)), attrs: k < body.length ? readAttrs(body.slice(k)) : {}, kids: [] };
       top.kids.push(el);
-      if (!m[5]) stack.push(el);
-    } else if (m[6] !== undefined) top.kids.push(unescapeXml(m[6]));
+      if (!self && stack.length < MAX_DEPTH) stack.push(el);
+    }
   }
   return root;
 }

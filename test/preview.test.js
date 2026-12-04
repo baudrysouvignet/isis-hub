@@ -7,11 +7,11 @@ import assert from 'node:assert/strict';
 import { deflateRawSync, createInflateRaw } from 'node:zlib';
 import { Duplex } from 'node:stream';
 import { openZip, isZip, MAX_FILE } from '../web/js/preview/zip.js';
-import { parseXml, textOf, find, resolve, relsOf } from '../web/js/preview/xml.js';
+import { parseXml, textOf, find, resolve, relsOf, MAX_DEPTH } from '../web/js/preview/xml.js';
 import { readXlsx, readCsv, readFormat, formatNumber, general, colName, colIndex, MAX_ROWS } from '../web/js/preview/sheet.js';
 import { readDocx } from '../web/js/preview/docx.js';
 import { readPptx, colorOf } from '../web/js/preview/pptx.js';
-import { decodeText, looksText, readNotebook } from '../web/js/preview/text.js';
+import { decodeText, looksText, readNotebook, mdLines } from '../web/js/preview/text.js';
 import { previewKind, viewable, PREVIEW_EXT, extOf } from '../web/js/portals/files.js';
 
 const enc = new TextEncoder();
@@ -105,6 +105,38 @@ test('XML : entités, CDATA, préfixes ; une DTD n’est jamais développée', (
   assert.equal(resolve('ppt/slides', '../media/image1.png'), 'ppt/media/image1.png');
   assert.equal(resolve('xl', '/xl/worksheets/sheet1.xml'), 'xl/worksheets/sheet1.xml');
   assert.equal(relsOf('ppt/slides/slide3.xml'), 'ppt/slides/_rels/slide3.xml.rels');
+});
+
+test('Fichier piégé : lu en un instant, jamais de page bloquée', () => {
+  // Chacun bloquait l'ancienne lecture (par expressions régulières) de quelques secondes à plusieurs minutes.
+  const N = 2_000_000;
+  const traps = {
+    '« < » répétés': '<'.repeat(N),
+    'balise jamais fermée': `<a${' b="c"'.repeat(N / 6)}`,
+    'guillemet jamais fermé': `<a b="${'x'.repeat(N)}`,
+    'attributs sans valeur': `<a ${'b= '.repeat(N / 3)}>`,
+    'fermetures orphelines': '<a>'.repeat(1000) + '</zz>'.repeat(N / 5),
+    'DOCTYPE jamais fermé': `<!DOCTYPE x [${'<!ENTITY a "b">'.repeat(N / 16)}`,
+    'imbrication sans fond': '<a>'.repeat(N / 3),
+  };
+  for (const [name, xml] of Object.entries(traps)) {
+    const t = performance.now();
+    const doc = parseXml(xml);
+    textOf(doc); // le parcours des aperçus est récursif : la profondeur est bornée
+    assert.ok(performance.now() - t < 1500, `${name} : ${Math.round(performance.now() - t)} ms`);
+  }
+  let depth = 0;
+  for (let n = parseXml('<a>'.repeat(5000)); n.kids.length; n = n.kids[0]) depth++;
+  assert.ok(depth <= MAX_DEPTH, 'profondeur bornée');
+  assert.equal(parseXml('<b/>'.repeat(600_000)).truncated, true, 'nombre d’éléments borné');
+  const t = performance.now();
+  mdLines('<a'.repeat(200_000));
+  assert.ok(performance.now() - t < 500, 'Markdown piégé');
+  assert.deepEqual(mdLines("#### <font color='blue'>Consigne</font>\nTexte <b>gras</b>\n#sans-espace"), [
+    { level: 3, text: 'Consigne' },
+    { level: 0, text: 'Texte gras' },
+    { level: 0, text: '#sans-espace' },
+  ]);
 });
 
 // ------------------------------------------------------------------ tableurs

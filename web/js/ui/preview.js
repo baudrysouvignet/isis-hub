@@ -12,7 +12,7 @@ import { openZip } from '../preview/zip.js';
 import { readXlsx, readCsv, colName, MAX_ROWS } from '../preview/sheet.js';
 import { readDocx } from '../preview/docx.js';
 import { readPptx } from '../preview/pptx.js';
-import { decodeText, readNotebook, MAX_TEXT } from '../preview/text.js';
+import { decodeText, readNotebook, mdLines, MAX_TEXT } from '../preview/text.js';
 
 const MAX_CELLS = 60_000; // cellules d'une feuille dessinées au plus (téléphone)
 const NEAR = '200% 0px'; // images chargées un peu avant d'arriver à l'écran
@@ -328,15 +328,9 @@ function textView(box, text) {
   return {};
 }
 
-/** Texte Markdown d'un carnet, lu simplement : titres en gras, balises HTML retirées (texte seul). */
-function mdEl(source) {
-  const el = h('div.pv-md');
-  for (const line of source.replace(/<\/?[a-z][^>]*>/gi, '').split('\n')) {
-    const title = /^(#{1,6})\s+(.*)$/.exec(line);
-    el.append(title ? h('p.pv-mdh', { class: `pv-mdh--${Math.min(3, title[1].length)}`, text: title[2] }) : h('p', { text: line || '\u00a0' }));
-  }
-  return el;
-}
+/** Texte Markdown d'un carnet (preview/text.js) : titres en gras, le reste en texte simple. */
+const mdEl = (source) =>
+  h('div.pv-md', {}, ...mdLines(source).map((l) => (l.level ? h('p.pv-mdh', { class: `pv-mdh--${l.level}`, text: l.text }) : h('p', { text: l.text || '\u00a0' }))));
 
 function notebookView(box, { cells, more }) {
   const urls = [];

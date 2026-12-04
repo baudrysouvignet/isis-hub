@@ -226,6 +226,11 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     }
   }
 
+  // Jour affiché sans cours (journée libre, ou semaine sans cours à l'école) : sur téléphone, la
+  // grille des heures disparaît et il ne reste que la carte, au lieu d'une colonne vide de 8 h à
+  // 19 h sous elle (deux fois sa hauteur quand la carte de la semaine poussait la colonne dessous).
+  const markFree = () => tile.classList.toggle('is-free', chunks.has(chunkOf(monday)) && !eventsOn(D.addDays(monday, active)).length);
+
   function dayEmpty(key) {
     const next = upcoming(new Date(`${D.addDays(key, 1)}T00:00:00Z`), 21)[0];
     return h(
@@ -248,8 +253,16 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     const key = D.addDays(monday, active);
     const today = D.todayKey();
     const wn = D.isoWeek(monday);
-    $('[data-day-title]', tile).textContent = D.dayTitle(key);
-    $('[data-day-sub]', tile).textContent = `${key === today ? 'aujourd’hui · ' : key === D.addDays(today, 1) ? 'demain · ' : ''}semaine ${wn}`;
+    // « Mercredi 30 septembre », ou « Mer. 30 sept. » sur téléphone (à droite du titre de la tuile).
+    const short = `${D.DAYS[D.weekday(key)].slice(0, 3)}. ${D.dayNumber(key)} ${D.MONTHS_SHORT[Number(key.slice(5, 7)) - 1]}`;
+    $('[data-day-title]', tile).replaceChildren(h('span.d-l', { text: D.dayTitle(key) }), h('span.d-s', { text: short[0].toUpperCase() + short.slice(1) }));
+    // « semaine 50 », « S50 » sur téléphone (à droite de « Emploi du temps », la place est comptée).
+    $('[data-day-sub]', tile).replaceChildren(
+      key === today ? 'aujourd’hui · ' : key === D.addDays(today, 1) ? 'demain · ' : '',
+      h('span.sem-l', { text: 'semaine ' }),
+      h('span.sem-s', { text: 'S' }),
+      String(wn),
+    );
     $('[data-week-title]', tile).textContent = `Semaine ${wn}`;
     $('[data-week-range]', tile).textContent = D.weekRange(monday);
     $('[data-week-chip]', tile).textContent = `S${wn}`;
@@ -328,6 +341,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
       const key = D.addDays(monday, i);
       const events = eventsOn(key);
       layoutDay(col, events, key);
+      dayBtns[i].classList.toggle('has-ev', events.length > 0); // téléphone : un point sous les jours qui ont cours
       if (!events.length && i === active && weekEvents(monday).length) col.append(dayEmpty(key));
     });
     matcher.resolve(weekEvents(monday), () => token === renderToken && refreshChips());
@@ -352,6 +366,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
         }, () => (text.textContent = `Aucun cours de ${promo} cette semaine.`));
       }
     }
+    markFree();
     if (dir) restartClass(body, dir > 0 ? 'week-in-right' : 'week-in-left');
     paintRendus();
     renderSync();
@@ -504,6 +519,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     $$('.day-empty', tile).forEach((e) => e.remove());
     const key = D.addDays(monday, active);
     if (!eventsOn(key).length && weekEvents(monday).length && chunks.has(chunkOf(monday))) cols[active].append(dayEmpty(key));
+    markFree();
   }
 
   /** Flèches : une semaine en vue semaine ; en vue jour, autant de jours qu'il y en a d'affichés. */
@@ -635,40 +651,59 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
   });
   expandBtn.addEventListener('click', () => (tile.classList.contains('is-expanded') ? collapse() : expand()));
 
-  // Glisser gauche / droite (écran tactile) : change de jour, et de semaine aux extrémités.
-  let sx = 0;
-  let sy = 0;
-  let dragging = false;
-  let axis = null;
-  body.addEventListener('pointerdown', (e) => {
-    if (tile.dataset.view !== 'day' || e.pointerType === 'mouse') return;
-    sx = e.clientX;
-    sy = e.clientY;
-    dragging = true;
-    axis = null;
-  });
-  body.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const dx = e.clientX - sx;
-    const dy = e.clientY - sy;
-    if (axis === null && Math.abs(dx) + Math.abs(dy) > 8) axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    if (axis !== 'x') return;
-    cols[active].style.setProperty('transform', `translateX(${dx * 0.6}px)`);
-    cols[active].style.setProperty('opacity', String(1 - Math.min(Math.abs(dx) / 500, 0.35)));
-  });
-  const endSwipe = (e) => {
-    if (!dragging) return;
-    dragging = false;
-    const dx = e.clientX - sx;
-    cols[active].style.removeProperty('transform');
-    cols[active].style.removeProperty('opacity');
-    if (axis === 'x' && Math.abs(dx) > 48) {
-      atHome = false;
-      setDay(active + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
-    }
-  };
-  body.addEventListener('pointerup', endSwipe);
-  body.addEventListener('pointercancel', endSwipe);
+  // Glisser gauche / droite (écran tactile, vue jour) : ce qui est glissé suit le doigt, puis go(+1
+  // ou -1). Un glissement n'est pas un toucher : le jour sous le doigt n'est pas choisi pour autant.
+  function swipe(target, { moving, go }) {
+    let sx = 0;
+    let sy = 0;
+    let dragging = false;
+    let axis = null;
+    let swiped = false;
+    let el = null;
+    const reset = () => {
+      el?.style.removeProperty('translate');
+      el?.style.removeProperty('opacity');
+      el = null;
+    };
+    target.addEventListener('pointerdown', (e) => {
+      if (tile.dataset.view !== 'day' || e.pointerType === 'mouse') return;
+      sx = e.clientX;
+      sy = e.clientY;
+      dragging = true;
+      axis = null;
+    });
+    target.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (axis === null && Math.abs(dx) + Math.abs(dy) > 8) axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      if (axis !== 'x') return;
+      el ??= moving();
+      el.style.setProperty('translate', `${dx * 0.6}px 0`);
+      el.style.setProperty('opacity', String(1 - Math.min(Math.abs(dx) / 500, 0.35)));
+    });
+    const end = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      reset();
+      const dx = e.clientX - sx;
+      if (axis === 'x' && Math.abs(dx) > 48) {
+        swiped = true;
+        setTimeout(() => (swiped = false), 400);
+        atHome = false;
+        go(dx < 0 ? 1 : -1);
+      }
+    };
+    target.addEventListener('pointerup', end);
+    target.addEventListener('pointercancel', end);
+    target.addEventListener('click', (e) => swiped && (e.preventDefault(), e.stopPropagation()), true);
+  }
+  // Sur le jour (ou la carte d'un jour, d'une semaine sans cours) : jour précédent ou suivant, et
+  // semaine voisine aux extrémités.
+  swipe(body, { moving: () => (tile.classList.contains('is-free') && !note.hidden ? note : cols[active]), go: (n) => setDay(active + n, n) });
+  // Sur la rangée des jours, en haut : semaine précédente ou suivante, au même jour.
+  const strip = $('.daystrip', tile);
+  swipe(strip, { moving: () => strip, go: (n) => setWeek(D.addDays(monday, 7 * n), n) });
 
   setInterval(() => {
     tick();

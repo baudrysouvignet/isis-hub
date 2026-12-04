@@ -16,6 +16,8 @@ import { setupOverview } from './admin-overview.js';
 import { setupFeedback } from './admin-feedback.js';
 import { applyTheme } from './core/theme.js';
 import { prefs } from './core/store.js';
+import { MONTHS } from './core/dates.js';
+import { inSeason } from './core/seasons.js';
 
 applyTheme(); // même thème que le Hub (choisi dans le menu du compte)
 
@@ -543,52 +545,131 @@ $('[data-adm-links-save]').addEventListener('click', async () => {
   }
 });
 
-// ------------------------------------------------------------ contenu du Hub : ambiance (décor de saison)
-// Activée : tout le monde la voit au prochain chargement, sans annonce. Aperçu : sur cet appareil
-// seulement (préférence locale, rien n'est envoyé).
+// ------------------------------------------------------------ contenu du Hub : ambiances de saison
+// Chacune coupée, toujours visible, ou programmée chaque année entre deux dates (jour et mois, sans
+// année : elle revient d'elle-même ; la page compare avec la date de l'appareil de l'étudiant,
+// core/seasons.js). Aperçu : sur cet appareil seulement (préférence locale, rien n'est envoyé).
 
-const AMB = 'noel';
-const previewing = () => prefs.get('ambiance-apercu') === AMB;
-function renderAmbiance() {
-  const on = content.ambiance === AMB;
-  const state = $('[data-amb-state]');
-  state.textContent = on ? 'Visible par tout le monde' : 'Coupée';
-  state.classList.toggle('is-on', on);
-  const toggle = $('[data-amb-toggle]');
-  toggle.textContent = on ? 'Couper' : 'Activer pour tout le monde';
-  toggle.classList.toggle('btn--primary', !on);
-  $('[data-amb-preview]').textContent = previewing() ? 'Arrêter l’aperçu' : 'Aperçu sur cet appareil';
-  $('[data-amb-note]').textContent = on
-    ? 'Les étudiants la voient au prochain chargement du Hub.'
-    : previewing()
-      ? 'Aperçu actif : le Hub l’affiche sur cet appareil seulement, avec une étiquette « Aperçu ». Personne d’autre ne la voit.'
-      : 'L’aperçu ne se voit que sur cet appareil et ne change rien pour les étudiants.';
-  $('[data-acc-sub="amb"]').textContent = on ? 'Noël · visible par tout le monde' : previewing() ? 'Noël · coupée (aperçu sur cet appareil)' : 'Noël · coupée';
+const AMBS = [
+  {
+    id: 'noel',
+    title: 'Noël',
+    from: '12-01',
+    to: '12-31',
+    art: 'M12 2.5v19M4.2 7l15.6 10M4.2 17L19.8 7M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5',
+    text: 'Neige qui tombe et se pose sur les bentos, que la souris ou le doigt chasse ; une guirlande et un brin de houx dans l’en-tête. Avec « mouvement réduit », seulement la neige posée.',
+  },
+  {
+    id: 'nouvelan',
+    title: 'Nouvel An',
+    from: '01-01',
+    to: '01-10',
+    art: 'M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6zM18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8zM5.5 15.5l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z',
+    text: 'L’année en or à côté du logo. À sa première visite pendant la période, chaque étudiant voit un feu d’artifice qui écrit l’année (une fois par an, tous appareils confondus) ; il peut le revoir depuis le menu de son compte. Avec « mouvement réduit », l’année en fondu, sans animation.',
+  },
+];
+let seasons = {}; // toutes les ambiances, coupées comprises (api/admin/ambiance)
+const previewing = (id) => prefs.get('ambiance-apercu') === id;
+const dayLabel = (md) => {
+  const [m, d] = md.split('-').map(Number);
+  return `${d === 1 ? '1er' : d} ${MONTHS[m - 1]}`;
+};
+const pad2 = (n) => String(n).padStart(2, '0');
+
+function artSvg(d) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
 }
-$('[data-amb-preview]').addEventListener('click', () => {
-  if (previewing()) {
-    prefs.set('ambiance-apercu', null);
-    return renderAmbiance();
+
+function stateOf(se) {
+  if (se?.mode === 'on') return { on: true, text: 'Visible par tout le monde, toute l’année' };
+  if (se?.mode === 'auto') {
+    const now = inSeason(se);
+    return { on: now, text: `Chaque année, du ${dayLabel(se.from)} au ${dayLabel(se.to)} · ${now ? 'visible en ce moment' : 'pas en ce moment'}` };
   }
-  prefs.set('ambiance-apercu', AMB);
-  renderAmbiance();
-  window.open('./', '_blank', 'noopener');
-});
-$('[data-amb-toggle]').addEventListener('click', async (e) => {
-  const btn = e.currentTarget;
-  const on = content.ambiance === AMB;
-  if (!on && !confirm('Activer l’ambiance de Noël pour tout le monde ? Les étudiants la verront au prochain chargement du Hub, sans aucune annonce.')) return;
-  btn.disabled = true;
-  try {
-    content = await api('ambiance', { ambiance: on ? '' : AMB });
-    renderAmbiance();
-    toast(on ? 'Ambiance coupée.' : 'Ambiance activée pour tout le monde.', 'check');
-  } catch (err) {
-    toast(`Refusé : ${err.message}`, 'alert');
-  } finally {
-    btn.disabled = false;
-  }
-});
+  return { on: false, text: 'Coupée' };
+}
+
+/** Jour et mois (sans année) : deux listes ; get() rend « MM-JJ ». */
+function dayPicker(md, label) {
+  const [m, d] = md.split('-').map(Number);
+  const days = h('select.input.select', { attrs: { 'aria-label': `${label} : jour` } }, ...Array.from({ length: 31 }, (_, i) => h('option', { value: pad2(i + 1), text: String(i + 1) })));
+  const months = h('select.input.select', { attrs: { 'aria-label': `${label} : mois` } }, ...MONTHS.map((name, i) => h('option', { value: pad2(i + 1), text: name })));
+  days.value = pad2(d);
+  months.value = pad2(m);
+  return { el: h('span.adm-amb-day', {}, days, months), get: () => `${months.value}-${days.value}` };
+}
+
+function ambCard(a) {
+  const se = seasons[a.id] ?? { mode: 'off', from: a.from, to: a.to }; // dates proposées tant que rien n'est réglé
+  const st = stateOf(se);
+  const preview = h('button.btn.btn--sm', { type: 'button', text: previewing(a.id) ? 'Arrêter l’aperçu' : 'Aperçu sur cet appareil' });
+  preview.addEventListener('click', () => {
+    if (previewing(a.id)) {
+      prefs.set('ambiance-apercu', null);
+      return renderAmbiances();
+    }
+    prefs.set('ambiance-apercu', a.id);
+    renderAmbiances();
+    window.open('./', '_blank', 'noopener');
+  });
+  const mode = h(
+    'select.input.select',
+    { attrs: { 'aria-label': `Quand montrer l’ambiance ${a.title}` } },
+    ...[['off', 'Coupée'], ['auto', 'Chaque année, entre deux dates'], ['on', 'Toute l’année']].map(([value, text]) => h('option', { value, text })),
+  );
+  mode.value = se.mode;
+  const from = dayPicker(se.from, 'Début');
+  const to = dayPicker(se.to, 'Fin');
+  const dates = h('span.adm-amb-dates', {}, 'du ', from.el, ' au ', to.el, ' inclus');
+  const sync = () => (dates.hidden = mode.value !== 'auto');
+  mode.addEventListener('change', sync);
+  sync();
+  const save = h('button.btn.btn--primary.btn--sm', { type: 'button', text: 'Enregistrer' });
+  save.addEventListener('click', async () => {
+    const body = { id: a.id, mode: mode.value, from: from.get(), to: to.get() };
+    const ask =
+      body.mode === 'on'
+        ? `Montrer l’ambiance « ${a.title} » à tout le monde, toute l’année ? Aucune annonce.`
+        : `Montrer l’ambiance « ${a.title} » à tout le monde chaque année, du ${dayLabel(body.from)} au ${dayLabel(body.to)} ? Aucune annonce.`;
+    if (body.mode !== 'off' && !confirm(ask)) return;
+    save.disabled = true;
+    try {
+      seasons = await api('ambiance', body);
+      renderAmbiances();
+      toast(body.mode === 'off' ? `${a.title} : coupée.` : `${a.title} : enregistrée. Les étudiants la voient à ses dates, au prochain chargement du Hub.`, 'check');
+    } catch (err) {
+      toast(`Refusé : ${err.message}`, 'alert');
+    } finally {
+      save.disabled = false;
+    }
+  });
+  return h(
+    'div.adm-amb-card',
+    {},
+    h(
+      'div.adm-amb',
+      {},
+      h('div.adm-amb-art', { class: `adm-amb-art--${a.id}`, attrs: { 'aria-hidden': 'true' } }, artSvg(a.art)),
+      h('div.adm-amb-t', {}, h('b', { text: a.title }), h('span', { text: a.text }), h('span.adm-amb-state', { class: st.on ? 'is-on' : '', text: st.text })),
+      h('div.adm-amb-acts', {}, preview),
+    ),
+    h('div.adm-amb-plan', {}, h('label.adm-field', {}, h('small', { text: 'Quand' }), mode), dates, save),
+  );
+}
+
+function renderAmbiances() {
+  $('[data-amb-list]').replaceChildren(...AMBS.map(ambCard));
+  $('[data-acc-sub="amb"]').textContent = AMBS.map((a) => {
+    const se = seasons[a.id];
+    return `${a.title} : ${!se || se.mode === 'off' ? 'coupée' : se.mode === 'on' ? 'toute l’année' : `du ${dayLabel(se.from)} au ${dayLabel(se.to)}`}`;
+  }).join(' · ');
+}
 
 const gradesAdmin = setupGradesAdmin({ api, getClasses: () => classes });
 
@@ -609,7 +690,8 @@ async function load() {
   links = (content.links ?? []).map((l) => ({ ...l }));
   renderClasses();
   renderLinks();
-  renderAmbiance();
+  seasons = await api('ambiance').catch(() => ({}));
+  renderAmbiances();
   await gradesAdmin.load().catch((err) => toast(`Maquettes de notes indisponibles : ${err.message}`, 'alert'));
 }
 

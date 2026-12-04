@@ -29,6 +29,19 @@ const cap = (s) => (s.length > MAX_OUT ? `${s.slice(0, MAX_OUT)}\n…` : s);
 const ANSI = /\x1b\[[0-9;]*[A-Za-z]/g; // couleurs des messages d'erreur de Python
 
 /**
+ * Texte Markdown d'un carnet, lu simplement : [{ level (0 : texte, 1 à 3 : titre), text }], balises
+ * HTML retirées. Chaque balise s'arrête au « < » suivant : un texte piégé ne bloque pas la page.
+ */
+export const mdLines = (source) =>
+  source
+    .replace(/<\/?[a-z][^<>]*>/gi, '')
+    .split('\n')
+    .map((line) => {
+      const title = /^(#{1,6})[ \t]+(.*)$/.exec(line);
+      return title ? { level: Math.min(3, title[1].length), text: title[2] } : { level: 0, text: line };
+    });
+
+/**
  * Carnet Jupyter (JSON) → { cells: [{ kind: 'md'|'code'|'raw', source, count, outputs }] } ;
  * une sortie est { text }, { error }, ou { img: 'png'|'jpeg', data: base64 }.
  */

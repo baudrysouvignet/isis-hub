@@ -18,6 +18,19 @@
 
 export const CHANGELOG = [
   {
+    version: '4.1.1',
+    date: '2026-12-04',
+    title: 'Plus court sur téléphone, aperçus plus robustes',
+    quiet: true, // correctif : au journal, sans pop-up
+    short: ['Sur téléphone, un emploi du temps plus épuré : glisse sur la journée pour changer de jour, sur les jours pour changer de semaine.', 'Un jour sans cours et la liste Moodle prennent bien moins de place.', 'Un fichier piégé ne peut plus figer l’aperçu des documents.'],
+    details: [
+      'Emploi du temps sur téléphone, plus épuré : « Emploi du temps » à gauche, la date et la semaine (S50) à droite, des jours plus discrets avec un point sous ceux qui ont cours. Plus de flèches : glisse sur la journée pour le jour précédent ou suivant, sur la rangée des jours pour la semaine précédente ou suivante. L’abonnement iCal reste sur ordinateur.',
+      'Emploi du temps sur téléphone : un jour sans cours, ou une semaine de vacances, n’affiche plus une colonne vide de 8 h à 19 h (jusqu’à deux écrans de vide) : seulement sa carte, avec le prochain cours.',
+      'Moodle sur téléphone : les premiers cours, puis la suite en faisant défiler ; une recherche montre toujours tous les cours trouvés.',
+      'Aperçu Word, Excel, PowerPoint et carnets Jupyter : les fichiers sont lus d’un seul passage. Un fichier piégé pouvait figer la page plusieurs minutes ; il est lu en un instant, et la taille de ce qui est lu reste bornée.',
+    ],
+  },
+  {
     version: '4.1.0',
     date: '2026-12-04',
     title: 'Word, Excel et PowerPoint s’ouvrent dans le Hub',

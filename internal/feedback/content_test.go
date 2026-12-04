@@ -3,7 +3,9 @@ package feedback
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -109,34 +111,87 @@ func TestLinks(t *testing.T) {
 	}
 }
 
-// Ambiance de saison : réservée à l'administration, et absente de la réponse publique tant qu'elle
-// est coupée (rien ne laisse deviner qu'elle existe), gardée au redémarrage, raccourcis intacts.
+// Ambiances de saison : réservées à l'administration, absentes de la réponse publique tant qu'elles
+// sont coupées (rien ne laisse deviner qu'elles existent), programmables chaque année sans année
+// (« MM-JJ »), gardées au redémarrage avec leurs dates même coupées, raccourcis intacts.
 func TestAmbiance(t *testing.T) {
 	s, _, cookie, dir := contentService(t)
 	admin := map[string]string{"X-Hub-Admin": "1"}
 	public := func() string { return call(s, "GET", "/api/content", nil, nil).Body.String() }
-	if strings.Contains(public(), "ambiance") {
-		t.Fatalf("ambiance visible alors qu'elle est coupée : %s", public())
+	set := func(body map[string]string) *httptest.ResponseRecorder {
+		return call(s, "POST", "/api/admin/ambiance", body, admin, cookie)
 	}
-	if rec := call(s, "POST", "/api/admin/ambiance", map[string]string{"ambiance": "noel"}, admin); rec.Code != http.StatusUnauthorized {
+	if p := public(); strings.Contains(p, "seasons") || strings.Contains(p, "noel") {
+		t.Fatalf("ambiance visible alors qu'elle est coupée : %s", p)
+	}
+	if rec := call(s, "POST", "/api/admin/ambiance", map[string]string{"id": "noel", "mode": "on"}, admin); rec.Code != http.StatusUnauthorized {
 		t.Errorf("sans session : %d", rec.Code)
 	}
-	if rec := call(s, "POST", "/api/admin/ambiance", map[string]string{"ambiance": "carnaval"}, admin, cookie); rec.Code != http.StatusBadRequest {
-		t.Errorf("ambiance inconnue : %d", rec.Code)
+	if rec := call(s, "GET", "/api/admin/ambiance", nil, admin); rec.Code != http.StatusUnauthorized {
+		t.Errorf("lecture sans session : %d", rec.Code)
+	}
+	for _, bad := range []map[string]string{
+		{"id": "carnaval", "mode": "on"},
+		{"id": "noel", "mode": "parfois"},
+		{"id": "noel", "mode": "auto", "from": "12-01", "to": "12-32"},
+		{"id": "noel", "mode": "auto", "from": "02-30", "to": "03-01"},
+		{"id": "noel", "mode": "auto", "from": "2026-12-01", "to": "12-31"},
+	} {
+		if rec := set(bad); rec.Code != http.StatusBadRequest {
+			t.Errorf("%v : %d, attendu 400", bad, rec.Code)
+		}
 	}
 	call(s, "POST", "/api/admin/links", map[string]any{"links": []map[string]string{{"title": "Izly", "url": "https://www.izly.fr"}}}, admin, cookie)
-	if rec := call(s, "POST", "/api/admin/ambiance", map[string]string{"ambiance": "noel"}, admin, cookie); rec.Code != http.StatusOK {
-		t.Fatalf("activer : %d %s", rec.Code, rec.Body)
+	if rec := set(map[string]string{"id": "noel", "mode": "auto", "from": "12-01", "to": "12-31"}); rec.Code != http.StatusOK {
+		t.Fatalf("programmer : %d %s", rec.Code, rec.Body)
 	}
-	if p := public(); !strings.Contains(p, `"ambiance":"noel"`) || !strings.Contains(p, "izly") {
-		t.Fatalf("après activation : %s", p)
+	if rec := set(map[string]string{"id": "nouvelan", "mode": "auto", "from": "12-31", "to": "01-10"}); rec.Code != http.StatusOK {
+		t.Fatalf("à cheval sur deux années : %d %s", rec.Code, rec.Body)
+	}
+	if p := public(); !strings.Contains(p, `"noel":{"mode":"auto","from":"12-01","to":"12-31"}`) || !strings.Contains(p, `"nouvelan"`) || !strings.Contains(p, "izly") {
+		t.Fatalf("après programmation : %s", p)
+	}
+	set(map[string]string{"id": "nouvelan", "mode": "off", "from": "12-31", "to": "01-10"})
+	if p := public(); strings.Contains(p, "nouvelan") {
+		t.Fatalf("coupée mais visible : %s", p)
+	}
+	all := call(s, "GET", "/api/admin/ambiance", nil, admin, cookie).Body.String()
+	if !strings.Contains(all, `"nouvelan":{"mode":"off","from":"12-31","to":"01-10"}`) {
+		t.Fatalf("une ambiance coupée garde ses dates pour l'administration : %s", all)
 	}
 	again, err := OpenContent(dir, defaults(t))
-	if err != nil || again.Get().Ambiance != "noel" || len(again.Get().Links) != 1 {
+	if err != nil || again.Get().Seasons["noel"].Mode != "auto" || again.Seasons()["nouvelan"].From != "12-31" || len(again.Get().Links) != 1 {
 		t.Fatalf("au redémarrage : %+v %v", again.Get(), err)
 	}
-	call(s, "POST", "/api/admin/ambiance", map[string]string{"ambiance": ""}, admin, cookie)
-	if p := public(); strings.Contains(p, "ambiance") || !strings.Contains(p, "izly") {
+	set(map[string]string{"id": "noel", "mode": "off"})
+	if p := public(); strings.Contains(p, "seasons") || !strings.Contains(p, "izly") {
 		t.Fatalf("après arrêt : %s", p)
+	}
+}
+
+// Avant la 4.1.1, l'ambiance de Noël s'allumait à la main (« ambiance »: « noel ») : elle devient
+// programmée du 1er au 31 décembre, et le Nouvel An du 1er au 10 janvier, chaque année ; une fois
+// enregistré, le nouveau réglage n'est plus touché.
+func TestAmbianceFromBefore411(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "content.json"), []byte(`{"links":[],"ambiance":"noel"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := OpenContent(dir, defaults(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Get().Seasons["noel"]; got != (Season{Mode: "auto", From: "12-01", To: "12-31"}) {
+		t.Fatalf("Noël d'avant la 4.1.1 : %+v", got)
+	}
+	if got := c.Get().Seasons["nouvelan"]; got != (Season{Mode: "auto", From: "01-01", To: "01-10"}) {
+		t.Fatalf("Nouvel An après la reprise : %+v", got)
+	}
+	if err := c.SetSeason("nouvelan", Season{Mode: "off"}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := OpenContent(dir, defaults(t))
+	if err != nil || again.Get().Seasons["nouvelan"].Mode != "" || again.Seasons()["nouvelan"].Mode != "off" {
+		t.Fatalf("la reprise ne revient pas une fois réglé : %+v %v", again.Seasons(), err)
 	}
 }

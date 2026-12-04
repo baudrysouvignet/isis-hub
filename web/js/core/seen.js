@@ -8,7 +8,8 @@ import { prefs } from './store.js';
 
 // alumni : a choisi d'afficher les offres de l'école (lues sur Alumni avec sa session, voir stages/).
 // offers : dernière offre de l'école vue dans Stages ({ id, at }), pour la pastille « nouvelle offre ».
-const LOCAL = { tour: 'tourDone', install: 'installSeen', changelog: 'changelogSeen', alumni: 'alumniOn', offers: 'offersSeen' };
+// nouvelan : année du dernier feu d'artifice du Nouvel An vu (ui/newyear.js), une fois par année.
+const LOCAL = { tour: 'tourDone', install: 'installSeen', changelog: 'changelogSeen', alumni: 'alumniOn', offers: 'offersSeen', nouvelan: 'newYearSeen' };
 
 /** Valeur enregistrée (true, ou numéro de version pour les nouveautés), sinon null. */
 export function seen(key) {

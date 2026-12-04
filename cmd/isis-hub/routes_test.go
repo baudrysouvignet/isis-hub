@@ -156,7 +156,7 @@ func TestRoutes(t *testing.T) {
 		{name: "fréquentation", method: "GET", path: "/api/admin/stats", headers: admin, want: 200},
 		{name: "retours", method: "GET", path: "/api/admin/feedback", headers: admin, want: 200, contains: `"title":"T"`},
 		{name: "raccourcis", method: "POST", path: "/api/admin/links", body: map[string]any{"links": []map[string]string{}}, headers: admin, want: 200},
-		{name: "ambiance", method: "POST", path: "/api/admin/ambiance", body: map[string]string{"ambiance": ""}, headers: admin, want: 200},
+		{name: "ambiance", method: "POST", path: "/api/admin/ambiance", body: map[string]string{"id": "noel", "mode": "off"}, headers: admin, want: 200},
 		{name: "coefficients", method: "GET", path: "/api/admin/grades/coefs", headers: admin, want: 200},
 		{name: "Stages : état (admin)", method: "GET", path: "/api/stages/admin/status", headers: stg, want: 200},
 		{name: "simulateur : état (admin)", method: "GET", path: "/api/salaires/admin/status", headers: sal, want: 200},

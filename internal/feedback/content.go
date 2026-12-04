@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"isishub/internal/calendar"
 	"isishub/internal/disk"
@@ -31,20 +32,48 @@ type Link struct {
 
 type Content struct {
 	Links []Link `json:"links"`
-	// Ambiance : décor de saison du Hub, choisi par l'administrateur. Absent tant qu'il n'y en a
-	// pas : rien ne se voit dans la réponse publique avant qu'il soit activé.
-	Ambiance string `json:"ambiance,omitempty"`
+	// Seasons : les ambiances de saison (décors du Hub) qui se montrent, toujours ou à leurs dates.
+	// Absent tant qu'aucune n'est activée : rien ne se voit dans la réponse publique avant.
+	Seasons map[string]Season `json:"seasons,omitempty"`
 }
 
-// Ambiances : les décors possibles (« » : aucun).
-var Ambiances = map[string]bool{"": true, "noel": true}
+// Season : quand une ambiance se montre. Mode « off » : coupée ; « on » : toujours ; « auto » :
+// chaque année, du jour From au jour To compris (« MM-JJ », sans année : elle revient d'elle-même).
+// La page compare avec la date de l'appareil de l'étudiant (minuit chez lui). To avant From : à
+// cheval sur deux années (du 26 décembre au 5 janvier, par exemple).
+type Season struct {
+	Mode string `json:"mode"`
+	From string `json:"from,omitempty"`
+	To   string `json:"to,omitempty"`
+}
+
+// Ambiances : les décors possibles, et leurs dates proposées (coupés tant que l'administrateur ne
+// les active pas).
+var Ambiances = map[string]Season{
+	"noel":     {Mode: "off", From: "12-01", To: "12-31"},
+	"nouvelan": {Mode: "off", From: "01-01", To: "01-10"},
+}
+
+// validDay : « MM-JJ » existe (le 29 février compris, il revient les années bissextiles).
+func validDay(s string) bool {
+	t, err := time.Parse("01-02-2006", s+"-2024")
+	return err == nil && len(s) == 5 && t.Format("01-02") == s
+}
+
+// stored : content.json. Ambiance : avant la 4.1.1, un seul décor allumé à la main (« noel »).
+type stored struct {
+	Links    []Link            `json:"links"`
+	Seasons  map[string]Season `json:"seasons,omitempty"`
+	Ambiance string            `json:"ambiance,omitempty"`
+}
 
 var DefaultLinks = []Link{{ID: "ent", Title: "ENT", Subtitle: "Portail de l'université", URL: "https://ent.univ-jfc.fr/"}}
 
 type ContentStore struct {
 	mu       sync.Mutex
 	dir      string
-	data     Content
+	links    []Link
+	seasons  map[string]Season // toutes les ambiances connues, coupées comprises (leurs dates restent)
 	classes  calendar.Data
 	grades   GradeBook
 	OnChange func(calendar.Data) // appelé quand la répartition des classes change
@@ -56,17 +85,29 @@ func OpenContent(dir string, defaults calendar.Data) (*ContentStore, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	c := &ContentStore{dir: dir, data: Content{Links: DefaultLinks}, classes: defaults}
+	c := &ContentStore{dir: dir, links: DefaultLinks, seasons: map[string]Season{}, classes: defaults}
+	for id, def := range Ambiances {
+		c.seasons[id] = def
+	}
 	if raw, err := os.ReadFile(filepath.Join(dir, "content.json")); err == nil {
-		var saved Content
+		var saved stored
 		if err := json.Unmarshal(raw, &saved); err != nil {
 			return nil, err
 		}
 		if saved.Links != nil {
-			c.data.Links = saved.Links
+			c.links = saved.Links
 		}
-		if Ambiances[saved.Ambiance] {
-			c.data.Ambiance = saved.Ambiance
+		for id, se := range saved.Seasons {
+			if clean, err := checkSeason(id, se); err == nil {
+				c.seasons[id] = clean
+			}
+		}
+		if saved.Ambiance == "noel" && saved.Seasons == nil {
+			// Avant la 4.1.1, Noël s'allumait à la main : il devient programmé (du 1er au 31 décembre),
+			// et le Nouvel An le suit (du 1er au 10 janvier), chaque année. Une seule fois : ensuite,
+			// c'est le réglage enregistré qui compte.
+			c.seasons["noel"] = Season{Mode: "auto", From: "12-01", To: "12-31"}
+			c.seasons["nouvelan"] = Season{Mode: "auto", From: "01-01", To: "01-10"}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -89,27 +130,72 @@ func OpenContent(dir string, defaults calendar.Data) (*ContentStore, error) {
 	return c, nil
 }
 
+// Get : ce que voit tout le monde (les ambiances coupées n'y sont pas).
 func (c *ContentStore) Get() Content {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return Content{Links: append([]Link(nil), c.data.Links...), Ambiance: c.data.Ambiance}
+	out := Content{Links: append([]Link(nil), c.links...)}
+	for id, se := range c.seasons {
+		if se.Mode == "off" {
+			continue
+		}
+		if out.Seasons == nil {
+			out.Seasons = map[string]Season{}
+		}
+		out.Seasons[id] = se
+	}
+	return out
 }
 
-// SetAmbiance choisit le décor de saison du Hub (« » : aucun).
-func (c *ContentStore) SetAmbiance(a string) error {
-	if !Ambiances[a] {
-		return errors.New("ambiance inconnue")
+// Seasons : toutes les ambiances, coupées comprises (administration).
+func (c *ContentStore) Seasons() map[string]Season {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[string]Season, len(c.seasons))
+	for id, se := range c.seasons {
+		out[id] = se
+	}
+	return out
+}
+
+func checkSeason(id string, se Season) (Season, error) {
+	def, ok := Ambiances[id]
+	if !ok {
+		return se, errors.New("ambiance inconnue")
+	}
+	if se.Mode != "off" && se.Mode != "on" && se.Mode != "auto" {
+		return se, errors.New("état inconnu (off, on ou auto)")
+	}
+	if se.Mode == "auto" && (!validDay(se.From) || !validDay(se.To)) {
+		return se, errors.New("dates invalides (jour et mois)")
+	}
+	if !validDay(se.From) || !validDay(se.To) {
+		se.From, se.To = def.From, def.To
+	}
+	return Season{Mode: se.Mode, From: se.From, To: se.To}, nil
+}
+
+// SetSeason règle une ambiance : coupée, toujours, ou chaque année entre deux dates.
+func (c *ContentStore) SetSeason(id string, se Season) error {
+	clean, err := checkSeason(id, se)
+	if err != nil {
+		return err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	prev := c.data.Ambiance
-	c.data.Ambiance = a
-	raw, _ := json.MarshalIndent(c.data, "", " ")
-	if err := disk.WriteFile(filepath.Join(c.dir, "content.json"), raw); err != nil {
-		c.data.Ambiance = prev
+	prev := c.seasons[id]
+	c.seasons[id] = clean
+	if err := c.save(); err != nil {
+		c.seasons[id] = prev
 		return err
 	}
 	return nil
+}
+
+// save écrit content.json (verrou déjà pris).
+func (c *ContentStore) save() error {
+	raw, _ := json.MarshalIndent(stored{Links: c.links, Seasons: c.seasons}, "", " ")
+	return disk.WriteFile(filepath.Join(c.dir, "content.json"), raw)
 }
 
 // Classes rend la répartition en vigueur.
@@ -138,11 +224,10 @@ func (c *ContentStore) SetLinks(links []Link) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	prev := c.data.Links
-	c.data.Links = clean
-	raw, _ := json.MarshalIndent(c.data, "", " ")
-	if err := disk.WriteFile(filepath.Join(c.dir, "content.json"), raw); err != nil {
-		c.data.Links = prev
+	prev := c.links
+	c.links = clean
+	if err := c.save(); err != nil {
+		c.links = prev
 		return err
 	}
 	return nil
@@ -216,17 +301,23 @@ func (s *Service) adminContent(w http.ResponseWriter, r *http.Request, action st
 		httpx.Reply(w, http.StatusOK, s.cfg.Content.Get())
 		return true
 	case "ambiance":
+		// GET : toutes les ambiances (coupées comprises, avec leurs dates) ; POST : en régler une.
+		if r.Method == http.MethodGet {
+			httpx.Reply(w, http.StatusOK, s.cfg.Content.Seasons())
+			return true
+		}
 		var in struct {
-			Ambiance string `json:"ambiance"`
+			ID string `json:"id"`
+			Season
 		}
 		if !s.web.ReadJSON(w, r, 1<<10, &in) {
 			return true
 		}
-		if err := s.cfg.Content.SetAmbiance(in.Ambiance); err != nil {
+		if err := s.cfg.Content.SetSeason(in.ID, in.Season); err != nil {
 			httpx.Fail(w, http.StatusBadRequest, err.Error())
 			return true
 		}
-		httpx.Reply(w, http.StatusOK, s.cfg.Content.Get())
+		httpx.Reply(w, http.StatusOK, s.cfg.Content.Seasons())
 		return true
 	case "grades":
 		s.adminGrades(w, r)

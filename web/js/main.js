@@ -31,6 +31,7 @@ import { setupMailRules } from './ui/mailrules.js';
 import { setupInstall } from './ui/install.js';
 import { setupChangelog } from './ui/changelog.js';
 import { seen, whenKnown, adoptLocal, forgetLocal } from './core/seen.js';
+import { AMBIANCES, activeAmbiance, untilMidnight } from './core/seasons.js';
 import { countVisit, countPage } from './core/stats.js';
 import { watchUpdates } from './core/update.js';
 import { initMailPrefs, resetMailPrefs } from './core/mailprefs.js';
@@ -479,14 +480,7 @@ function setupDashboard() {
   fetchContent().then((content) => {
     renderLinks(content);
     bento.refresh();
-    // Ambiance de saison : chargée seulement si l'administration l'a activée, ou en aperçu sur cet
-    // appareil (choisi depuis l'administration).
-    const preview = prefs.get('ambiance-apercu') === 'noel';
-    if (content?.ambiance === 'noel' || preview) {
-      import('./ui/ambiance.js')
-        .then((m) => m.startAmbiance({ app: $('.app'), preview: preview && content?.ambiance !== 'noel', onStopPreview: () => prefs.set('ambiance-apercu', null) }))
-        .catch(() => {});
-    }
+    setupSeasons(content?.seasons);
   });
   setupIcal(() => ({ promo: state.promo, choice: state.choice }));
   $$('[data-login-open]').forEach((b) => b.addEventListener('click', openLogin));
@@ -501,6 +495,58 @@ function setupDashboard() {
   $$('[data-start-tour]').forEach((b) => b.addEventListener('click', () => startTour(app)));
 }
 
+// Ambiance de saison : celle du jour d'après les dates choisies par l'administration
+// (core/seasons.js), ou l'aperçu demandé sur cet appareil depuis l'administration. Rien n'est chargé
+// hors saison. Revue à minuit (le Hub ouvert le 31 décembre passe à 0 h du décor de Noël au Nouvel
+// An, feu d'artifice compris) et au retour sur l'onglet.
+let seasonsReady = false;
+function setupSeasons(seasons) {
+  if (seasonsReady) return;
+  seasonsReady = true;
+  let current = null; // { id, api }
+  const wanted = () => {
+    const preview = prefs.get('ambiance-apercu');
+    const live = activeAmbiance(seasons);
+    if (AMBIANCES.includes(preview)) return { id: preview, preview: preview !== live };
+    return live ? { id: live, preview: false } : null;
+  };
+  async function apply() {
+    const want = wanted();
+    if ((want?.id ?? null) === (current?.id ?? null)) return;
+    current?.api?.stop();
+    current = want && { id: want.id, api: null };
+    if (!want) return;
+    const m = await import('./ui/ambiance.js').catch(() => null);
+    if (!m || current?.id !== want.id) return;
+    current.api = m.startAmbiance({
+      app: $('.app'),
+      kind: want.id,
+      preview: want.preview,
+      signedIn: () => state.signedIn,
+      onStopPreview: () => {
+        prefs.set('ambiance-apercu', null);
+        current = null;
+        setTimeout(apply); // après l'arrêt de l'aperçu : l'ambiance du jour, s'il y en a une
+      },
+    });
+  }
+  let timer = 0;
+  const atMidnight = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => (apply(), atMidnight()), Math.min(untilMidnight() + 1000, 6 * 3_600_000));
+  };
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && (apply(), atMidnight()));
+  apply();
+  atMidnight();
+}
+
+// Feu d'artifice du Nouvel An en cours (ui/newyear.js) : la visite guidée et les nouveautés attendent.
+const afterShow = () =>
+  new Promise((resolve) => {
+    const check = () => (document.querySelector('.ny-show') ? setTimeout(check, 400) : resolve());
+    check();
+  });
+
 // Premiers pas, une fois par connexion : visite guidée et installation (une seule fois par
 // étudiant, tous appareils confondus), sinon « Quoi de neuf ? » après une mise à jour. On attend
 // d'avoir lu la sauvegarde : un nouvel appareil ne doit pas tout reproposer.
@@ -512,9 +558,11 @@ async function welcome() {
   if (!state.signedIn || state.screen !== 'dash') return void (welcomed = false);
   adoptLocal();
   const newcomer = !seen('tour');
+  await afterShow();
   if (newcomer) setTimeout(() => !document.querySelector('dialog[open]') && state.screen === 'dash' && startTour(app), 600);
   // Une version qui présente Stages ou le simulateur attend de savoir s'ils sont ouverts.
   await Promise.all([stages?.whenReady(), salaires?.whenReady()]);
+  await afterShow();
   changelog.maybeShow({ newcomer });
   install.maybeOffer(); // après la visite guidée : installer l'application sur le téléphone
 }

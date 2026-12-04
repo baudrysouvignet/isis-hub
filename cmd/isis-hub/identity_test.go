@@ -56,7 +56,7 @@ func TestNoIdentityStored(t *testing.T) {
 		{name: "Stages ouvert", method: "POST", path: "/api/stages/admin/enabled", body: map[string]bool{"on": true}, headers: stg, want: 200},
 		{name: "dépôt du sondage", method: "POST", path: "/api/salaires/admin/upload", body: fixture(t, "salaires.json"), headers: sal, want: 200},
 		{name: "simulateur ouvert", method: "POST", path: "/api/salaires/admin/enabled", body: map[string]bool{"on": true}, headers: sal, want: 200},
-		{name: "ambiance", method: "POST", path: "/api/admin/ambiance", body: map[string]string{"ambiance": "noel"}, headers: admin, want: 200},
+		{name: "ambiance", method: "POST", path: "/api/admin/ambiance", body: map[string]string{"id": "noel", "mode": "on"}, headers: admin, want: 200},
 	})
 
 	lea := newClient(t, a)
