@@ -6,7 +6,6 @@ import * as D from '../core/dates.js';
 import * as moodle from '../portals/moodle.js';
 import { normalize } from '../portals/match.js';
 import { NotSignedIn } from '../portals/config.js';
-import { progressive } from './progressive.js';
 
 export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCourses }) {
   const tile = $('.tile--moodle');
@@ -21,7 +20,6 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
   let listEl = null;
   let search = null;
   let emptyLi = null;
-  let paging = null; // téléphone : les premiers cours, la suite en faisant défiler (progressive.js)
 
   const empty = (cls, ic, title, text, action) =>
     h('div.empty', { class: cls }, h('span.empty-ic', {}, icon(ic, 'ic ic--lg')), h('h3', { text: title }), h('p', { text }), action);
@@ -31,8 +29,7 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
     courses = [];
     countChip.hidden = autoChip.hidden = true;
     if (expandBtn) expandBtn.hidden = true;
-    paging?.destroy();
-    spot = listEl = search = paging = null;
+    spot = listEl = search = null;
   }
 
   function showSignedOut(expired) {
@@ -146,7 +143,6 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
     }
     emptyLi.hidden = n > 0;
     emptyLi.textContent = `Aucun cours ne correspond à « ${search.value.trim()} ».`;
-    paging?.pause(Boolean(q)); // une recherche montre tous les cours trouvés
   }
 
   function render() {
@@ -166,8 +162,6 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
     // et le cours du moment réapparaît en remontant (voir follow()).
     const layout = h('div.moodle-layout', {}, spot, h('div.moodle-list', {}, h('div.moodle-searchbar', {}, searchLabel), listEl));
     slot.replaceChildren(layout);
-    paging?.destroy();
-    paging = progressive(listEl, { items: () => $$('li[data-course]', listEl), label: (n) => `Encore ${n} cours` });
     follow(layout);
     search.addEventListener('input', filter);
     // En cherchant, la liste prend toute la hauteur : le cours du moment passe au-dessus.

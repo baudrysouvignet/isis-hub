@@ -18,6 +18,18 @@
 
 export const CHANGELOG = [
   {
+    version: '4.1.2',
+    date: '2026-12-04',
+    title: 'Emploi du temps et Moodle, plus nets',
+    quiet: true, // correctifs : au journal, sans pop-up
+    short: ['Sur téléphone, « Aujourd’hui » prend la place de la date dès que tu changes de jour, et t’y ramène.', 'Sans cours à l’écran, plus de grille vide qui défile, sur ordinateur aussi.', 'Sur téléphone, la tuile Moodle garde sa taille ; la liste défile dedans.'],
+    details: [
+      'Emploi du temps sur téléphone : dès que tu changes de jour ou de semaine, un bouton discret « Aujourd’hui » prend la place de la date en haut à droite, avec une flèche vers aujourd’hui, et t’y ramène d’un geste ; l’en-tête ne bouge pas.',
+      'Emploi du temps : quand les jours affichés n’ont aucun cours (vacances, semaine en entreprise, journée libre), seule la carte reste, au milieu de la tuile : plus de grille vide de 8 h à 19 h qui défile, sur ordinateur comme sur téléphone.',
+      'Moodle sur téléphone : la tuile a la même taille que sur ordinateur, comme Notes et Rendus ; la liste des cours défile dedans, la recherche reste en haut.',
+    ],
+  },
+  {
     version: '4.1.1',
     date: '2026-12-04',
     title: 'Plus court sur téléphone, aperçus plus robustes',

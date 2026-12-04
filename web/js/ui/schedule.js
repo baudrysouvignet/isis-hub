@@ -39,6 +39,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
   const cols = $$('.day-col', tile);
   const heads = $$('.cal-dh', tile);
   const dayBtns = $$('[data-day-btn]', tile);
+  const homeBtn = $('[data-edt-home]', tile); // téléphone : revenir au jour d'aujourd'hui
   const nowline = $('[data-nowline]', tile);
   const nowTag = $('[data-now-tag]', tile);
   const note = $('[data-week-note]', tile);
@@ -226,10 +227,16 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     }
   }
 
-  // Jour affiché sans cours (journée libre, ou semaine sans cours à l'école) : sur téléphone, la
-  // grille des heures disparaît et il ne reste que la carte, au lieu d'une colonne vide de 8 h à
-  // 19 h sous elle (deux fois sa hauteur quand la carte de la semaine poussait la colonne dessous).
-  const markFree = () => tile.classList.toggle('is-free', chunks.has(chunkOf(monday)) && !eventsOn(D.addDays(monday, active)).length);
+  // Rien à l'écran (journée libre, jours affichés sans cours, semaine sans cours à l'école) : la
+  // grille des heures disparaît et il ne reste que la carte, au lieu d'une grille vide de 8 h à 19 h
+  // qui défilait sous elle (sur téléphone, deux fois sa hauteur). Jours affichés : la semaine entière
+  // en vue semaine ; en vue jour, 1, 2 ou 3 selon la largeur (fenêtres in-2, in-3 de setWindows).
+  function markFree() {
+    const k = visibleDays();
+    const shown = tile.dataset.view === 'week' ? null : k === 3 ? 'in-3' : k === 2 ? 'in-2' : 'is-active';
+    const empty = cols.every((c, i) => (shown && !c.classList.contains(shown)) || !eventsOn(D.addDays(monday, i)).length);
+    tile.classList.toggle('is-free', chunks.has(chunkOf(monday)) && empty);
+  }
 
   function dayEmpty(key) {
     const next = upcoming(new Date(`${D.addDays(key, 1)}T00:00:00Z`), 21)[0];
@@ -269,17 +276,28 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     // Le bouton de retour dit où il mène : aujourd'hui, demain (dès 19 h) ou lundi (week-end).
     const hk = homeKey();
     $('[data-nav="0"]', tile).textContent = hk === today ? 'Aujourd’hui' : hk === D.addDays(today, 1) ? 'Demain' : 'Lundi';
+    // Téléphone (sans flèches) : dès qu'on s'est éloigné du jour montré à l'ouverture (le prochain
+    // jour d'école le soir et le week-end), « Aujourd'hui » prend la place de la date en haut à
+    // droite, avec une flèche vers lui : ← quand on regarde plus tard, → quand on regarde plus tôt.
+    tile.classList.toggle('is-away', key !== hk);
+    if (key !== hk) homeBtn.replaceChildren(...(key > hk ? [icon('back', 'ic ic--xs'), 'Aujourd’hui'] : ['Aujourd’hui', icon('arrRight', 'ic ic--xs')]));
+    markFree();
     const week = tile.dataset.view === 'week';
     $('[data-nav="-1"]', tile).setAttribute('aria-label', week ? 'Semaine précédente' : 'Jour précédent');
     $('[data-nav="1"]', tile).setAttribute('aria-label', week ? 'Semaine suivante' : 'Jour suivant');
     paintRendus(); // le jour ou la semaine affichés ont changé
   }
 
-  /** Nombre de jours affichés côte à côte en vue jour (1, 2 ou 3 selon la largeur de la tuile). */
+  /**
+   * Nombre de jours affichés côte à côte en vue jour (1, 2 ou 3 selon la largeur de la tuile) : mêmes
+   * seuils que les @container edt de hub.css (620 et 840 px de contenu). Lu sur la largeur, pas sur
+   * les colonnes visibles : un jour sans cours (is-free) masque les colonnes.
+   */
   function visibleDays() {
     if (tile.dataset.view !== 'day') return 1;
-    const n = cols.filter((c) => getComputedStyle(c).display !== 'none').length;
-    return Math.min(Math.max(n, 1), 3);
+    const cs = getComputedStyle(tile);
+    const w = tile.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    return w >= 840 ? 3 : w >= 620 ? 2 : 1;
   }
   const windowStart = (k) => Math.min(active, 5 - k);
 
@@ -519,7 +537,6 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     $$('.day-empty', tile).forEach((e) => e.remove());
     const key = D.addDays(monday, active);
     if (!eventsOn(key).length && weekEvents(monday).length && chunks.has(chunkOf(monday))) cols[active].append(dayEmpty(key));
-    markFree();
   }
 
   /** Flèches : une semaine en vue semaine ; en vue jour, autant de jours qu'il y en a d'affichés. */
@@ -629,6 +646,15 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
       }
     }),
   );
+  homeBtn.addEventListener('click', goToday);
+  // Largeur de la tuile changée (plein écran, fenêtre) : 1, 2 ou 3 jours affichés, donc peut-être
+  // plus (ou de nouveau) rien à l'écran.
+  let lastWidth = 0;
+  new ResizeObserver(([e]) => {
+    if (Math.abs(e.contentRect.width - lastWidth) < 1) return;
+    lastWidth = e.contentRect.width;
+    markFree();
+  }).observe(tile);
   dayBtns.forEach((b, i) =>
     b.addEventListener('click', () => {
       atHome = false;

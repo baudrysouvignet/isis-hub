@@ -1,10 +1,11 @@
-// Téléphone : la page reste courte. Garde-fous lus dans le code servi (la mise en page elle-même a
-// été vérifiée en navigateur, taille téléphone et ordinateur) :
-//   - emploi du temps : un jour ou une semaine sans cours n'affiche que sa carte, sans la grille des
-//     heures (elle faisait jusqu'à deux écrans de vide) ;
-//   - Moodle : les premiers cours, puis la suite en faisant défiler (ui/progressive.js) ;
-//   - emploi du temps épuré : titre à gauche, date courte et « S50 » à droite, ni flèches ni iCal ;
-//     glisser sur la journée change de jour, sur la rangée des jours change de semaine.
+// Emploi du temps et Moodle : des tuiles qui gardent leur taille. Garde-fous lus dans le code servi
+// (la mise en page elle-même a été vérifiée en navigateur, taille téléphone et ordinateur) :
+//   - rien à l'écran (jour, jours affichés ou semaine sans cours) : la carte seule, sans la grille
+//     des heures, sur ordinateur comme sur téléphone (elle défilait vide sous la carte) ;
+//   - téléphone, emploi du temps épuré : titre à gauche, date courte et « S50 » à droite, ni flèches
+//     ni iCal ; glisser sur la journée change de jour, sur la rangée des jours change de semaine ;
+//     « Aujourd'hui » prend la place de la date dès qu'on s'en éloigne, sans bouger l'en-tête ;
+//   - téléphone, Moodle : la même taille que sur ordinateur, la liste défile dans la tuile.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,14 +13,18 @@ import { readFileSync } from 'node:fs';
 const read = (p) => readFileSync(new URL(`../web/${p}`, import.meta.url), 'utf8');
 const css = read('assets/app.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const phoneRules = [...css.matchAll(/@media \(max-width: 759\.98px\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]).join('\n');
+const outsidePhone = css.replace(/@media \(max-width: 759\.98px\) \{[\s\S]*?\n\}/g, '');
 
-test('téléphone, jour sans cours : la carte seule, sans les heures', () => {
+test('rien à l’écran : la carte seule, sans les heures ni défilement, partout', () => {
   const js = read('js/ui/schedule.js');
-  assert.match(js, /classList\.toggle\('is-free'/, 'schedule.js marque le jour sans cours');
-  assert.equal((js.match(/markFree\(\)/g) ?? []).length, 2, 'au rendu de la semaine et au changement de jour');
-  assert.match(phoneRules, /\.tile--edt\.is-free \.cal-gutter[^{]*\{[^}]*display: none/, 'heures masquées sur téléphone');
-  assert.match(phoneRules, /\.tile--edt\.is-free \.cal-body \{[^}]*display: block/, 'plus de grille');
-  assert.doesNotMatch(css.replace(/@media \(max-width: 759\.98px\) \{[\s\S]*?\n\}/g, ''), /is-free/, 'ordinateur inchangé');
+  assert.match(js, /tile\.classList\.toggle\('is-free'/, 'schedule.js marque l’absence de cours');
+  assert.match(js, /cols\.every\(\(c, i\) => \(shown && !c\.classList\.contains\(shown\)\) \|\| !eventsOn/, 'tous les jours affichés comptent');
+  assert.match(js, /w >= 840 \? 3 : w >= 620 \? 2 : 1/, 'jours affichés lus sur la largeur (mêmes seuils que hub.css)');
+  assert.match(read('assets/hub.css'), /@container edt \(min-width: 620px\)[\s\S]*@container edt \(min-width: 840px\)/, 'seuils de hub.css');
+  assert.match(js, /new ResizeObserver[\s\S]{0,200}markFree\(\)/, 'revu quand la largeur change');
+  assert.match(outsidePhone, /\.tile--edt\.is-free \.cal-gutter[^{]*\{[^}]*display: none/, 'heures masquées, ordinateur compris');
+  assert.match(outsidePhone, /\.tile--edt\.is-free \.cal \{[^}]*overflow: visible/, 'plus rien ne défile');
+  assert.match(outsidePhone, /\.tile--edt\.is-free \.cal-body \{[^}]*display: block/, 'plus de grille');
 });
 
 test('téléphone, emploi du temps épuré : en-tête sur une ligne, glisser pour naviguer', () => {
@@ -34,12 +39,23 @@ test('téléphone, emploi du temps épuré : en-tête sur une ligne, glisser pou
   assert.match(phoneRules, /\.daystrip \{[^}]*touch-action: pan-y/, 'le glissement horizontal reste à la page');
 });
 
-test('téléphone, Moodle : les premiers cours, la suite en faisant défiler', () => {
-  const js = read('js/ui/moodle.js');
-  assert.match(js, /progressive\(listEl, \{ items: \(\) => \$\$\('li\[data-course\]', listEl\)/);
-  assert.match(js, /paging\?\.pause\(Boolean\(q\)\)/, 'une recherche montre tous les cours trouvés');
-  const pg = read('js/ui/progressive.js');
-  assert.match(pg, /max-width: 759\.98px/, 'seulement sur téléphone');
-  assert.match(pg, /IntersectionObserver/, 'la suite arrive au défilement');
-  assert.match(css, /\.course-list > \.is-later \{ display: none; \}/);
+test('téléphone : « Aujourd’hui » à la place de la date dès qu’on s’éloigne, en-tête immobile', () => {
+  const js = read('js/ui/schedule.js');
+  assert.match(read('index.html'), /<div class="edt-date">[^]*?<button class="edt-home" type="button" data-edt-home aria-label="Revenir à aujourd’hui">Aujourd’hui<\/button><\/div>/, 'dans le bloc de la date');
+  assert.match(js, /tile\.classList\.toggle\('is-away', key !== hk\)/, 'visible seulement loin du jour d’ouverture');
+  assert.match(js, /key > hk \? \[icon\('back'[^\]]*\] : \['Aujourd’hui', icon\('arrRight'/, 'une flèche vers aujourd’hui');
+  assert.match(js, /homeBtn\.addEventListener\('click', goToday\)/, 'y ramène');
+  assert.match(outsidePhone, /\.edt-home \{ display: none; \}/, 'ordinateur : le bouton « Aujourd’hui » des flèches suffit');
+  assert.match(phoneRules, /\.tile--edt\.is-away \.edt-date > :not\(\.edt-home\) \{ display: none; \}/, 'à la place de la date');
+  assert.match(phoneRules, /\.tile--edt\.is-away \.edt-home \{[^}]*display: inline-flex[^}]*background: var\(--surface\)/, 'discret : ni couleur du Hub ni ombre');
+  assert.match(phoneRules, /\.tile--edt > \.edt-date \{[^}]*height: 36px;/, 'bloc de hauteur fixe : l’en-tête ne bouge pas');
+  assert.match(phoneRules, /\.tile--edt\.is-away \.edt-home \{[^}]*height: 30px;/, 'le bouton tient dans le bloc');
+  assert.match(phoneRules, /\.tile--edt \.tile-head h2 \{ white-space: nowrap;/, 'le titre ne passe jamais sur deux lignes');
+});
+
+test('téléphone, Moodle : la taille de l’ordinateur, la liste défile dans la tuile', () => {
+  assert.match(phoneRules, /\.bento > \.tile--moodle:not\(\.is-collapsed\) \{ height: calc\(5 \* 64px \+ 4 \* 16px\); \}/, '5 rangées, comme Notes et Rendus');
+  assert.match(read('assets/hub.css'), /\.bento \{[^}]*grid-auto-rows: 64px;[^}]*gap: 16px;/, 'rangées de l’ordinateur : 64 px, 16 px entre deux');
+  assert.match(css, /@container moodle \(max-width: 620px\) \{\s*\.tile--moodle \.moodle-layout \{[^}]*overflow-y: auto/, 'la liste défile dans la tuile');
+  assert.doesNotMatch(read('js/ui/moodle.js'), /progressive|paging/, 'plus de liste par morceaux');
 });

@@ -39,14 +39,39 @@ button.class-chip:hover { background: var(--hover); }
 /* Date et semaine : « Mercredi 30 septembre · semaine 50 », ou « Mer. 30 sept. · S50 » sur
    téléphone (schedule.js, labels). */
 .sem-s, .d-s { display: none; }
-/* Téléphone, jour sans cours (schedule.js, is-free) : ni heures ni colonne vide, la carte seule. */
+/* Rien à l'écran (schedule.js, is-free : journée libre, jours affichés sans cours, semaine sans cours
+   à l'école) : ni heures ni colonnes vides, la carte seule, au milieu de la tuile ; rien ne défile. */
+.tile--edt.is-free .cal-head, .tile--edt.is-free .cal-gutter, .tile--edt.is-free .nowline, .tile--edt.is-free .day-col:not(.is-active) { display: none; }
+.tile--edt.is-free .cal { display: flex; flex-direction: column; justify-content: center; overflow: visible; }
+.tile--edt.is-free .cal-body { display: block; padding-top: 0; }
+.tile--edt.is-free .day-col.is-active { display: block; background: none; box-shadow: none; }
+.tile--edt.is-free .day-col.is-active:empty { display: none; }
+.tile--edt.is-free .day-empty, .tile--edt.is-free .week-note { max-width: 420px; margin: 0 auto; }
+/* Revenir au jour d'aujourd'hui (téléphone, sans flèches) : dès qu'on s'est éloigné du jour
+   d'ouverture (schedule.js, is-away), un bouton discret prend la place de la date en haut à droite,
+   dans un bloc de hauteur fixe : l'en-tête ne bouge pas d'un pixel entre les deux. */
+.edt-home { display: none; }
 @media (max-width: 759.98px) {
-  .tile--edt.is-free .cal-body { display: block; padding-top: 0; }
-  .tile--edt.is-free .cal-gutter, .tile--edt.is-free .nowline, .tile--edt.is-free .day-col:not(.is-active) { display: none; }
-  .tile--edt.is-free .day-col.is-active { display: block; background: none; box-shadow: none; }
-  .tile--edt.is-free .day-col.is-active:empty { display: none; }
-  .tile--edt.is-free .day-empty { margin-top: 0; }
-  .tile--edt.is-free .week-note { max-width: none; margin: 0; }
+  .tile--edt.is-free .day-empty, .tile--edt.is-free .week-note { max-width: none; }
+  .tile--edt.is-away .edt-date > :not(.edt-home) { display: none; }
+  .tile--edt.is-away .edt-home {
+    position: relative; display: inline-flex; align-items: center; gap: 5px;
+    height: 30px; padding: 0 11px; border: 1px solid var(--line-2); border-radius: 999px; cursor: pointer;
+    background: var(--surface); color: var(--text); font: 600 12.5px/1 var(--font);
+    animation: edtHomeIn .2s var(--ease) both;
+  }
+  .tile--edt .edt-home .ic { color: var(--text-3); }
+  .tile--edt.is-away .edt-home::after { content: ""; position: absolute; inset: -5px -4px; } /* plus facile à toucher */
+  .tile--edt .edt-home:hover { background: var(--hover); }
+  .tile--edt .edt-home:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .tile--edt .edt-home:active { transform: scale(.96); }
+  .tile--edt .tile-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* jamais sur deux lignes */
+  /* Très petit téléphone (moins de 360 px) : sans la flèche, pour que « Emploi du temps » tienne. */
+  @media (max-width: 359.98px) {
+    .tile--edt .edt-home .ic { display: none; }
+    .tile--edt.is-away .edt-home { padding: 0 8px; }
+    .tile--edt { column-gap: 6px; }
+  }
 
   /* Emploi du temps, plus épuré : le titre et son icône comme les autres tuiles, sans la semaine
      (la date la dit déjà), l'état de lecture, les flèches ni l'abonnement iCal : on change de jour
@@ -59,7 +84,7 @@ button.class-chip:hover { background: var(--hover); }
   .tile--edt > .tile-head { grid-column: 1; margin-bottom: 10px; }
   .tile--edt > .edt-date {
     grid-column: 2; display: grid; justify-items: end; align-content: center; gap: 3px;
-    min-height: 36px; margin: 0 0 10px; text-align: right; white-space: nowrap;
+    height: 36px; margin: 0 0 10px; text-align: right; white-space: nowrap; /* hauteur fixe : date ou bouton */
   }
   .tile--edt .edt-date h3 { font-size: 14.5px; font-weight: 650; line-height: 1.1; letter-spacing: -.01em; color: var(--text); }
   .tile--edt .edt-date span { font-size: 11.5px; line-height: 1; color: var(--text-3); }
@@ -111,15 +136,6 @@ button.class-chip:hover { background: var(--hover); }
 
 /* Moodle */
 .course-empty { padding: 14px 10px; color: var(--text-3); font: 500 13px/1.4 var(--font); }
-/* Longue liste sur téléphone (ui/progressive.js) : la suite arrive en faisant défiler. */
-.course-list > .is-later { display: none; }
-.list-more { grid-column: 1 / -1; padding: 6px 10px 2px; list-style: none; }
-.list-more[hidden] { display: none; }
-.list-more-b {
-  width: 100%; min-height: 44px; padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 12px;
-  background: transparent; color: var(--text-2); font: 600 13px/1.2 var(--font); cursor: pointer;
-}
-.list-more-b:hover { background: var(--hover); color: var(--text); }
 
 /* Transparence */
 [data-files-status] { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 8px; }
@@ -1607,23 +1623,28 @@ a.dl-row:active { background: var(--press); }
   .tile--rendus .tile-link { padding: 8px; }
 }
 
-/* Moodle, tuile étroite (ordinateur, tablette) : toute la tuile défile. La recherche reste collée en
-   haut au-dessus de la liste ; en remontant, le cours du moment réapparaît. */
-@media (min-width: 760px) {
-  @container moodle (max-width: 620px) {
-    .tile--moodle .moodle-layout {
-      display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
-      margin: 0 -8px; padding: 0 8px 4px;
-    }
-    .tile--moodle .spotlight { margin-bottom: 12px; }
-    .tile--moodle .moodle-list { display: block; max-height: none; }
-    .tile--moodle .moodle-list .course-list { overflow: visible; }
-    .tile--moodle .moodle-searchbar { position: sticky; top: 0; z-index: 2; background: var(--surface); }
-    .tile--moodle .moodle-searchbar::after {
-      content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; pointer-events: none;
-      background: linear-gradient(var(--surface), transparent);
-    }
+/* Moodle, tuile étroite (ordinateur, tablette, téléphone) : toute la tuile défile. La recherche reste
+   collée en haut au-dessus de la liste ; en remontant, le cours du moment réapparaît. */
+@container moodle (max-width: 620px) {
+  .tile--moodle .moodle-layout {
+    display: block; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    margin: 0 -8px; padding: 0 8px 4px;
   }
+  .tile--moodle .spotlight { margin-bottom: 12px; }
+  .tile--moodle .moodle-list { display: block; max-height: none; }
+  .tile--moodle .moodle-list .course-list { overflow: visible; }
+  .tile--moodle .moodle-searchbar { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+  .tile--moodle .moodle-searchbar::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -10px; height: 10px; pointer-events: none;
+    background: linear-gradient(var(--surface), transparent);
+  }
+}
+/* Téléphone : la tuile Moodle garde la taille qu'elle a sur ordinateur (5 rangées de la grille, comme
+   Notes et Rendus) au lieu de s'allonger de tous les cours ; la liste défile dans la tuile, et une fois
+   en bas, la page reprend. */
+@media (max-width: 759.98px) {
+  .bento > .tile--moodle:not(.is-collapsed) { height: calc(5 * 64px + 4 * 16px); }
+  .tile--moodle .moodle-layout { overscroll-behavior: auto; }
 }
 
 /* Rendus : bouton « masquer » à droite de chaque ligne, visible au survol (toujours sur écran tactile). */
@@ -1952,3 +1973,6 @@ dialog.launch:not([open]) { display: none; }
 .la-ins-go { justify-self: stretch; padding: 7px 10px; border-radius: 9px; background: #0B6E7F; color: #FFFFFF; font: 700 10.5px/1 var(--font); text-align: center; }
 .la-ins .la-pill { right: 36%; bottom: -4px; rotate: -3deg; }
 @media (prefers-reduced-motion: reduce) { .la-ins-ring--big { animation: none; } }
+/* Bouton « Aujourd'hui » de l'emploi du temps (téléphone) : il apparaît, sans boucle. */
+@keyframes edtHomeIn { from { opacity: 0; transform: translateY(-4px) scale(.9); } }
+@media (prefers-reduced-motion: reduce) { .tile--edt .edt-home { animation: none; } }
