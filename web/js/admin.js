@@ -696,3 +696,4 @@ async function load() {
 }
 
 load().catch((err) => toast(`Chargement impossible : ${err.message}`, 'alert'));
+fetch('api/migration/status', { headers: { 'X-Hub-Admin': '1' }, cache: 'no-store' }).then((r) => r.ok && import('./migration/admin.js').then((m) => m.default(r))).catch(() => {}); // MIGRATION (temporaire) : voir internal/migration/RETRAIT.md

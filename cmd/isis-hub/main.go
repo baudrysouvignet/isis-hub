@@ -36,6 +36,7 @@ import (
 	"isishub/internal/cas"
 	"isishub/internal/crous"
 	"isishub/internal/feedback"
+	"isishub/internal/migration" // MIGRATION (temporaire) : voir internal/migration/RETRAIT.md
 	"isishub/internal/salaires"
 	"isishub/internal/site"
 	"isishub/internal/stages"
@@ -187,6 +188,9 @@ func build() (*app, error) {
 	if err := json.Unmarshal(rawClasses, &defaults); err != nil {
 		return nil, fmt.Errorf("classes.json : %w", err)
 	}
+	if err := migration.Start(dataDir, pepper); err != nil { // MIGRATION (temporaire) : import en attente, avant toute donnée
+		return nil, err
+	}
 	store, err := feedback.Open(dataDir)
 	if err != nil {
 		return nil, fmt.Errorf("retours : %w", err)
@@ -283,6 +287,10 @@ func build() (*app, error) {
 	}).Init()
 
 	mux := http.NewServeMux()
+	migration.Mount(mux, migration.Config{ // MIGRATION (temporaire) : rien sans MIGRATION=1
+		Dir: dataDir, Pepper: pepper, IsAdmin: api.IsAdmin, AllowedOrigins: origins, TrustProxy: trustProxy,
+		Headers: s.Headers, Flush: func() { stats.Flush(); exams.Flush() },
+	})
 	mux.Handle("/wisp/", relay)
 	mux.Handle("/api/stages/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.Headers(w.Header())

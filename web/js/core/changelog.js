@@ -18,6 +18,17 @@
 
 export const CHANGELOG = [
   {
+    version: '4.1.3',
+    date: '2026-12-05',
+    title: 'Préparation du déménagement, agendas à la norme',
+    quiet: true, // correctifs : au journal, sans pop-up
+    short: ['ISIS Hub se prépare à déménager sur les serveurs de l’école : tes données suivront, chiffrées pendant le transfert.', 'Abonnements d’agenda (.ics) : fins de ligne à la norme, pour les applis d’agenda les plus strictes.'],
+    details: [
+      'Déménagement : ISIS Hub va être hébergé par l’école. Les données du Hub (sauvegardes chiffrées, réglages, retours) passeront d’un serveur à l’autre dans une archive chiffrée avec la clé du serveur, illisible et refusée si elle est modifiée. L’outil ne sert que le temps du transfert, puis il est retiré. Rien ne change pour toi.',
+      'Abonnements d’agenda (.ics) : les lignes se terminent comme le demande la norme des calendriers (RFC 5545), pour les applis d’agenda qui l’exigent.',
+    ],
+  },
+  {
     version: '4.1.2',
     date: '2026-12-04',
     title: 'Emploi du temps et Moodle, plus nets',
