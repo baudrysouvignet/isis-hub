@@ -25,9 +25,6 @@ docker-build:
 deploy_k8s:
   stage: deploy
   image:
-    # L'image bitnami/kubectl a kubectl pour point d'entrée : GitLab exécute le script avec
-    # « sh -c » et cela donnerait « kubectl sh … » (erreur « unknown command sh »). On vide
-    # l'entrée pour que le shell puisse lancer kubectl normalement.
     name: bitnami/kubectl:latest
     entrypoint: [""]
   before_script:
