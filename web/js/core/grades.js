@@ -37,11 +37,74 @@ export function semesterByDate(sems, today) {
   const sorted = [...sems].sort((a, b) => a.start.localeCompare(b.start));
   return sorted.find((s) => s.start <= today && today <= s.end) ?? sorted.filter((s) => s.end < today).at(-1) ?? sorted[0];
 }
+/**
+ * Code de matière tel qu'ADE l'écrit (« A3-1-ISI-1 », voir portals/ade.js) : des maquettes de notes
+ * l'écrivent « A3-ISI1-1 » (UE et semestre collés), c'est la même matière.
+ */
+export function adeCode(code) {
+  const c = String(code ?? '').trim().toUpperCase();
+  const m = /^(?:FI)?([AE]\d)-([A-Z]{2,8})(\d)-(\d{1,2})$/.exec(c);
+  return m ? `${m[1]}-${m[3]}-${m[2]}-${m[4]}` : c;
+}
+
 const addDays = (iso, n) => {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
 };
+
+/**
+ * Premier jour du semestre suivant, entre les jours de cours `a` (ce semestre) et `b` (le suivant),
+ * triés : le jour qui les sépare le mieux, pour qu'un rattrapage isolé ne déplace pas la limite ; à
+ * égalité, le plus tard (pendant les vacances entre les deux, le semestre qui vient de finir reste).
+ */
+function boundary(a, b) {
+  if (!b.length) return a.length ? addDays(a.at(-1), 1) : null;
+  if (!a.length) return b[0];
+  let best = null;
+  let bestCost = Infinity;
+  for (const d of new Set([...b, addDays(a.at(-1), 1)])) {
+    const cost = a.filter((x) => x >= d).length + b.filter((x) => x < d).length;
+    if (cost < bestCost || (cost === bestCost && d > best)) [best, bestCost] = [d, cost];
+  }
+  return best;
+}
+
+/**
+ * Dates des semestres d'après l'emploi du temps, quand ni l'administration ni la maquette n'en
+ * donnent : chaque jour de cours d'une matière (son code ADE) est un jour de son semestre. Un semestre
+ * sans cours encore prévu (stage, emploi du temps pas encore publié) commence après le dernier cours
+ * de celui d'avant. `days` : { CODE: ['AAAA-MM-JJ', …] }. Rend { idSemestre: { start, end } }, ou null
+ * sans aucun cours reconnu. Un code présent dans deux semestres n'est pas compté.
+ */
+export function semesterSpans(def, days) {
+  const sems = def?.semesters ?? [];
+  const owner = new Map(); // code → index du semestre (-1 : dans plusieurs)
+  sems.forEach((S, i) =>
+    (S.ues ?? []).forEach((U) =>
+      (U.matieres ?? []).forEach((M) => {
+        const c = adeCode(M.code);
+        if (c) owner.set(c, owner.has(c) && owner.get(c) !== i ? -1 : i);
+      }),
+    ),
+  );
+  const by = sems.map(() => new Set());
+  for (const [code, list] of Object.entries(days ?? {})) {
+    const i = owner.get(adeCode(code));
+    if (i >= 0) for (const d of list ?? []) if (/^\d{4}-\d{2}-\d{2}$/.test(d)) by[i].add(d);
+  }
+  const sorted = by.map((set) => [...set].sort());
+  if (!sorted.some((l) => l.length)) return null;
+  const cuts = [];
+  for (let i = 0; i + 1 < sems.length; i++) {
+    const cut = boundary(sorted[i], sorted[i + 1]);
+    if (!cut || (cuts.length && cut <= cuts.at(-1))) return null; // deux semestres de suite sans cours
+    cuts.push(cut);
+  }
+  return Object.fromEntries(
+    sems.map((S, i) => [S.id, { start: i ? cuts[i - 1] : '0000-01-01', end: i < cuts.length ? addDays(cuts[i], -1) : '9999-12-31' }]),
+  );
+}
 
 const validCoef = (c) => typeof c === 'number' && Number.isFinite(c) && c > 0 && c <= 100;
 
@@ -234,7 +297,7 @@ export function createGrades(def, { saved = null, current = null, today = new Da
     proposals = {};
     for (const e of Object.values(EV)) delete e.adeDate;
     for (const M of Object.values(MAT)) {
-      const days = [...new Set(byCode[(M.code || '').toUpperCase()] ?? [])].sort();
+      const days = [...new Set(byCode[adeCode(M.code)] ?? [])].sort();
       if (!days.length) continue;
       const known = new Set(M.evals.map((e) => e.date).filter(Boolean));
       const free = days.filter((d) => !known.has(d));
@@ -374,7 +437,7 @@ export function createGrades(def, { saved = null, current = null, today = new Da
 
   /** Notes d'une matière liée à un code ADE (fiche d'un cours). */
   function course(code) {
-    const M = Object.values(MAT).find((m) => m.code && code && m.code.toUpperCase() === String(code).toUpperCase());
+    const M = Object.values(MAT).find((m) => m.code && code && adeCode(m.code) === adeCode(code));
     if (!M) return null;
     return { M, U: UE_OF[M.id], avg: avgM(M, (e) => real[e.id]), evals: [...M.evals.filter((e) => !e.sim).map((e) => ({ e, v: real[e.id], date: dateOf(e) })), ...proposalsOf(M).map((p) => ({ e: p, v: null, date: p.date, proposal: true }))] };
   }

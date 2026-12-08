@@ -204,16 +204,59 @@ func (s *Service) handleVaultKey(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, http.StatusServiceUnavailable, "sauvegarde indisponible")
 		return
 	}
-	// Rôles du compte, pour que la page montre « Accéder à l'administration » ou « Espace BDE » dans
-	// le menu : l'identité est déjà connue ici (ticket validé à l'instant), rien n'est gardé.
-	// login : l'identifiant validé, rendu à la page de ce même compte (marque du compte dans ses
-	// menus, la même quelle que soit la forme tapée). Rien n'est gardé.
-	out := map[string]any{"k": k, "c": s.keys.createProof(place), "login": strings.ToLower(user)}
+	out := s.rolesOf(user)
+	out["k"], out["c"] = k, s.keys.createProof(place)
+	httpx.Reply(w, http.StatusOK, out)
+}
+
+// rolesOf : rôles du compte, pour que la page montre « Accéder à l'administration » ou « Espace BDE »
+// dans le menu. L'identité est déjà connue ici (ticket validé à l'instant), rien n'est gardé.
+// login : l'identifiant validé, rendu à la page de ce même compte (marque du compte dans ses menus,
+// la même quelle que soit la forme tapée).
+func (s *Service) rolesOf(user string) map[string]any {
+	out := map[string]any{"login": strings.ToLower(user)}
 	if s.isAdminUser(user) {
 		out["admin"] = true
 	}
 	if s.cfg.IsBDE != nil && s.cfg.IsBDE(user) {
 		out["bde"] = true
 	}
-	httpx.Reply(w, http.StatusOK, out)
+	return out
+}
+
+// handleRoles : POST /api/account/roles { ticket } → { login, admin?, bde? }.
+//
+// Redemandé par la page à son ouverture (et au retour sur l'appli, au plus une fois par heure) : un
+// compte ajouté au BDE ou à l'administration voit son entrée dans le menu sans se reconnecter ni
+// ouvrir de lien, même dans l'appli de l'écran d'accueil. Même preuve que la clé de compte (ticket
+// validé par l'université), sans clé rendue ni quota de clés consommé ; rien n'est gardé.
+func (s *Service) handleRoles(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.CASValidate == nil {
+		httpx.Fail(w, http.StatusNotFound, "inconnu")
+		return
+	}
+	var in struct {
+		Ticket string `json:"ticket"`
+	}
+	if !s.web.ReadJSON(w, r, 2<<10, &in) {
+		return
+	}
+	if !cas.TicketRE.MatchString(in.Ticket) {
+		httpx.Fail(w, http.StatusBadRequest, "requête invalide")
+		return
+	}
+	if !s.rolesIP.Allow(s.web.ClientIP(r)) {
+		httpx.Fail(w, http.StatusTooManyRequests, "trop de demandes, réessaie dans quelques minutes")
+		return
+	}
+	id, err := s.cfg.CASValidate(r.Context(), in.Ticket)
+	if errors.Is(err, cas.ErrBusy) {
+		httpx.Fail(w, http.StatusServiceUnavailable, "beaucoup de connexions en ce moment, réessaie dans un instant")
+		return
+	}
+	if err != nil || id.User == "" {
+		httpx.Fail(w, http.StatusForbidden, "identité non confirmée par l’université")
+		return
+	}
+	httpx.Reply(w, http.StatusOK, s.rolesOf(id.User))
 }

@@ -50,6 +50,7 @@ type Service struct {
 	vaultWrites  *visitor.Limiter
 	vaultCreates *visitor.Limiter // nouvelles sauvegardes, par adresse et par jour
 	vaultKeyIP   *visitor.Limiter // clés de compte, par adresse
+	rolesIP      *visitor.Limiter // rôles du compte, par adresse (tout un campus derrière une adresse)
 	keys         *accountKeys
 	examReads    *visitor.Limiter // signaux d'examen lus, par visiteur
 	examVotes    *visitor.Limiter // votes envoyés, par visiteur
@@ -79,6 +80,7 @@ func New(cfg Config) *Service {
 		examReads: visitor.NewLimiter(300, 10*time.Minute), examVotes: visitor.NewLimiter(120, 10*time.Minute),
 		examNew: visitor.NewLimiter(150, 24*time.Hour), examPerEvent: visitor.NewLimiter(6, 24*time.Hour),
 		vaultKeyIP: visitor.NewLimiter(60, 15*time.Minute),
+		rolesIP:    visitor.NewLimiter(300, 15*time.Minute),
 	}
 	if len(cfg.VaultKey) > 0 {
 		s.keys = newAccountKeys(cfg.VaultKey)
@@ -102,6 +104,8 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleVault(w, r)
 	case p == "/api/vault/key":
 		s.handleVaultKey(w, r)
+	case p == "/api/account/roles":
+		s.handleRoles(w, r)
 	case p == "/api/ping":
 		s.handlePing(w, r)
 	case p == "/api/exams":

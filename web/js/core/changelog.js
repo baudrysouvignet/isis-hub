@@ -18,6 +18,23 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.1',
+    date: '2026-12-08',
+    title: 'Signature, semestre en cours et Espace BDE',
+    quiet: true, // correctifs : au journal, sans pop-up
+    short: [
+      'Ta signature s’ajoute sous ton message, sans « -- » au-dessus.',
+      'Notes : le semestre en cours suit ton emploi du temps, même sans dates données par l’école.',
+      'Comptes du BDE : « Espace BDE » apparaît dans le menu, sans lien à ouvrir.',
+    ],
+    details: [
+      'Signature : ajoutée sous ton texte après une ligne vide, sans le « -- » d’avant. Dans un brouillon repris, l’ancienne signature (et son « -- ») est remplacée ; le message cité ou transféré reste entier.',
+      'Notes : quand l’école n’a pas donné les dates des semestres, elles viennent de ton emploi du temps. Chaque cours d’une matière compte pour son semestre ; le suivant commence avec son premier cours, et un rattrapage isolé ne déplace rien. Un semestre sans cours prévu (un stage) commence après le dernier cours du précédent. Le semestre en cours change alors tout seul.',
+      'Notes, en FIA : les matières de l’emploi du temps sont reconnues même quand leur code est écrit autrement (« A3-1-ISI-1 » et « A3-ISI1-1 ») ; les examens apparaissent dans les notes, et la fiche d’un cours montre ses notes.',
+      'Espace BDE : un compte ajouté au BDE le trouve dans son menu à la prochaine ouverture du Hub, aussi dans l’appli de l’écran d’accueil, sans se reconnecter ni ouvrir de lien. Pour ça, le Hub redemande les menus de ton compte quand il s’ouvre (au retour dans l’appli, au plus une fois par heure), avec la même preuve qu’à la connexion ; rien n’est gardé.',
+    ],
+  },
+  {
     version: '4.3.0',
     date: '2026-12-08',
     title: 'Les événements du BDE dans ton emploi du temps',

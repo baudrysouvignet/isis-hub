@@ -73,6 +73,11 @@ func TestNoIdentityStored(t *testing.T) {
 	if _, adminKey := boss.call("POST", "/api/vault/key", map[string]string{"ticket": "ST-pbernard-222222222"}); !strings.Contains(adminKey, `"admin":true`) || strings.Contains(adminKey, `"bde"`) {
 		t.Fatalf("rôles de l'administrateur : %s", adminKey)
 	}
+	// Rôles redemandés à l'ouverture de la page (compte ajouté au BDE après sa connexion) : ni clé, ni
+	// preuve, ni quota de clés consommé.
+	if code, roles := lea.call("POST", "/api/account/roles", map[string]string{"ticket": "ST-lmartin-333333333"}); code != 200 || !strings.Contains(roles, `"bde":true`) || strings.Contains(roles, `"admin"`) || strings.Contains(roles, `"k"`) || strings.Contains(roles, `"c"`) {
+		t.Fatalf("rôles du compte : %d %s", code, roles)
+	}
 	id, auth := syncPlace(t, key.K)
 	data := base64.StdEncoding.EncodeToString([]byte("octets chiffrés dans la page"))
 	vault := func(op string, v int, extra map[string]any) map[string]any {

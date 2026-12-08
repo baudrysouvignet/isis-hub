@@ -21,24 +21,44 @@ function cleanSignature(raw) {
 }
 
 /**
- * Corps d'un message avec la signature, après le séparateur d'usage « -- » (RFC 3676). Seule
+ * Où commence le message cité ou transféré d'un brouillon repris (voir composer.js : lignes « > »
+ * d'une réponse, en-tête d'un transfert) ; la fin du texte s'il n'y en a pas. La signature n'est
+ * cherchée qu'avant : celle d'un message cité n'est jamais touchée.
+ */
+function quoteStart(b) {
+  const m = /(^|\n)(> |---------- Message transféré ----------\n)/.exec(b);
+  return m ? m.index + m[1].length : b.length;
+}
+
+/** Position de l'ancienne signature `prev` : des lignes entières, la dernière avant le message cité. */
+function signatureAt(b, prev) {
+  const end = quoteStart(b);
+  if (end < prev.length) return -1;
+  for (let i = b.lastIndexOf(prev, end - prev.length); i >= 0; i = i ? b.lastIndexOf(prev, i - 1) : -1) {
+    const after = i + prev.length;
+    if ((i === 0 || b[i - 1] === '\n') && (after === b.length || b[after] === '\n')) return i;
+  }
+  return -1;
+}
+
+/**
+ * Corps d'un message avec la signature, sous le texte après une ligne vide, sans séparateur. Seule
  * l'ancienne signature (`previous`) est remplacée, là où elle est, avec ce qui la suit (message cité
- * d'un brouillon repris) ; sinon la signature s'ajoute à la fin. Jamais rien de coupé d'autre : un
- * « -- » d'un message transféré, par exemple, reste tel quel.
+ * d'un brouillon repris) ; sinon la signature s'ajoute à la fin. Le « -- » qu'ajoutait la 4.3.0
+ * au-dessus part avec elle. Jamais rien de coupé d'autre : le message cité ou transféré reste entier.
  */
 export function withSignature(body, sig, previous = '') {
   const s = String(sig ?? '').trim();
   const b = String(body ?? '');
   const prev = String(previous ?? '').trim();
-  const block = prev ? `\n-- \n${prev}` : '';
-  const at = block ? b.lastIndexOf(block) : -1;
+  const at = prev ? signatureAt(b, prev) : -1;
   if (at >= 0) {
-    const head = b.slice(0, at).replace(/\s+$/, '');
-    const tail = b.slice(at + block.length);
-    return s ? `${head}\n\n-- \n${s}${tail}` : `${head}${tail}`;
+    const head = b.slice(0, at).replace(/(^|\n)-- ?\n$/, '$1').replace(/\s+$/, '');
+    const tail = b.slice(at + prev.length);
+    return s ? `${head}\n\n${s}${tail}` : `${head}${tail}`;
   }
   if (!s) return b;
-  return `${b.replace(/\s+$/, '')}\n\n-- \n${s}`;
+  return `${b.replace(/\s+$/, '')}\n\n${s}`;
 }
 const listeners = new Set();
 

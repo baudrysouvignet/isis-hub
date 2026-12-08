@@ -143,6 +143,8 @@ func TestRoutes(t *testing.T) {
 		{name: "simulateur : état", method: "GET", path: "/api/salaires/status", want: 200, contains: `"enabled":false`},
 		{name: "simulateur fermé : connexion refusée", method: "POST", path: "/api/salaires/join", body: map[string]string{"ticket": "ST-lmartin-123456789"}, headers: sal, want: 404},
 		{name: "clé de compte", method: "POST", path: "/api/vault/key", body: map[string]string{"ticket": "ST-lmartin-123456789"}, want: 200, contains: `"c":`},
+		{name: "rôles du compte", method: "POST", path: "/api/account/roles", body: map[string]string{"ticket": "ST-lmartin-123456789"}, want: 200, contains: `"login":"lmartin"`},
+		{name: "rôles du compte : ticket invalide", method: "POST", path: "/api/account/roles", body: map[string]string{"ticket": "pas-un-ticket"}, want: 400},
 		{name: "sauvegarde inconnue", method: "POST", path: "/api/vault", body: map[string]any{"op": "read", "id": strings.Repeat("ab", 32), "auth": strings.Repeat("A", 43), "s": 3}, want: 404},
 		{name: "administration : sans session", method: "GET", path: "/api/admin/me", headers: admin, want: http.StatusUnauthorized},
 		{name: "administration : identifiant refusé", method: "POST", path: "/api/admin/cas", body: map[string]string{"ticket": "ST-lmartin-123456789"}, headers: admin, want: http.StatusForbidden},

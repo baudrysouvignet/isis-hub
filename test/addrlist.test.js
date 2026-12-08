@@ -37,17 +37,25 @@ test('annuaire partagé : jamais d’adresse de messagerie personnelle proposée
   }
 });
 
-test('signature des mails : sous le texte, remplacée sans doublon, retirée proprement', async () => {
+test('signature des mails : sous le texte sans « -- », remplacée sans doublon, retirée proprement', async () => {
   const { withSignature } = await import('../web/js/core/mailprefs.js');
-  assert.equal(withSignature('Bonjour,\n\nMerci.', 'Léa Martin\nFIE4'), 'Bonjour,\n\nMerci.\n\n-- \nLéa Martin\nFIE4');
-  assert.equal(withSignature('', 'Léa'), '\n\n-- \nLéa', 'nouveau message : la place pour écrire au-dessus');
-  assert.equal(withSignature('Texte\n\n-- \nAncienne', 'Nouvelle', 'Ancienne'), 'Texte\n\n-- \nNouvelle', 'remplacée, pas ajoutée deux fois');
-  assert.equal(withSignature('Texte\n\n-- \nAncienne', '', 'Ancienne'), 'Texte', 'signature vide : retirée');
-  // Brouillon de réponse repris : le message cité suit la signature, il reste entier.
-  const reply = 'Merci !\n\n-- \nLéa\n\nLe 7 déc., Paul a écrit :\n> Bonjour\n> -- \n> Paul';
-  assert.equal(withSignature(reply, 'Léa Martin', 'Léa'), 'Merci !\n\n-- \nLéa Martin\n\nLe 7 déc., Paul a écrit :\n> Bonjour\n> -- \n> Paul');
-  // Transfert : le « -- » du message transféré n'est jamais pris pour la signature.
-  const fwd = 'Pour info\n\n---------- Message transféré ----------\nTexte\n-- \nService scolarité';
-  assert.equal(withSignature(fwd, 'Léa', 'Ancienne'), `${fwd}\n\n-- \nLéa`, 'rien de coupé');
+  assert.equal(withSignature('Bonjour,\n\nMerci.', 'Léa Martin\nFIE4'), 'Bonjour,\n\nMerci.\n\nLéa Martin\nFIE4', 'une ligne vide, pas de séparateur');
+  assert.equal(withSignature('', 'Léa'), '\n\nLéa', 'nouveau message : la place pour écrire au-dessus');
+  assert.equal(withSignature('Texte\n\nAncienne', 'Nouvelle', 'Ancienne'), 'Texte\n\nNouvelle', 'remplacée, pas ajoutée deux fois');
+  assert.equal(withSignature('Texte\n\nAncienne', '', 'Ancienne'), 'Texte', 'signature vide : retirée');
+  // Brouillon de la 4.3.0 : le « -- » au-dessus de l'ancienne signature part avec elle.
+  assert.equal(withSignature('Texte\n\n-- \nAncienne', 'Nouvelle', 'Ancienne'), 'Texte\n\nNouvelle');
+  assert.equal(withSignature('Texte\n\n-- \nAncienne', '', 'Ancienne'), 'Texte');
+  // Seulement des lignes entières : « Léa » dans une phrase n'est pas la signature.
+  assert.equal(withSignature('Merci Léa pour tout', 'Léa M.', 'Léa'), 'Merci Léa pour tout\n\nLéa M.');
+  // Brouillon de réponse repris : le message cité suit la signature, il reste entier, même s'il
+  // contient l'ancienne signature.
+  const reply = 'Merci !\n\nLéa\n\nLe 7 déc., Paul a écrit :\n> Bonjour\n> Léa\n> -- \n> Paul';
+  assert.equal(withSignature(reply, 'Léa Martin', 'Léa'), 'Merci !\n\nLéa Martin\n\nLe 7 déc., Paul a écrit :\n> Bonjour\n> Léa\n> -- \n> Paul');
+  // Transfert repris : la signature du message transféré n'est jamais prise pour la sienne.
+  const fwd = 'Pour info\n\nLéa\n\n---------- Message transféré ----------\nDe : Léa\nTexte\n\nLéa';
+  assert.equal(withSignature(fwd, 'Léa Martin', 'Léa'), 'Pour info\n\nLéa Martin\n\n---------- Message transféré ----------\nDe : Léa\nTexte\n\nLéa');
+  const fwd2 = 'Pour info\n\n---------- Message transféré ----------\nTexte\n-- \nService scolarité';
+  assert.equal(withSignature(fwd2, 'Léa', 'Ancienne'), `${fwd2}\n\nLéa`, 'rien de coupé');
   assert.equal(withSignature('Texte', '  '), 'Texte');
 });

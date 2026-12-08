@@ -42,6 +42,23 @@ export async function accountKey(ticket) {
   return { k: body.k, c: typeof body.c === 'string' ? body.c : null, admin: body.admin === true, bde: body.bde === true, login: typeof body.login === 'string' ? body.login : '' };
 }
 
+/**
+ * Rôles du compte seulement (menu : administration, Espace BDE), sans clé : redemandés à l'ouverture
+ * de la page. Même preuve que la clé de compte (ticket validé par l'université) ; rien n'est gardé.
+ */
+export async function accountRoles(ticket) {
+  const res = await fetch('api/account/roles', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ticket }),
+    credentials: 'omit',
+    cache: 'no-store',
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || typeof body?.login !== 'string') throw new Error(body?.error || `HTTP ${res.status}`);
+  return { admin: body.admin === true, bde: body.bde === true, login: body.login };
+}
+
 /** Secret de 96 octets de la sauvegarde, tiré de la clé de compte (jamais du mot de passe). */
 export async function accountSecret(k) {
   const base = await crypto.subtle.importKey('raw', unb64url(k), 'HKDF', false, ['deriveBits']);

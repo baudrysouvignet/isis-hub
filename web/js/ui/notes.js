@@ -5,7 +5,7 @@
 // Interface et comportements repris de la maquette « 08-notes ».
 
 import { $, $$, h, icon, toast, restartClass, clipFrom, lockScroll, motionOK, EASE, EASE_IO } from '../core/dom.js';
-import { createGrades, f2, fN, f1up, pw, shortDate, semesterByDate, withPastTracks, splitBack } from '../core/grades.js';
+import { createGrades, f2, fN, f1up, pw, shortDate, semesterByDate, semesterSpans, withPastTracks, splitBack, adeCode } from '../core/grades.js';
 import * as UD from '../core/userdata.js';
 import * as D from '../core/dates.js';
 import { classOf, trackLabel } from '../portals/classes.js';
@@ -88,11 +88,16 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       return;
     }
     const y = Number(D.todayKey().slice(0, 4)) - (Number(D.todayKey().slice(5, 7)) < 8 ? 1 : 0); // année universitaire
-    // Semestre en cours : automatique dès que chaque semestre a ses dates (celles de l'emploi du
-    // temps, réglées par l'administration, sinon celles de la maquette de notes) ; sinon celui que
-    // l'étudiant a choisi (« Terminer le … »).
+    // Semestre en cours : automatique dès que chaque semestre a ses dates (celles réglées par
+    // l'administration pour l'emploi du temps, sinon celles de la maquette de notes, sinon celles
+    // tirées des cours de l'emploi du temps) ; sinon celui que l'étudiant a choisi (« Terminer le … »).
     const timetable = Object.fromEntries((classOf(promo.split(':')[0])?.semesters ?? []).map((t) => [`S${t.n}`, t]));
-    const dated = def.semesters.map((S) => ({ id: S.id, start: timetable[S.id]?.start ?? S.start, end: timetable[S.id]?.end ?? S.end }));
+    const spans = adeSpans ?? {};
+    const dated = def.semesters.map((S) => ({
+      id: S.id,
+      start: timetable[S.id]?.start || S.start || spans[S.id]?.start,
+      end: timetable[S.id]?.end || S.end || spans[S.id]?.end,
+    }));
     const auto = semesterByDate(dated, D.todayKey());
     autoSemester = Boolean(auto);
     const currentId = auto?.id ?? savedFor(promo)?.current ?? null;
@@ -121,24 +126,39 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     if (!def && viewOpen) closeView();
     semId = null;
     adeExams = null;
+    adeSpans = null;
     build();
     renderAll();
     loadAdeExams();
   }
 
-  /** Examens de l'emploi du temps (ADE ou marqués par l'étudiant), par code de matière. */
+  /**
+   * Examens de l'emploi du temps (ADE ou marqués par l'étudiant), par code de matière ; et les jours
+   * de cours de chaque matière, d'où les dates des semestres que personne n'a données.
+   */
   let adeExams = null;
+  let adeSpans = null;
   let adeToken = 0;
   async function loadAdeExams() {
     if (!def || !getExams) return;
     const t = ++adeToken;
-    const codes = new Set((shown.def ?? def).semesters.flatMap((S) => S.ues.flatMap((U) => U.matieres.map((M) => (M.code || '').toUpperCase()))).filter(Boolean));
+    const sems = [...(shown.def ?? def).semesters, ...def.semesters];
+    const codes = new Set(sems.flatMap((S) => S.ues.flatMap((U) => U.matieres.map((M) => adeCode(M.code)))).filter(Boolean)); // comme ADE les écrit
     if (!codes.size) return;
     try {
       const found = await getExams(codes);
       if (t !== adeToken || !N) return;
-      adeExams = found;
-      N.setAdeExams(found);
+      adeExams = found.exams;
+      const spans = semesterSpans(def, found.days);
+      if (JSON.stringify(spans) !== JSON.stringify(adeSpans)) {
+        // Semestre en cours peut-être changé : la vue le suit, sauf si l'étudiant regardait un autre.
+        const followed = semId === N.currentSem().id;
+        const wasSim = N.simOn;
+        adeSpans = spans;
+        build();
+        if (wasSim) N.simOn = true;
+        if (followed) semId = N.currentSem().id;
+      } else N.setAdeExams(adeExams);
       renderAll();
     } catch {
       // emploi du temps indisponible : les dates de la maquette restent seules

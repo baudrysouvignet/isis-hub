@@ -39,7 +39,7 @@ import { initMailPrefs, resetMailPrefs } from './core/mailprefs.js';
 import * as UD from './core/userdata.js';
 import { isEval, loadSignals, onSignals, withdrawVotes } from './core/evals.js';
 import { onMemosChange } from './core/memos.js';
-import { accountKey, accountSecret } from './net/sync.js';
+import { accountKey, accountRoles, accountSecret } from './net/sync.js';
 import { createNotes } from './ui/notes.js';
 import { setupFeedback } from './ui/feedback.js';
 import { fetchContent, renderLinks } from './ui/content.js';
@@ -99,7 +99,11 @@ prefs.set('evals', null);
 vault.forgetMailPrefs();
 initMailPrefs();
 connectSaved().catch(() => {});
-document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && UD.refresh());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  UD.refresh();
+  refreshRoles(); // retour sur l'appli : au plus une fois par heure
+});
 
 const sameBits = (a, b) => Boolean(a && b) && a.length === b.length && a.every((x, i) => x === b[i]);
 
@@ -114,16 +118,25 @@ const fetchSecret = async () => {
   return { bits: await accountSecret(k), c };
 };
 
-/** Rôles du compte, appris avec la clé de compte : les entrées du menu apparaissent d'elles-mêmes. */
 /** Marque du compte connecté : celle gardée depuis la connexion (identifiant validé par l'université). */
 const myMark = () => (state.signedIn ? prefs.get('account-mark', null) ?? (state.username ? loginMark(state.username) : null) : null);
 
+/**
+ * Rôles du compte (administration, BDE), dits par le serveur avec la clé de compte à la connexion,
+ * puis redemandés à l'ouverture de la page : les entrées du menu apparaissent d'elles-mêmes.
+ */
+let rolesAt = 0; // dernière fois que les rôles ont été appris (ms)
+// Page prête (fin de ce module) : avant, les menus n'existent pas encore ; enterDashboard les montre
+// d'après les rôles déjà gardés.
+let booted = false;
 function rememberRoles({ admin, bde: bdeRole, login }) {
+  rolesAt = Date.now();
   if (login) prefs.set('account-mark', loginMark(login));
   const mark = myMark();
   if (!mark) return;
   prefs.set('admin-of', admin ? mark : null);
   prefs.set('bde-of', bdeRole ? mark : null);
+  if (!booted) return;
   syncAdminMenu();
   bde?.syncMenu();
 }
@@ -383,13 +396,15 @@ function setupDashboard() {
       const today = D.todayKey();
       const y = Number(today.slice(0, 4)) - (Number(today.slice(5, 7)) < 8 ? 1 : 0);
       const events = await schedule.between(`${y}-08-25`, `${y + 1}-07-31`);
-      const out = {};
+      const exams = {};
+      const days = {}; // jours de cours de chaque matière : dates des semestres (voir semesterSpans)
       for (const ev of events) {
         const code = (ev.code || '').toUpperCase();
-        if (!code || !codes.has(code) || !(ev.exam || isEval(ev))) continue;
-        (out[code] ??= []).push(ev.day);
+        if (!code || !codes.has(code)) continue;
+        (days[code] ??= []).push(ev.day);
+        if (ev.exam || isEval(ev)) (exams[code] ??= []).push(ev.day);
       }
-      return out;
+      return { exams, days };
     },
     beforeOpen: () => {
       countPage('notes');
@@ -604,18 +619,19 @@ async function welcome() {
 }
 
 /**
- * Session ouverte avant la 4.2 (rechargée sans repasser par la connexion) : la page ne sait pas encore
- * quel compte est là ni ses rôles. Une fois, la même preuve qu'à la connexion (ticket de l'université,
- * clé de compte) les lui donne ; rien de plus n'est envoyé au serveur.
+ * Rôles redemandés à l'ouverture de la page, et au retour sur l'appli au plus une fois par heure : un
+ * compte ajouté au BDE après sa connexion voit « Espace BDE » dans son menu sans se reconnecter ni
+ * ouvrir de lien (impossible dans l'appli de l'écran d'accueil). Même preuve qu'à la connexion (ticket
+ * de l'université) ; le serveur ne rend que les rôles, sans clé, et ne garde rien.
  */
-let rolesAsked = false;
-function ensureRoles() {
-  if (rolesAsked || !state.signedIn || prefs.get('account-mark', null)) return;
-  rolesAsked = true;
+const ROLES_EVERY = 60 * 60_000;
+function refreshRoles() {
+  if (!state.signedIn || Date.now() - rolesAt < ROLES_EVERY) return;
+  rolesAt = Date.now();
   adminTicket()
-    .then(accountKey)
+    .then(accountRoles)
     .then(rememberRoles)
-    .catch(() => (rolesAsked = false));
+    .catch(() => (rolesAt = Date.now() - ROLES_EVERY + 10 * 60_000)); // session CAS perdue, réseau : dans 10 min
 }
 
 async function enterDashboard(promoChanged = true) {
@@ -653,7 +669,7 @@ async function enterDashboard(promoChanged = true) {
   salaires.handleHash();
   syncAdminMenu();
   bde.syncMenu();
-  ensureRoles();
+  refreshRoles();
   if (wantsBde && state.signedIn) {
     wantsBde = false;
     bde.openSpace();
@@ -735,6 +751,7 @@ async function logout() {
   state.user = null;
   state.username = '';
   prefs.set('account-mark', null);
+  rolesAt = 0;
   renderHeader();
   mails.showSignedOut(false);
   courses.showSignedOut(false);
@@ -898,3 +915,4 @@ else if (classOf(savedPromo)) {
   show('promo');
 }
 else show('login');
+booted = true;

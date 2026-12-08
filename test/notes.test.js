@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createGrades, f2, f1up, shortDate, period, semesterByDate, withPastTracks, splitBack } from '../web/js/core/grades.js';
+import { createGrades, f2, f1up, shortDate, period, semesterByDate, semesterSpans, adeCode, withPastTracks, splitBack } from '../web/js/core/grades.js';
 import * as sync from '../web/js/net/sync.js';
 import * as UD from '../web/js/core/userdata.js';
 
@@ -467,4 +467,46 @@ test('changement de parcours en cours d’année : le semestre passé reste visi
   assert.deepEqual(withPastTracks({ key: 'FIE4:dev', book, saved: own, currentId: 'S8' }).sources, {});
   // Sans rien de repris, l’enregistrement est le même qu’avant.
   assert.deepEqual(splitBack({ key: 'FIE4:ia', book, saved, sources: {}, model: book['FIE4:ia'], dump }), { 'FIE4:ia': dump });
+});
+
+test('semestres sans dates : tirées des cours de l’emploi du temps', () => {
+  const mat = (code) => ({ id: code, code, evals: [] });
+  const def = { semesters: [
+    { id: 'S5', ues: [{ matieres: [mat('MAT51'), mat('MAT52'), mat('ANG')] }] },
+    { id: 'S6', ues: [{ matieres: [mat('MAT61'), mat('ANG')] }] },
+  ] };
+  const days = {
+    MAT51: ['2026-09-07', '2026-10-12', '2027-01-08'],
+    MAT52: ['2026-09-08', '2027-01-12', '2027-06-15'], // rattrapage isolé en juin
+    MAT61: ['2027-01-25', '2027-03-02', '2027-05-28'],
+    ANG: ['2026-09-09', '2027-04-01'], // dans les deux semestres : pas compté
+  };
+  const spans = semesterSpans(def, days);
+  assert.deepEqual(spans.S5, { start: '0000-01-01', end: '2027-01-24' }, 'le S5 dure jusqu’au premier cours du S6');
+  assert.deepEqual(spans.S6, { start: '2027-01-25', end: '9999-12-31' }, 'le rattrapage de juin ne déplace pas la limite');
+  const dated = def.semesters.map((S) => ({ id: S.id, ...spans[S.id] }));
+  assert.equal(semesterByDate(dated, '2026-12-01').id, 'S5');
+  assert.equal(semesterByDate(dated, '2027-01-18').id, 'S5', 'vacances entre les deux : le S5 reste');
+  assert.equal(semesterByDate(dated, '2027-01-25').id, 'S6', 'le S6 commence avec son premier cours');
+  assert.equal(semesterByDate(dated, '2026-08-28').id, 'S5', 'avant la rentrée');
+  // Semestre de stage, sans cours : il commence après le dernier cours du précédent.
+  const stage = { semesters: [{ id: 'S9', ues: [{ matieres: [mat('M91')] }] }, { id: 'S10', ues: [{ matieres: [mat('STAGE')] }] }] };
+  assert.deepEqual(semesterSpans(stage, { M91: ['2026-09-07', '2027-02-26'] }).S10, { start: '2027-02-27', end: '9999-12-31' });
+  assert.equal(semesterSpans(def, {}), null, 'aucun cours reconnu : choix de l’étudiant');
+  assert.equal(semesterSpans(def, { AUTRE: ['2026-09-07'] }), null);
+});
+
+test('codes de matière : « A3-ISI1-1 » de la maquette est « A3-1-ISI-1 » d’ADE', () => {
+  assert.equal(adeCode('A3-ISI1-1'), 'A3-1-ISI-1');
+  assert.equal(adeCode('a4-tsi2-2'), 'A4-2-TSI-2');
+  assert.equal(adeCode('FIA4-LSS2-10'), 'A4-2-LSS-10');
+  assert.equal(adeCode('E4-1-ISI-2'), 'E4-1-ISI-2', 'déjà comme ADE : inchangé');
+  assert.equal(adeCode(' MATH '), 'MATH');
+  assert.equal(adeCode(null), '');
+  const mat = (code) => ({ id: code, code, evals: [] });
+  const def = { semesters: [{ id: 'S5', ues: [{ matieres: [mat('A3-ISI1-1')] }] }, { id: 'S6', ues: [{ matieres: [mat('A3-SF2-1')] }] }] };
+  const spans = semesterSpans(def, { 'A3-1-ISI-1': ['2026-09-07', '2027-01-15'], 'A3-2-SF-1': ['2027-02-01', '2027-05-20'] });
+  assert.equal(spans.S6.start, '2027-02-01', 'cours d’ADE reconnus avec les codes de la maquette');
+  const G = createGrades({ rules: { ue: 10, matiere: 7 }, semesters: [{ id: 'S5', ues: [{ id: 'U', label: 'U', coef: 1, matieres: [{ id: 'm', label: 'Réseaux', code: 'A3-ISI1-1', coef: 1, evals: [{ id: 'e', label: 'Examen', coef: 1 }] }] }] }] });
+  assert.equal(G.course('A3-1-ISI-1')?.M.id, 'm', 'fiche d’un cours d’ADE : la matière de la maquette');
 });
