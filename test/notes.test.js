@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createGrades, f2, f1up, shortDate, period } from '../web/js/core/grades.js';
+import { createGrades, f2, f1up, shortDate, period, semesterByDate, withPastTracks, splitBack } from '../web/js/core/grades.js';
 import * as sync from '../web/js/net/sync.js';
 import * as UD from '../web/js/core/userdata.js';
 
@@ -402,4 +402,69 @@ test('notes : évaluations retirées par l’administration, les notes saisies r
   // Et elles restent à la sauvegarde suivante.
   const again = createGrades(cleared, { saved: N.dump(), today: '2026-11-16' });
   assert.equal(f2(again.avgS(again.currentSem())), '12,25');
+});
+
+test('semestre en cours automatique : d’après les dates, sans « Terminer le … »', () => {
+  const sems = [
+    { id: 'S8', start: '2027-01-04', end: '2027-08-31' },
+    { id: 'S7', start: '2026-09-01', end: '2027-01-03' },
+  ];
+  assert.equal(semesterByDate(sems, '2026-10-12').id, 'S7', 'pendant le S7');
+  assert.equal(semesterByDate(sems, '2027-01-03').id, 'S7', 'dernier jour compris');
+  assert.equal(semesterByDate(sems, '2027-01-04').id, 'S8', 'le S8 commence tout seul');
+  assert.equal(semesterByDate(sems, '2027-09-15').id, 'S8', 'après l’année : le dernier terminé');
+  assert.equal(semesterByDate(sems, '2026-08-20').id, 'S7', 'avant la rentrée : le premier à venir');
+  const gap = [{ id: 'S7', start: '2026-09-01', end: '2026-12-20' }, { id: 'S8', start: '2027-01-11', end: '2027-06-30' }];
+  assert.equal(semesterByDate(gap, '2026-12-28').id, 'S7', 'vacances : le semestre qui vient de finir');
+  assert.equal(semesterByDate([{ id: 'S7', start: '2026-09-01', end: '2027-01-03' }, { id: 'S8', start: '', end: '' }], '2027-02-01'), null, 'un semestre sans dates : choix de l’étudiant');
+  assert.equal(semesterByDate([], '2027-02-01'), null);
+  // La date l’emporte sur un ancien choix enregistré (« current: S7 » gardé depuis janvier).
+  const G = createGrades({ rules: { ue: 10, matiere: 7 }, semesters: [{ id: 'S7', ues: [] }, { id: 'S8', ues: [] }] }, { saved: { current: 'S7' }, current: semesterByDate(sems, '2027-02-01').id });
+  assert.equal(G.currentSem().id, 'S8');
+});
+
+test('changement de parcours en cours d’année : le semestre passé reste visible, rien ne se perd', () => {
+  const sem = (id, mat, evId) => ({ id, label: `Semestre ${id.slice(1)}`, ues: [{ id: `${id}.1`, name: 'UE', coef: 1, matieres: [{ id: mat, name: mat, coef: 1, evals: [{ id: evId, label: 'Examen', coef: 1, date: '' }] }] }] });
+  const book = {
+    'FIE4:ia': { rules: { ue: 10, matiere: 7 }, semesters: [sem('S7', 'ia7', 'e_ia7'), sem('S8', 'ia8', 'e_ia8')] },
+    'FIE4:dev': { rules: { ue: 10, matiere: 7 }, semesters: [sem('S7', 'dev7', 'e_dev7'), sem('S8', 'dev8', 'e_dev8')] },
+    'FIE3:ia': { rules: { ue: 10, matiere: 7 }, semesters: [sem('S7', 'x7', 'e_x7')] },
+  };
+  const meta = (mat) => ({ mat, label: 'Examen', coef: 1, date: '' });
+  const saved = {
+    'FIE3:ia': { values: { e_x7: 20 }, meta: { e_x7: meta('x7') }, labels: {}, coefs: {}, extra: [] }, // autre classe, lue en premier
+    'FIE4:ia': { values: { e_ia7: 14 }, meta: { e_ia7: meta('ia7') }, labels: {}, coefs: {}, extra: [], current: 'S7' },
+  };
+  // En S8, l’étudiant est passé en développement : son S7 d’IA reste là, avec sa note.
+  const v = withPastTracks({ key: 'FIE4:dev', book, saved, currentId: 'S8' });
+  assert.deepEqual(v.sources, { S7: 'FIE4:ia' }, 'S7 repris du parcours IA, jamais d’une autre classe');
+  assert.equal(v.def.semesters[0].ues[0].matieres[0].id, 'ia7');
+  assert.equal(v.def.semesters[0].via, 'FIE4:ia');
+  assert.equal(v.def.semesters[1].ues[0].matieres[0].id, 'dev8', 'S8 : la maquette actuelle');
+  const N = createGrades(v.def, { saved: v.saved, current: 'S8' });
+  assert.equal(N.dump().values.e_ia7, 14, 'la note de S7 est là');
+  assert.equal(N.currentSem().id, 'S8');
+
+  // Enregistrement : la note de S7 retourne sous « FIE4:ia », celle de S8 sous « FIE4:dev ».
+  const dump = { values: { e_ia7: 15, e_dev8: 12 }, meta: { e_ia7: meta('ia7'), e_dev8: meta('dev8') }, labels: {}, coefs: {}, extra: [], current: 'S8' };
+  const out = splitBack({ key: 'FIE4:dev', book, saved, sources: v.sources, model: v.def, dump });
+  assert.deepEqual(out['FIE4:ia'].values, { e_ia7: 15 });
+  assert.equal(out['FIE4:ia'].current, 'S7', 'la clé d’origine garde son propre semestre en cours');
+  assert.deepEqual(out['FIE4:dev'].values, { e_dev8: 12 });
+  assert.equal(out['FIE4:dev'].current, 'S8');
+  assert.equal(out['FIE3:ia'], undefined, 'une autre classe n’est jamais touchée');
+
+  // Relu après enregistrement : toujours la même vue.
+  const again = withPastTracks({ key: 'FIE4:dev', book, saved: { ...saved, ...out }, currentId: 'S8' });
+  assert.deepEqual(again.sources, { S7: 'FIE4:ia' });
+  assert.equal(createGrades(again.def, { saved: again.saved, current: 'S8' }).dump().values.e_ia7, 15);
+
+  // Pas de changement de parcours, ou semestre en cours = S7 : rien n’est repris.
+  assert.deepEqual(withPastTracks({ key: 'FIE4:ia', book, saved, currentId: 'S8' }).sources, {});
+  assert.deepEqual(withPastTracks({ key: 'FIE4:dev', book, saved, currentId: 'S7' }).sources, {});
+  // Des notes déjà saisies en S7 sous le nouveau parcours : on garde les siennes.
+  const own = { ...saved, 'FIE4:dev': { values: { e_dev7: 9 }, meta: { e_dev7: meta('dev7') }, labels: {}, coefs: {}, extra: [] } };
+  assert.deepEqual(withPastTracks({ key: 'FIE4:dev', book, saved: own, currentId: 'S8' }).sources, {});
+  // Sans rien de repris, l’enregistrement est le même qu’avant.
+  assert.deepEqual(splitBack({ key: 'FIE4:ia', book, saved, sources: {}, model: book['FIE4:ia'], dump }), { 'FIE4:ia': dump });
 });

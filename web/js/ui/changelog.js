@@ -28,14 +28,17 @@ export function setupChangelog({ onLaunch, canLaunch = () => true } = {}) {
   const detailsOf = (e) => [...e.details, ...Object.entries(e.onlyDetails ?? {}).flatMap(([k, lines]) => (shown(k) ? lines : []))];
   let go = null; // destination du bouton « Accéder », suivie une fois la fenêtre fermée
   let current = null;
+  let queued = []; // deux versions nouvelles d'un coup : l'écran de la suivante, après celui-ci
   const launch = modal(launchDialog, {
     onOpen: () => requestAnimationFrame(() => (launchDialog.scrollTop = 0)),
     onClose() {
       markSeen('changelog', latestShown());
       const to = go;
       go = null;
+      if (to) queued = []; // parti vers la nouveauté ou le journal : pas d'autre écran par-dessus
       if (to === 'log') openLog();
       else if (to) onLaunch?.(to);
+      else if (queued.length) setTimeout(() => openLaunch(queued.shift()), 450);
     },
   });
   $('[data-launch-go]', launchDialog).addEventListener('click', () => {
@@ -125,9 +128,13 @@ export function setupChangelog({ onLaunch, canLaunch = () => true } = {}) {
         if (tourActive() || document.querySelector('dialog[open]')) return;
         clearInterval(wait);
         if (seen('changelog') === latestShown()) return;
-        // Écran « nouvelle version » de la plus récente ; les précédentes sont dans le changelog.
-        if (entries[0].launch && launchDialog) openLaunch(entries[0]);
-        else openNews(entries);
+        // Écran « nouvelle version » : deux versions nouvelles d'un coup (4.2 et 4.3 publiées
+        // ensemble) ont chacune le leur, la plus ancienne d'abord ; au-delà, le changelog.
+        const launches = entries[0].launch ? entries.filter((e) => e.launch).slice(0, 2).reverse() : [];
+        if (launches.length && launchDialog) {
+          queued = launches.slice(1);
+          openLaunch(launches[0]);
+        } else openNews(entries);
       }, 800);
     },
   };

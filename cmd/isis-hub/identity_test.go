@@ -57,6 +57,7 @@ func TestNoIdentityStored(t *testing.T) {
 		{name: "dépôt du sondage", method: "POST", path: "/api/salaires/admin/upload", body: fixture(t, "salaires.json"), headers: sal, want: 200},
 		{name: "simulateur ouvert", method: "POST", path: "/api/salaires/admin/enabled", body: map[string]bool{"on": true}, headers: sal, want: 200},
 		{name: "ambiance", method: "POST", path: "/api/admin/ambiance", body: map[string]string{"id": "noel", "mode": "on"}, headers: admin, want: 200},
+		{name: "compte du BDE ajouté", method: "POST", path: "/api/bde/admin/members", body: map[string]string{"user": "lmartin", "role": "Pôle soirées"}, headers: admin, want: 200},
 	})
 
 	lea := newClient(t, a)
@@ -64,6 +65,13 @@ func TestNoIdentityStored(t *testing.T) {
 	var key struct{ K, C string }
 	if json.Unmarshal([]byte(body), &key); code != 200 || key.K == "" || key.C == "" {
 		t.Fatalf("clé de compte : %d %s", code, body)
+	}
+	// lmartin est un compte du BDE (pas administrateur) : la page l'apprend avec la clé de compte.
+	if !strings.Contains(body, `"bde":true`) || strings.Contains(body, `"admin"`) {
+		t.Fatalf("rôles dans la clé de compte : %s", body)
+	}
+	if _, adminKey := boss.call("POST", "/api/vault/key", map[string]string{"ticket": "ST-pbernard-222222222"}); !strings.Contains(adminKey, `"admin":true`) || strings.Contains(adminKey, `"bde"`) {
+		t.Fatalf("rôles de l'administrateur : %s", adminKey)
 	}
 	id, auth := syncPlace(t, key.K)
 	data := base64.StdEncoding.EncodeToString([]byte("octets chiffrés dans la page"))
@@ -92,6 +100,9 @@ func TestNoIdentityStored(t *testing.T) {
 		{name: "offre vue", method: "POST", path: "/api/stages/offers/seen", body: map[string]any{"id": 660434, "at": now.Add(-time.Hour).Format("2006-01-02 15:04:05")}, headers: stg, want: 200},
 		{name: "simulateur : connexion", method: "POST", path: "/api/salaires/join", body: map[string]string{"ticket": "ST-lmartin-555555555"}, headers: sal, want: 200},
 		{name: "simulateur : calcul", method: "POST", path: "/api/salaires/estimate", body: map[string]any{"f": map[string]any{"xp": []int{1}}, "target": "base"}, headers: sal, want: 200},
+		{name: "Espace BDE : connexion", method: "POST", path: "/api/bde/join", body: map[string]string{"ticket": "ST-lmartin-444444444"}, headers: bdeH, want: 200, contains: "Pôle soirées"},
+		{name: "Espace BDE : publication", method: "POST", path: "/api/bde/events", body: map[string]string{"day": now.AddDate(0, 0, 1).Format("2006-01-02"), "start": "20:30", "end": "23:00", "title": "Soirée des mobilités", "place": "Foyer"}, headers: bdeH, want: 200},
+		{name: "événements publics", method: "GET", path: "/api/bde/events", want: 200, contains: "Soirée des mobilités"},
 	})
 	cookies := []string{}
 	for _, v := range lea.cookies {

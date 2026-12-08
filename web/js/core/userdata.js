@@ -16,7 +16,8 @@ import * as sync from '../net/sync.js';
 // rendus : échéances Moodle masquées à la main (identifiant de l'événement → jour du masquage).
 // cours : éléments des cours Moodle déjà vus (identifiants seulement), pour signaler les nouveautés.
 // postule : offres et structures où tu as coché « J'ai postulé » (clé → jour), voir stages/applied.js.
-export const SECTIONS = ['notes', 'evals', 'mail', 'profile', 'memos', 'seen', 'feedback', 'rendus', 'cours', 'postule'];
+// bde : événements du BDE masqués (identifiants), et tous masqués ou non (voir ui/bde.js).
+export const SECTIONS = ['notes', 'evals', 'mail', 'profile', 'memos', 'seen', 'feedback', 'rendus', 'cours', 'postule', 'bde'];
 
 let local = { sections: {} };
 let vault = null;

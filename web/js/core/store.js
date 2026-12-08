@@ -28,6 +28,20 @@ export function dropObsolete() {
   }
 }
 
+/**
+ * Marque d'un identifiant (« Accéder à l'administration », « Espace BDE » : ce compte y a droit sur
+ * cet appareil). L'identifiant n'est pas gardé en clair : seulement cette empreinte courte (FNV-1a),
+ * qui suffit à reconnaître le même compte.
+ */
+export function loginMark(login) {
+  let x = 0x811c9dc5;
+  for (const ch of String(login ?? '').trim().toLowerCase()) {
+    x ^= ch.codePointAt(0);
+    x = Math.imul(x, 0x01000193) >>> 0;
+  }
+  return login ? `m${x.toString(16).padStart(8, '0')}` : null;
+}
+
 export const prefs = {
   get(key, fallback = null) {
     try {

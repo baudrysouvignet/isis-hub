@@ -31,7 +31,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // heure de Paris dans l'image (FROM scratch, sans fuseaux) : jours des événements, calendriers
 
+	"isishub/internal/bde"
 	"isishub/internal/calendar"
 	"isishub/internal/cas"
 	"isishub/internal/crous"
@@ -235,15 +237,25 @@ func build() (*app, error) {
 			admins = append(admins, u)
 		}
 	}
+	// Événements du BDE : publiés par les comptes du BDE que l'administration ajoute (empreintes
+	// d'identifiants seulement), montrés à tous dans l'emploi du temps.
+	bdeStore, err := bde.Open(dataDir, pepper)
+	if err != nil {
+		return nil, fmt.Errorf("BDE : %w", err)
+	}
 	api := feedback.New(feedback.Config{
-		Store:          store,
-		Content:        content,
-		Stats:          stats,
-		Vault:          vaultStore,
-		VaultKey:       vaultKey,
-		Exams:          exams,
-		AdminUsers:     admins,
-		CASValidate:    casValidate,
+		Store:       store,
+		Content:     content,
+		Stats:       stats,
+		Vault:       vaultStore,
+		VaultKey:    vaultKey,
+		Exams:       exams,
+		AdminUsers:  admins,
+		CASValidate: casValidate,
+		IsBDE: func(user string) bool {
+			_, ok := bdeStore.IsMember(user)
+			return ok
+		},
 		AllowedOrigins: origins,
 		TrustProxy:     trustProxy,
 		SecureCookie:   secure,
@@ -286,7 +298,20 @@ func build() (*app, error) {
 		SecureCookie:   secure,
 	}).Init()
 
+	bdeAPI := (&bde.Service{
+		Store:          bdeStore,
+		CASValidate:    casValidate,
+		IsAdmin:        api.IsAdmin,
+		AllowedOrigins: origins,
+		TrustProxy:     trustProxy,
+		SecureCookie:   secure,
+	}).Init()
+
 	mux := http.NewServeMux()
+	mux.Handle("/api/bde/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.Headers(w.Header())
+		bdeAPI.ServeHTTP(w, r)
+	}))
 	migration.Mount(mux, migration.Config{ // MIGRATION (temporaire) : rien sans MIGRATION=1
 		Dir: dataDir, Pepper: pepper, IsAdmin: api.IsAdmin, AllowedOrigins: origins, TrustProxy: trustProxy,
 		Headers: s.Headers, Flush: func() { stats.Flush(); exams.Flush() },

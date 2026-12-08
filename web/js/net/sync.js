@@ -38,7 +38,8 @@ export async function accountKey(ticket) {
   });
   const body = await res.json().catch(() => null);
   if (!res.ok || typeof body?.k !== 'string') throw new Error(body?.error || `HTTP ${res.status}`);
-  return { k: body.k, c: typeof body.c === 'string' ? body.c : null };
+  // admin, bde : rôles du compte (menu), dits par le serveur avec la clé, rien de plus envoyé.
+  return { k: body.k, c: typeof body.c === 'string' ? body.c : null, admin: body.admin === true, bde: body.bde === true, login: typeof body.login === 'string' ? body.login : '' };
 }
 
 /** Secret de 96 octets de la sauvegarde, tiré de la clé de compte (jamais du mot de passe). */

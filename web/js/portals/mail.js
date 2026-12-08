@@ -7,6 +7,8 @@
 import { HOSTS, NotSignedIn, PortalDown, notSignedInOrDown } from './config.js';
 import { http } from '../net/http.js';
 import { casSessionAlive } from './cas.js';
+import { isPersonalAddress } from '../core/addrlist.js';
+import { parse } from './sanitize.js';
 
 const lost = (detail) => notSignedInOrDown('messagerie', detail, casSessionAlive);
 
@@ -138,25 +140,34 @@ async function inboxUid() {
 
 export const inboxUrl = () => `${HOSTS.mail}/webapp/mail/`;
 
-/** Boîtes affichées dans le Hub : réception et corbeille. */
-export const BOXES = { inbox: 'INBOX', sent: 'Sent', trash: 'Trash' };
-const boxUid = (box = 'inbox') => (box === 'inbox' ? inboxUid() : folderUid(BOXES[box]));
+/**
+ * Boîtes affichées dans le Hub : réception, envoyés, brouillons (ceux de la messagerie de
+ * l'université, retrouvés dans la webmail et Outlook), corbeille, et la réception filtrée sur le
+ * drapeau (« flagged »).
+ */
+export const BOXES = { inbox: 'INBOX', sent: 'Sent', drafts: 'Drafts', trash: 'Trash', flagged: 'INBOX' };
+const boxUid = (box = 'inbox') => (box === 'inbox' || box === 'flagged' ? inboxUid() : folderUid(BOXES[box]));
 
-/** Tous les identifiants d'une boîte, du plus récent au plus ancien, et le nombre de non-lus. */
+/**
+ * Tous les identifiants d'une boîte, du plus récent au plus ancien, et le nombre de non-lus. Dans
+ * « Envoyés », jamais de non-lu : ce sont tes propres messages (la messagerie les y range parfois
+ * sans le drapeau « lu »).
+ */
 export async function listInbox(box = 'inbox') {
   const uid = await boxUid(box);
   const [ids, unread] = await Promise.all([
     api(`mail_items/${uid}/_sorted`, {
-      body: { fields: [{ column: 'internal_date', dir: 'Desc' }], filter: { must: [], mustNot: ['Deleted'] } },
+      // Drapeau : « Important » pour la messagerie (\Flagged), comme le lit toMail.
+      body: { fields: [{ column: 'internal_date', dir: 'Desc' }], filter: { must: box === 'flagged' ? ['Important'] : [], mustNot: ['Deleted'] } },
     }),
-    api(`mail_items/${uid}/_count`, { body: { must: [], mustNot: ['Deleted', 'Seen'] } }),
+    box === 'inbox' ? api(`mail_items/${uid}/_count`, { body: { must: [], mustNot: ['Deleted', 'Seen'] } }) : { total: 0 },
   ]);
   return { ids, unread: unread?.total ?? 0 };
 }
 
 const person = (r = {}) => ({ name: r.dn || r.address || '', address: r.address || '' });
 
-function toMail(item, uid) {
+function toMail(item, uid, sent = false) {
   const v = item.value;
   const body = v.body ?? {};
   const recipients = body.recipients ?? [];
@@ -171,7 +182,9 @@ function toMail(item, uid) {
     bcc: recipients.filter((r) => r.kind === 'BlindCarbonCopy').map(person), // visibles seulement dans « Envoyés »
     date: new Date(body.date || v.internalDate || Date.now()),
     preview: (body.preview || '').replace(/\s+/g, ' ').trim(),
-    unread: !(item.flags ?? []).includes('Seen'),
+    unread: !sent && !(item.flags ?? []).includes('Seen'), // « Envoyés » : toujours lu
+    // Drapeau (\\Flagged, « Important » pour la messagerie) : le même que dans Outlook et la webmail.
+    flagged: (item.flags ?? []).includes('Important') || (v.flags ?? []).some((f) => (f?.flag ?? f) === '\\Flagged'),
     folder: uid,
     structure: body.structure ?? null,
     messageId: body.messageId ?? null,
@@ -186,7 +199,7 @@ export async function getMails(ids, box = 'inbox') {
   const uid = await boxUid(box);
   const items = await api(`mail_items/${uid}/_mgetById`, { body: ids });
   const order = new Map(ids.map((id, i) => [id, i]));
-  return items.sort((a, b) => order.get(a.internalId) - order.get(b.internalId)).map((item) => toMail(item, uid));
+  return items.sort((a, b) => order.get(a.internalId) - order.get(b.internalId)).map((item) => toMail(item, uid, box === 'sent' || box === 'drafts'));
 }
 
 // -------------------------------------------------------------- lecture
@@ -362,6 +375,17 @@ export async function setSeen(mails, seen) {
   else await api(`mail_items/${uid}/_deleteFlag`, { method: 'POST', body });
 }
 
+const FLAGGED = { flag: '\\Flagged', value: 2 }; // MailboxItemFlag.System.Flagged (1 << 1)
+
+/** Pose ou retire le drapeau de plusieurs mails (d'un même dossier), comme dans Outlook. */
+export async function setFlagged(mails, on) {
+  if (!mails.length) return;
+  const uid = mails[0].folder;
+  const body = { itemsId: mails.map((m) => m.id), mailboxItemFlag: FLAGGED };
+  if (on) await api(`mail_items/${uid}/_addFlag`, { method: 'PUT', body });
+  else await api(`mail_items/${uid}/_deleteFlag`, { method: 'POST', body });
+}
+
 /** « Tout marquer comme lu » pour une boîte entière (IMailboxFolders.markFolderAsRead). */
 export async function markAllRead(box = 'inbox') {
   await folder('INBOX');
@@ -375,7 +399,9 @@ const STUDENT_DOMAIN = /@etud\./i;
 
 /**
  * Recherche dans les carnets d'adresses de la messagerie (dont l'annuaire partagé de
- * l'université). Rend [{ name, email, cat: 'staff' | 'etud' | 'liste' }].
+ * l'université). Rend [{ name, email, cat: 'staff' | 'etud' | 'liste' }]. Jamais d'adresse de
+ * messagerie personnelle (Gmail, Outlook…) : une fiche de l'annuaire qui en porte une n'est
+ * proposée à personne (core/addrlist.js).
  */
 export async function searchContacts(query, size = 20) {
   const q = query.trim();
@@ -386,7 +412,7 @@ export async function searchContacts(query, size = 20) {
   for (const item of res?.values ?? []) {
     const v = item.value ?? {};
     const email = (v.mail || '').trim().toLowerCase();
-    if (!email || seen.has(email)) continue;
+    if (!email || seen.has(email) || isPersonalAddress(email)) continue;
     seen.add(email);
     out.push({
       name: v.formatedName || email,
@@ -420,6 +446,28 @@ export async function partBytes(mail, part) {
 /** Partie de pièce jointe telle que décrite par la messagerie (pour la retransmettre). */
 export const attachmentParts = (structure) =>
   [...walk(structure)].filter((p) => isAttachment(p) && !/^multipart\//.test(p.mime ?? ''));
+
+/** Corps d'un message déposé dans un dossier : le texte, puis les pièces jointes. */
+async function structureIn(folder, text, files) {
+  const textPart = {
+    mime: 'text/plain',
+    charset: 'utf-8',
+    encoding: 'quoted-printable',
+    address: await upload(folder, new TextEncoder().encode(text)),
+  };
+  const attachments = [];
+  for (const f of files) {
+    attachments.push({
+      mime: f.type || 'application/octet-stream',
+      fileName: oneLine(f.name).slice(0, 200),
+      encoding: 'base64',
+      dispositionType: 'ATTACHMENT',
+      size: f.bytes.length,
+      address: await upload(folder, f.bytes),
+    });
+  }
+  return attachments.length ? { mime: 'multipart/mixed', children: [textPart, ...attachments] } : textPart;
+}
 
 async function upload(folder, bytes) {
   const res = await api(`mail_items/${folder}/_part`, { method: 'PUT', bytes, raw: true });
@@ -458,24 +506,7 @@ export async function send({ to, cc = [], bcc = [], subject, text, files = [], i
   trace('identité', { domain: session.domain, userId: session.userId, fromDomain: from.address.split('@')[1] });
   const outbox = await folderUid('Outbox');
   trace('boîte d’envoi', { uid: outbox, dossiers: [...folders.keys()] });
-  const textPart = {
-    mime: 'text/plain',
-    charset: 'utf-8',
-    encoding: 'quoted-printable',
-    address: await upload(outbox, new TextEncoder().encode(text)),
-  };
-  const attachments = [];
-  for (const f of files) {
-    attachments.push({
-      mime: f.type || 'application/octet-stream',
-      fileName: oneLine(f.name).slice(0, 200),
-      encoding: 'base64',
-      dispositionType: 'ATTACHMENT',
-      size: f.bytes.length,
-      address: await upload(outbox, f.bytes),
-    });
-  }
-  const structure = attachments.length ? { mime: 'multipart/mixed', children: [textPart, ...attachments] } : textPart;
+  const structure = await structureIn(outbox, text, files);
   // En-têtes que la webmail BlueMind pose sur tout message à expédier : sans le dossier
   // « Envoyés » et l'identité d'envoi, l'expédition échoue (drapeau BmSendFailure).
   const headers = [
@@ -513,6 +544,13 @@ export async function send({ to, cc = [], bcc = [], subject, text, files = [], i
     flags: [],
   };
   const created = await api(`mail_items/${outbox}`, { method: 'PUT', body: item });
+  // Une fois expédié, la copie rangée dans « Envoyés » est marquée lue (en arrière-plan, sans jamais
+  // retarder ni faire échouer l'envoi) : la webmail et Outlook la montrent lue, elle aussi.
+  const done = (result) => {
+    recentCache = null; // « Écrit récemment » : les nouveaux destinataires
+    markSentSeen(item.body.messageId).catch(() => {});
+    return result;
+  };
   const id = created?.id;
   trace('message créé', created);
 
@@ -538,8 +576,8 @@ export async function send({ to, cc = [], bcc = [], subject, text, files = [], i
     for (let i = 0; i < 10; i++) {
       const still = await inOutbox();
       if (i === 0 || still === false) trace('encore dans la boîte d’envoi ?', still);
-      if (still === false) return { confirmed: true };
-      if (still === null) return { confirmed: result.ok }; // identifiant inconnu : on se fie à la tâche
+      if (still === false) return done({ confirmed: true });
+      if (still === null) return done({ confirmed: result.ok }); // identifiant inconnu : on se fie à la tâche
       if (failed) {
         trace('échec signalé par la messagerie', 'BmSendFailure');
         throw new Error(
@@ -557,6 +595,21 @@ export async function send({ to, cc = [], bcc = [], subject, text, files = [], i
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Pose le drapeau « lu » sur la copie d'un message envoyé, retrouvée dans « Envoyés » par son Message-ID. */
+async function markSentSeen(messageId) {
+  if (!messageId) return;
+  const uid = await folderUid(BOXES.sent);
+  for (let i = 0; i < 4; i++) {
+    await sleep(1500); // la messagerie range la copie dans « Envoyés » juste après l'expédition
+    const ids = await api(`mail_items/${uid}/_sorted`, { body: { fields: [{ column: 'internal_date', dir: 'Desc' }], filter: { must: [], mustNot: ['Deleted'] } } });
+    const items = await api(`mail_items/${uid}/_mgetById`, { body: (ids ?? []).slice(0, 8) });
+    const copy = (items ?? []).find((it) => it.value?.body?.messageId === messageId);
+    if (!copy) continue;
+    if (!(copy.flags ?? []).includes('Seen')) await api(`mail_items/${uid}/_addFlag`, { method: 'PUT', body: { itemsId: [copy.internalId], mailboxItemFlag: SEEN } });
+    return;
+  }
+}
 
 /** Demande à la messagerie d'expédier la boîte d'envoi et suit la tâche (TaskStatus). */
 async function flush() {
@@ -578,4 +631,64 @@ async function flush() {
     }
   }
   return { ok: false, error: 'pas de réponse de la tâche d’expédition' };
+}
+
+// -------------------------------------------------------------- brouillons
+
+const DRAFT = { flag: '\\Draft', value: 8 }; // MailboxItemFlag.System.Draft (1 << 3)
+
+/**
+ * Enregistre un brouillon dans le dossier « Brouillons » de la messagerie de l'université (retrouvé
+ * dans la webmail et Outlook). Un brouillon déjà enregistré (`previous`) est remplacé : le nouveau
+ * est créé d'abord, l'ancien supprimé ensuite, rien ne se perd si l'un des deux échoue.
+ */
+export async function saveDraft({ to = [], cc = [], bcc = [], subject = '', text = '', files = [] }, previous = null) {
+  const total = files.reduce((n, f) => n + f.bytes.length, 0);
+  if (total > MAX_ATTACHMENTS) throw new Error('Pièces jointes trop lourdes (15 Mo au total).');
+  const from = await me();
+  const drafts = await folderUid(BOXES.drafts);
+  const recipient = (kind) => (r) => ({ kind, address: r.address, dn: oneLine(r.name || r.address) });
+  const domain = from.address.split('@')[1] || session.domain;
+  const item = {
+    body: {
+      subject: oneLine(subject).slice(0, 500),
+      date: Date.now(),
+      messageId: `<${crypto.randomUUID()}@${domain}>`,
+      recipients: [recipient('Originator')(from), ...to.map(recipient('Primary')), ...cc.map(recipient('CarbonCopy')), ...bcc.map(recipient('BlindCarbonCopy'))],
+      structure: await structureIn(drafts, text, files),
+      headers: [],
+    },
+    flags: [],
+  };
+  const created = await api(`mail_items/${drafts}`, { method: 'PUT', body: item });
+  const id = created?.id;
+  if (!id) throw new Error('la messagerie n’a pas enregistré le brouillon');
+  // Lu (pas de non-lu dans « Brouillons ») et marqué brouillon : la webmail l'ouvre dans l'éditeur.
+  for (const flag of [SEEN, DRAFT]) await api(`mail_items/${drafts}/_addFlag`, { method: 'PUT', body: { itemsId: [id], mailboxItemFlag: flag } }).catch(() => {});
+  if (previous?.id && previous.id !== id) await destroy([{ id: previous.id, folder: previous.folder ?? drafts }]).catch(() => {});
+  return { id, folder: drafts };
+}
+
+/**
+ * Retire un brouillon : définitivement après son envoi, à la corbeille quand on le supprime soi-même
+ * (il se récupère dans la messagerie).
+ */
+export async function deleteDraft(draft, { toTrash = false } = {}) {
+  if (!draft?.id) return;
+  const ref = { id: draft.id, folder: draft.folder ?? (await folderUid(BOXES.drafts)) };
+  if (toTrash) await moveTo([ref], 'trash');
+  else await destroy([ref]);
+}
+
+/**
+ * Texte d'un brouillon, pour le reprendre dans l'éditeur : { text, html }. Un brouillon HTML de la
+ * webmail devient du texte (html : true, l'éditeur le signale).
+ */
+export async function draftText(mail) {
+  const body = await fetchBody(mail);
+  if (body.kind !== 'html') return { text: body.content, html: false };
+  const doc = parse(body.content);
+  doc.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+  doc.querySelectorAll('p, div, li, tr, h1, h2, h3, h4, blockquote').forEach((el) => el.append('\n'));
+  return { text: (doc.body?.textContent ?? '').replace(/\n{3,}/g, '\n\n').trim(), html: true };
 }

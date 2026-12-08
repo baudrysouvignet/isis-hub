@@ -30,7 +30,10 @@ type Config struct {
 	Exams      *ExamStore // examens signalés par les classes, votes anonymes (facultatif)
 	AdminUsers []string   // identifiants universitaires autorisés (ADMIN_USERS) ; vide = pas d'administration
 	// CASValidate fait valider un ticket de service par le CAS (internal/cas, cas.Limit).
-	CASValidate    func(ctx context.Context, ticket string) (cas.Identity, error)
+	CASValidate func(ctx context.Context, ticket string) (cas.Identity, error)
+	// IsBDE : identifiant validé par le CAS qui est un compte du BDE (internal/bde). La page le
+	// apprend avec la clé de compte, déjà demandée à chaque connexion : rien de plus n'est envoyé.
+	IsBDE          func(user string) bool
 	AllowedOrigins []string // vide = même hôte que la requête
 	TrustProxy     bool
 	SecureCookie   bool

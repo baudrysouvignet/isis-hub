@@ -801,6 +801,24 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
   width: 7px; height: 7px; border-radius: 50%; background: var(--brand);
 }
 .mail-row.is-opening { background: var(--hover); }
+/* Drapeau, comme dans Outlook : bouton à droite de la ligne, montré au survol, toujours visible
+   une fois posé (rouge, plein). Sur écran tactile, seulement s'il est posé : on le pose depuis le
+   mail ouvert ou la sélection, pas d'un effleurement par mégarde. */
+.mail-list > li { position: relative; }
+.mail-prev { padding-right: 26px; }
+.mail-flag {
+  position: absolute; right: 8px; bottom: 7px; width: 28px; height: 28px; display: grid; place-items: center;
+  border: 0; border-radius: 8px; background: transparent; color: var(--text-3); opacity: 0;
+  transition: opacity var(--d-fast), background-color var(--d-fast), color var(--d-fast);
+}
+.mail-list > li:hover .mail-flag, .mail-flag:focus-visible { opacity: 1; }
+.mail-flag:hover { background: var(--surface-2); color: var(--text); }
+.mail-list > li.is-flagged .mail-flag { opacity: 1; color: var(--err); }
+.mail-list > li.is-flagged .mail-flag path, .reader-flag[aria-pressed="true"] path { fill: currentColor; }
+.reader-flag[aria-pressed="true"] { color: var(--err); }
+.tile--mail.is-selecting .mail-flag { pointer-events: none; }
+.tile--mail.is-selecting .mail-list > li:not(.is-flagged) .mail-flag { display: none; }
+@media (hover: none) { .mail-list > li:not(.is-flagged) .mail-flag { display: none; } }
 
 /* Lecteur de mail (plein écran dans le Hub) */
 .reader {

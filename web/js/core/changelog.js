@@ -18,6 +18,64 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.0',
+    date: '2026-12-08',
+    title: 'Les événements du BDE dans ton emploi du temps',
+    launch: {
+      art: 'bde',
+      title: 'Les événements du BDE, au bon endroit',
+      sub: 'Soirées, ventes, tournois : dans ton emploi du temps, sans jamais cacher un cours.',
+      steps: [
+        ['Dans ta journée', 'Pendant un cours, un fin couloir rose à droite ; sur un créneau libre, un bloc en pointillés. Après 19 h, une ligne sous la grille.'],
+        ['Ce soir', 'Une soirée prévue s’annonce en haut de l’emploi du temps, et y reste jusqu’à sa fin, même quand la tuile passe au lendemain.'],
+        ['Tout savoir, ou ne rien voir', 'Touche un événement : horaires, lieu, itinéraire, réservation, ajout à ton agenda. Masque-le d’un geste, ou tous dans le menu Affichage.'],
+      ],
+      privacy: 'Rien n’est gardé sur ce que tu ouvres ; ce que tu masques reste chiffré dans ta sauvegarde.',
+      go: { label: 'Voir mon emploi du temps', to: 'edt' },
+    },
+    short: [
+      'Les événements du BDE apparaissent dans ton emploi du temps, sans cacher tes cours.',
+      '« Ce soir » : la soirée prévue reste en haut jusqu’à sa fin.',
+      'Une fiche pour tout savoir, un geste pour masquer.',
+    ],
+    details: [
+      'Événements du BDE dans l’emploi du temps : pendant un cours, un couloir à droite de la colonne (le cours garde sa place) ; sur un créneau libre, un bloc en pointillés ; après 19 h, une ligne par soirée sous la grille ; ceux du week-end avec le vendredi. Un événement terminé disparaît de lui-même ; jamais deux événements du BDE en même temps.',
+      '« Ce soir » : en haut de l’emploi du temps, discret dans la journée, plus visible à partir de 19 h, et jusqu’à la fin de la soirée même quand la tuile montre déjà le lendemain.',
+      'Fiche : arrivée et fin, lieu et itinéraire, prix, lien de réservation (un site extérieur, signalé), description, « Ajouter à mon agenda ». « Masquer » sur un événement, ou l’interrupteur « Événements du BDE » du menu Affichage pour tous les masquer ou tout réafficher. Ce que tu masques reste chiffré dans ta sauvegarde.',
+      'Espace BDE : les comptes du BDE retrouvent leurs événements à venir et en publient, modifient ou retirent depuis leur menu, avec un aperçu en direct. ISIS Hub ne garde pas leur identifiant, seulement une empreinte et leur rôle ; « Sécurité » le détaille.',
+    ],
+  },
+  {
+    version: '4.2.0',
+    date: '2026-12-08',
+    title: 'Brouillons, drapeaux et signature : tes mails comme dans Outlook',
+    launch: {
+      art: 'drapeaux',
+      title: 'Tes mails, comme dans Outlook',
+      sub: 'Tes brouillons de la messagerie, un drapeau pour garder un mail sous les yeux, et ta signature.',
+      steps: [
+        ['Tes brouillons', 'Un message fermé sans l’envoyer est gardé dans « Brouillons », ceux de ta messagerie : tu le retrouves ici, dans la webmail et dans Outlook, et tu le reprends où tu l’avais laissé.'],
+        ['Un drapeau sur un mail', 'Survole un mail et touche le drapeau, ou ouvre-le : « Drapeau ». L’icône à côté de « Corbeille » ne montre que les mails avec drapeau.'],
+        ['Ta signature', 'Dans un nouveau message, touche « Signature » : écris-la une fois, elle s’ajoute sous tes messages, réponses et transferts.'],
+      ],
+      privacy: 'Tes brouillons restent dans ta messagerie de l’université ; ta signature est chiffrée dans ta sauvegarde.',
+      go: { label: 'Écrire un mail', to: 'compose' },
+    },
+    short: [
+      'Brouillons : un message fermé sans l’envoyer est gardé dans ta messagerie, et se reprend ici.',
+      'Drapeau sur les mails, et un filtre pour ne voir qu’eux.',
+      'Ta signature sous tes messages ; et en notes, le semestre en cours suit le calendrier.',
+    ],
+    details: [
+      'Brouillons : ceux de ta messagerie de l’université (dossier « Brouillons »), retrouvés dans la webmail et Outlook. Fermer un message commencé l’y enregistre, « Enregistrer le brouillon » aussi ; un brouillon se reprend en le touchant dans « Brouillons », pièces jointes comprises, et disparaît une fois envoyé. La corbeille de l’éditeur supprime le message et son brouillon.',
+      'Drapeau : sur un mail de la liste (au survol), dans un mail ouvert (« Drapeau ») ou sur plusieurs mails cochés. C’est le drapeau de la messagerie : tu le retrouves dans la webmail et Outlook. L’icône drapeau, à côté de « Corbeille », ne montre que les mails de la réception qui en ont un.',
+      'Signature : « Signature » dans un nouveau message. Écrite une fois, elle s’ajoute sous tes nouveaux messages, réponses et transferts (au-dessus du message cité), et reste modifiable dans chaque mail. Gardée chiffrée dans ta sauvegarde, sur tous tes appareils.',
+      'Notes : quand les semestres de ta classe ont leurs dates, le semestre en cours change tout seul, sans « Terminer le semestre ». Si tu as changé de parcours (par exemple entre le S7 et le S8), ton semestre d’avant reste visible avec ses notes, et ce que tu y modifies reste rangé avec lui.',
+      'Mails envoyés : dans « Envoyés », plus aucun mail compté comme non lu ; la copie d’un message que tu envoies est aussi marquée lue dans la messagerie.',
+      'Contacts : l’annuaire de l’université ne propose plus d’adresse de messagerie personnelle (Gmail, Outlook…), seulement des adresses de l’université ; une autre adresse se tape toujours à la main.',
+    ],
+  },
+  {
     version: '4.1.3',
     date: '2026-12-05',
     title: 'Préparation du déménagement, agendas à la norme',

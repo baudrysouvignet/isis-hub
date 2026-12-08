@@ -9,7 +9,37 @@ const MAX_RULES = 30;
 const MAX_MARKS = 2000;
 export const TAG_COLORS = ['blue', 'green', 'orange', 'violet', 'pink', 'teal'];
 
-let state = { tags: [], marks: {}, rules: [], loginAlerts: true };
+let state = { tags: [], marks: {}, rules: [], loginAlerts: true, signature: { text: '', on: false } };
+const MAX_SIG = 600; // signature : 8 lignes, 600 caractères au plus
+
+/** Signature des mails : texte simple (lignes gardées), ajoutée seulement si `on`. */
+function cleanSignature(raw) {
+  const text = typeof raw?.text === 'string'
+    ? raw.text.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, '')).slice(0, 8).join('\n').trim().slice(0, MAX_SIG)
+    : '';
+  return { text, on: raw?.on === true && Boolean(text) };
+}
+
+/**
+ * Corps d'un message avec la signature, après le séparateur d'usage « -- » (RFC 3676). Seule
+ * l'ancienne signature (`previous`) est remplacée, là où elle est, avec ce qui la suit (message cité
+ * d'un brouillon repris) ; sinon la signature s'ajoute à la fin. Jamais rien de coupé d'autre : un
+ * « -- » d'un message transféré, par exemple, reste tel quel.
+ */
+export function withSignature(body, sig, previous = '') {
+  const s = String(sig ?? '').trim();
+  const b = String(body ?? '');
+  const prev = String(previous ?? '').trim();
+  const block = prev ? `\n-- \n${prev}` : '';
+  const at = block ? b.lastIndexOf(block) : -1;
+  if (at >= 0) {
+    const head = b.slice(0, at).replace(/\s+$/, '');
+    const tail = b.slice(at + block.length);
+    return s ? `${head}\n\n-- \n${s}${tail}` : `${head}${tail}`;
+  }
+  if (!s) return b;
+  return `${b.replace(/\s+$/, '')}\n\n-- \n${s}`;
+}
 const listeners = new Set();
 
 const str = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -37,7 +67,7 @@ function sanitize(raw) {
     .filter((r) => r.id && r.text)
     .slice(0, MAX_RULES);
   // Alertes « Nouvelle connexion » de Moodle dues à ISIS Hub : mises à la corbeille sauf refus.
-  return { tags, marks, rules, loginAlerts: raw?.loginAlerts !== false };
+  return { tags, marks, rules, loginAlerts: raw?.loginAlerts !== false, signature: cleanSignature(raw?.signature) };
 }
 
 function changed() {
@@ -53,7 +83,7 @@ export function initMailPrefs() {
 UD.onUserData((touched) => touched.includes('mail') && initMailPrefs());
 export const onMailPrefs = (fn) => listeners.add(fn);
 export const resetMailPrefs = () => {
-  state = { tags: [], marks: {}, rules: [], loginAlerts: true };
+  state = { tags: [], marks: {}, rules: [], loginAlerts: true, signature: { text: '', on: false } };
   for (const fn of listeners) fn();
 };
 
@@ -65,6 +95,12 @@ export const tagById = (id) => state.tags.find((t) => t.id === id);
 export const tagsOf = (m) => (state.marks[mailKey(m)] ?? []).map(tagById).filter(Boolean);
 export const rules = () => state.rules;
 export const loginAlertsOn = () => state.loginAlerts !== false;
+export const signature = () => state.signature;
+export function setSignature({ text, on }) {
+  state = { ...state, signature: cleanSignature({ text, on }) };
+  changed();
+  return state.signature;
+}
 export function setLoginAlerts(on) {
   state.loginAlerts = Boolean(on);
   changed();

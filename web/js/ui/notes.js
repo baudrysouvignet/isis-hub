@@ -5,10 +5,10 @@
 // Interface et comportements repris de la maquette « 08-notes ».
 
 import { $, $$, h, icon, toast, restartClass, clipFrom, lockScroll, motionOK, EASE, EASE_IO } from '../core/dom.js';
-import { createGrades, f2, fN, f1up, pw, shortDate } from '../core/grades.js';
+import { createGrades, f2, fN, f1up, pw, shortDate, semesterByDate, withPastTracks, splitBack } from '../core/grades.js';
 import * as UD from '../core/userdata.js';
 import * as D from '../core/dates.js';
-import { semesterAt } from '../portals/classes.js';
+import { classOf, trackLabel } from '../portals/classes.js';
 import { modal, closeMenus } from './layout.js';
 
 /** el('span', 'classe', 'texte') : raccourci de la maquette. */
@@ -52,6 +52,9 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   let waitMessage = ''; // notes désactivées pour la classe : message de l'administration
   let N = null; // carnet (core/grades.js)
   let semId = null;
+  let autoSemester = false; // semestre en cours donné par les dates : pas de « Terminer le … »
+  let book = null; // toutes les maquettes (api/grades)
+  let shown = { def: null, sources: {} }; // maquette montrée : semestres passés d'un autre parcours compris
   let viewOpen = false;
   const listeners = new Set();
 
@@ -60,22 +63,43 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   const savedFor = (p) => UD.get('notes')?.[p] ?? null;
   function store() {
     const all = { ...(UD.get('notes') ?? {}) };
-    all[promo] = { ...N.dump(), current: N.currentSem().id };
+    // Chaque note retourne sous la maquette d'où vient son semestre (voir withPastTracks).
+    Object.assign(all, splitBack({ key: promo, book: book ?? { [promo]: def }, saved: all, sources: shown.sources, model: shown.def ?? def, dump: { ...N.dump(), current: N.currentSem().id } }));
     UD.set('notes', all);
   }
   function save() {
     store();
     listeners.forEach((fn) => fn());
   }
+  /** « parcours IA » : la maquette d'où vient un semestre passé (clé « FIE4:ia »). */
+  function viaLabel(key) {
+    if (!key.includes(':')) return 'maquette de la classe';
+    const t = key.split(':')[1];
+    try {
+      return `parcours ${trackLabel(t)}`;
+    } catch {
+      return `parcours ${t}`; // classes pas encore chargées
+    }
+  }
+
   function build() {
     if (!def) {
       N = null;
       return;
     }
     const y = Number(D.todayKey().slice(0, 4)) - (Number(D.todayKey().slice(5, 7)) < 8 ? 1 : 0); // année universitaire
-    // Semestre en cours : celui que l'étudiant a choisi, sinon celui des dates de l'administration.
-    const byDate = semesterAt(promo.split(':')[0], D.todayKey());
-    N = createGrades(def, { saved: savedFor(promo), current: savedFor(promo)?.current ?? (byDate ? `S${byDate.n}` : null), today: D.todayKey(), year: `${promo.split(':')[0]} · ${y}-${y + 1}` });
+    // Semestre en cours : automatique dès que chaque semestre a ses dates (celles de l'emploi du
+    // temps, réglées par l'administration, sinon celles de la maquette de notes) ; sinon celui que
+    // l'étudiant a choisi (« Terminer le … »).
+    const timetable = Object.fromEntries((classOf(promo.split(':')[0])?.semesters ?? []).map((t) => [`S${t.n}`, t]));
+    const dated = def.semesters.map((S) => ({ id: S.id, start: timetable[S.id]?.start ?? S.start, end: timetable[S.id]?.end ?? S.end }));
+    const auto = semesterByDate(dated, D.todayKey());
+    autoSemester = Boolean(auto);
+    const currentId = auto?.id ?? savedFor(promo)?.current ?? null;
+    // Semestres déjà passés notés sous un autre parcours de la classe : montrés tels quels.
+    const view = withPastTracks({ key: promo, book: book ?? { [promo]: def }, saved: UD.get('notes') ?? {}, currentId });
+    shown = { def: view.def, sources: view.sources };
+    N = createGrades(view.def, { saved: view.saved, current: currentId, today: D.todayKey(), year: `${promo.split(':')[0]} · ${y}-${y + 1}` });
     if (adeExams) N.setAdeExams(adeExams);
     if (!N.semById(semId)) semId = N.currentSem().id;
     // Enregistrement d'avant cette version, ou évaluation retirée par l'administration : réécrit
@@ -88,7 +112,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
    * existe, sinon celle de la classe. Les notes sont rangées sous cette même clé.
    */
   async function load(newPromo, choice = {}) {
-    const book = await loadBook();
+    book = await loadBook();
     const trackKey = choice?.track ? `${newPromo}:${choice.track}` : null;
     promo = trackKey && book?.[trackKey] ? trackKey : newPromo;
     const entry = book?.[promo] ?? null;
@@ -108,7 +132,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   async function loadAdeExams() {
     if (!def || !getExams) return;
     const t = ++adeToken;
-    const codes = new Set(def.semesters.flatMap((S) => S.ues.flatMap((U) => U.matieres.map((M) => (M.code || '').toUpperCase()))).filter(Boolean));
+    const codes = new Set((shown.def ?? def).semesters.flatMap((S) => S.ues.flatMap((U) => U.matieres.map((M) => (M.code || '').toUpperCase()))).filter(Boolean));
     if (!codes.size) return;
     try {
       const found = await getExams(codes);
@@ -464,7 +488,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       sb.dataset.sem = s2.id;
       sb.append(
         el('span', '', s2.label),
-        el('span', 'nv-year-p', s2.period),
+        el('span', 'nv-year-p', s2.via ? [s2.period, viaLabel(s2.via)].filter(Boolean).join(' · ') : s2.period),
         el('b', '', f2(st2.a)),
         i > curIdx
           ? pill('none', 'À venir')
@@ -478,11 +502,15 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       rows.append(li);
     });
     yr.append(rows);
-    // Passer au semestre suivant : décidé par l'étudiant, plus aucune date automatique.
+    // Semestre suivant : automatique avec les dates des semestres ; sinon décidé par l'étudiant.
     const cur = N.currentSem();
     const next = N.G.semesters[curIdx + 1];
     const prevSem = N.G.semesters[curIdx - 1];
-    if (next || prevSem) {
+    if (autoSemester) {
+      const box = el('div', 'nv-finish');
+      box.append(el('span', 'nv-finish-h', 'Le semestre en cours suit le calendrier de l’école : il change tout seul.'));
+      yr.append(box);
+    } else if (next || prevSem) {
       const box = el('div', 'nv-finish');
       if (next) {
         const fb = el('button', 'btn btn--sm btn--primary');
@@ -1079,8 +1107,9 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
         : `Revenir au ${target.label} comme semestre en cours ?`;
     if (!confirm(msg)) return;
     N.setCurrent(target.id);
-    semId = target.id;
     save();
+    build(); // les semestres passés d'un autre parcours se recalculent avec le nouveau semestre en cours
+    semId = target.id;
     renderAll();
     if (motionOK()) restartClass(nView, 'nv-anim');
     toast(step > 0 ? `${sems[i].short} terminé : ${target.label} en cours` : `${target.label} de nouveau en cours`, 'check');

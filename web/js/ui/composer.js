@@ -8,6 +8,7 @@ import * as mail from '../portals/mail.js';
 import { normalize } from '../portals/match.js';
 import { parseAddresses, looksLikeList } from '../core/addrlist.js';
 import { modal } from './layout.js';
+import * as MP from '../core/mailprefs.js';
 
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
 const initials = (name) =>
@@ -20,7 +21,7 @@ const initials = (name) =>
 const avatarClass = (text) => `av-${([...text].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 6) + 1}`;
 const CAT_LABEL = { staff: 'Personnel', etud: 'Étudiant', liste: 'Liste de diffusion', recent: 'Écrit récemment' };
 
-export function createComposer({ app, onSessionLost }) {
+export function createComposer({ app, onSessionLost, onDrafts }) {
   const comp = $('[data-composer]');
   const form = $('[data-cmp-form]', comp);
   const ac = $('[data-ac]', comp);
@@ -293,10 +294,119 @@ export function createComposer({ app, onSessionLost }) {
     if (motionOK()) comp.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(24px) scale(.985)' }], { duration: 260, easing: EASE_IO }).onfinish = done;
     else done();
   }
-  const dirty = () => text.value.trim() || subject.value.trim() || files.some((f) => !f.source) || chips(boxes.to).length;
-  function close() {
-    if (comp.hidden) return;
-    if (dirty() && !confirm('Abandonner ce message ?')) return;
+  // ------------------------------------------------------------ brouillons
+  // Les brouillons sont ceux de la messagerie de l'université (dossier « Brouillons » : retrouvés dans
+  // la webmail et Outlook). Fermer un message modifié l'y enregistre ; l'envoyer supprime son brouillon.
+
+  let initial = '';
+  /** État du message, pour savoir s'il a changé depuis l'ouverture ou le dernier enregistrement. */
+  const snapshot = () =>
+    JSON.stringify([chips(boxes.to), ccRow.hidden ? [] : chips(boxes.cc), bccRow.hidden ? [] : chips(boxes.bcc), subject.value, text.value, files.map((f) => f.name)]);
+  const dirty = () => snapshot() !== initial;
+
+  /** Le message tel qu'il partirait : destinataires (tapés compris), texte et message cité, pièces jointes. */
+  function takeTyped() {
+    for (const box of Object.values(boxes)) {
+      const input = $('[data-recip-input]', box);
+      if (mail.EMAIL_RE.test(input.value.trim())) {
+        addChip(box, { email: input.value.trim(), name: input.value.trim() });
+        input.value = '';
+      }
+    }
+  }
+  async function collect() {
+    takeTyped();
+    const ready = [];
+    // Pièce jointe d'un mail transféré ou d'un brouillon : lue une fois et gardée, le brouillon
+    // d'origine disparaissant au premier enregistrement.
+    for (const f of files) {
+      f.bytes ??= await mail.partBytes(f.from ?? context.forwardOf, f.source);
+      ready.push({ name: f.name, type: f.type, bytes: f.bytes });
+    }
+    let body = text.value;
+    if (context.quoted) body += `\n\n${context.quoted.head}\n${context.quoted.lines.map((l) => (context.forwardOf ? l : `> ${l}`)).join('\n')}`;
+    return { to: chips(boxes.to), cc: ccRow.hidden ? [] : chips(boxes.cc), bcc: bccRow.hidden ? [] : chips(boxes.bcc), subject: subject.value, text: body, files: ready };
+  }
+
+  // Un seul enregistrement à la fois : un deuxième clic, « Fermer » ou « Envoyer » pendant qu'il
+  // tourne attendent le même (jamais deux brouillons, jamais un brouillon oublié après l'envoi).
+  let saving = null;
+  function saveDraft({ quiet = false } = {}) {
+    if (saving) return saving;
+    const btn = $('[data-cmp-draft]', comp);
+    btn.disabled = true;
+    saving = (async () => {
+      takeTyped();
+      const snap = snapshot(); // ce qui est tapé pendant l'enregistrement reste « à enregistrer »
+      const saved = await mail.saveDraft(await collect(), context.draft);
+      context.draft = saved;
+      initial = snap;
+      $('[data-cmp-draft-state]', comp).textContent = `Brouillon enregistré à ${D.hhmm(D.paris(new Date()).minutes)}, dans ta messagerie.`;
+      if (!quiet) toast('Brouillon enregistré dans ta messagerie (« Brouillons »).', 'check');
+      onDrafts?.();
+      return saved;
+    })().finally(() => {
+      saving = null;
+      btn.disabled = false;
+    });
+    return saving;
+  }
+  /** Session de la messagerie perdue : le message reste ouvert, rien n'est perdu. */
+  function keepOnLostSession() {
+    error.textContent = 'Session de la messagerie expirée : reconnecte-toi au Hub ; ton message reste ici, envoie-le ou ferme-le ensuite.';
+    error.hidden = false;
+  }
+  $('[data-cmp-draft]', comp).addEventListener('click', () =>
+    saveDraft().catch((err) => {
+      if (err.name === 'NotSignedIn') return keepOnLostSession();
+      error.textContent = `Brouillon non enregistré : ${err.message}`;
+      error.hidden = false;
+    }),
+  );
+  $('[data-cmp-discard]', comp).addEventListener('click', async () => {
+    if ((dirty() || context.draft) && !confirm(context.draft ? 'Supprimer ce message et son brouillon ?' : 'Supprimer ce message ?')) return;
+    const draft = context.draft;
+    context.draft = null;
+    initial = snapshot();
+    hide();
+    if (draft) {
+      await mail
+        .deleteDraft(draft, { toTrash: true })
+        .then(() => toast('Brouillon mis à la corbeille.', 'check'))
+        .catch((err) => toast(`Brouillon non supprimé : ${err.message}`, 'alert'));
+      onDrafts?.();
+    }
+  });
+
+  /** Reprend un brouillon de la messagerie (liste « Brouillons »). */
+  async function editDraft(m) {
+    let body = '';
+    let html = false;
+    try {
+      ({ text: body, html } = await mail.draftText(m));
+    } catch (err) {
+      if (err.name === 'NotSignedIn') return onSessionLost('mail');
+      return toast(`Brouillon illisible : ${err.message}`, 'alert');
+    }
+    const person = (p) => ({ email: p.address, name: p.name || p.address });
+    await open({ title: 'Brouillon', to: m.to.map(person), cc: m.cc.map(person), bcc: m.bcc.map(person), subject: m.subject === '(sans objet)' ? '' : m.subject, body, draft: m });
+    if (html) $('[data-cmp-draft-state]', comp).textContent = 'Brouillon de la webmail repris en texte simple : sa mise en forme ne sera pas gardée.';
+  }
+
+  /** Fermer : un message modifié est d'abord gardé dans « Brouillons » (rien ne se perd). */
+  let closing = false;
+  async function close() {
+    if (comp.hidden || closing) return;
+    closing = true;
+    try {
+      // Ce qui a été tapé pendant un enregistrement en cours est enregistré à son tour.
+      for (let i = 0; i < 3 && (saving || dirty()); i++) await (saving ?? saveDraft());
+    } catch (err) {
+      if (err.name === 'NotSignedIn') return keepOnLostSession();
+      if (!confirm(`Brouillon non enregistré (${err.message}). Fermer quand même et perdre ce message ?`)) return;
+    } finally {
+      closing = false;
+    }
     hide();
   }
   $$('[data-cmp-close]', comp).forEach((b) => b.addEventListener('click', close));
@@ -327,7 +437,7 @@ export function createComposer({ app, onSessionLost }) {
     text.value = '';
     quote.replaceChildren();
     quote.hidden = true;
-    context = { inReplyTo: null, references: [], quoted: null, forwardOf: null };
+    context = { inReplyTo: null, references: [], quoted: null, forwardOf: null, draft: null };
     files = [];
     renderFiles();
     $('[data-cmp-from]', comp).textContent = '';
@@ -335,27 +445,36 @@ export function createComposer({ app, onSessionLost }) {
     if (!comp.hidden) hide();
   }
 
-  /** Ouvre l'éditeur. `to`, `cc` : [{ email, name }]. */
-  async function open({ to = [], cc = [], subject: subj = '', body = '', quoted = null, title = 'Nouveau message', inReplyTo = null, references = [], forwardOf = null, focusRecipient = '' } = {}) {
+  /**
+   * Ouvre l'éditeur. `to`, `cc`, `bcc` : [{ email, name }]. `draft` : brouillon de la messagerie repris
+   * (remplacé à chaque enregistrement, supprimé à l'envoi) ; pas de signature ajoutée, elle y est déjà.
+   */
+  async function open({ to = [], cc = [], bcc = [], subject: subj = '', body = '', quoted = null, title = 'Nouveau message', inReplyTo = null, references = [], forwardOf = null, draft = null, focusRecipient = '' } = {}) {
     $$('.rchip', comp).forEach((c) => c.remove());
     to.forEach((p) => addChip(boxes.to, p));
     cc.forEach((p) => addChip(boxes.cc, p));
+    bcc.forEach((p) => addChip(boxes.bcc, p));
     ccRow.hidden = !cc.length;
     ccBtn.setAttribute('aria-pressed', String(Boolean(cc.length)));
-    bccRow.hidden = true;
-    bccBtn.setAttribute('aria-pressed', 'false');
+    bccRow.hidden = !bcc.length;
+    bccBtn.setAttribute('aria-pressed', String(Boolean(bcc.length)));
     subject.value = subj;
-    text.value = body;
+    // Signature : sous le texte, au-dessus du message cité (ajouté à l'envoi), si elle est activée.
+    const sig = MP.signature();
+    text.value = sig.on && !draft ? MP.withSignature(body, sig.text) : body;
     error.hidden = true;
     quote.hidden = !quoted;
     if (quoted) quote.replaceChildren(h('p.cmp-quote-head', { text: quoted.head }), ...quoted.lines.map((l) => h('p', { text: l || ' ' })));
     $('[data-cmp-title]', comp).textContent = title;
-    context = { inReplyTo, references, quoted, forwardOf };
+    context = { inReplyTo, references, quoted, forwardOf, draft };
     files = [];
-    if (forwardOf) {
-      files = mail.attachmentParts(forwardOf.structure).map((p) => ({ name: p.fileName || 'pièce jointe', type: p.mime, size: p.size ?? 0, source: p }));
+    const from = forwardOf ?? draft; // pièces jointes d'origine, relues au moment d'envoyer
+    if (from) {
+      files = mail.attachmentParts(from.structure).map((p) => ({ name: p.fileName || 'pièce jointe', type: p.mime, size: p.size ?? 0, source: p, from }));
     }
     renderFiles();
+    initial = snapshot();
+    $('[data-cmp-draft-state]', comp).textContent = draft ? 'Brouillon repris de ta messagerie.' : 'Fermer garde aussi ton message dans « Brouillons ».';
     show();
     loadRecents();
     try {
@@ -372,6 +491,37 @@ export function createComposer({ app, onSessionLost }) {
       if (to.length && !focusRecipient) text.setSelectionRange(0, 0);
     }, 60);
   }
+
+  // ------------------------------------------------------------ signature
+
+  const sigDialog = $('[data-sig-sheet]');
+  const sigText = $('[data-sig-text]', sigDialog);
+  const sigOn = $('[data-sig-on]', sigDialog);
+  const sigSheet = modal(sigDialog, {
+    onOpen() {
+      const sig = MP.signature();
+      sigText.value = sig.text;
+      sigOn.checked = sig.on || !sig.text; // première signature : ajoutée d'office, décochable
+      setTimeout(() => sigText.focus(), 60);
+    },
+  });
+  $('[data-cmp-sig]', comp).addEventListener('click', () => sigSheet.open());
+  /** Met la signature dans le message en cours (remplace l'ancienne, `previous`, si elle y est). */
+  const putInMessage = (sig, previous = MP.signature().text) => {
+    text.value = MP.withSignature(text.value, sig, previous);
+  };
+  $('[data-sig-form]', sigDialog).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const previous = MP.signature().text;
+    const saved = MP.setSignature({ text: sigText.value, on: sigOn.checked });
+    if (!comp.hidden && saved.on) putInMessage(saved.text, previous);
+    sigSheet.close();
+    toast(saved.text ? (saved.on ? 'Signature enregistrée : elle s’ajoute à tes messages.' : 'Signature enregistrée, pas ajoutée d’office.') : 'Signature retirée.', 'check');
+  });
+  $('[data-sig-insert]', sigDialog).addEventListener('click', () => {
+    putInMessage(sigText.value);
+    sigSheet.close();
+  });
 
   // ------------------------------------------------------------ envoi
 
@@ -401,14 +551,8 @@ export function createComposer({ app, onSessionLost }) {
     const label = $('span', sendBtn);
     label.textContent = 'Envoi…';
     try {
-      const ready = [];
-      for (const f of files) {
-        ready.push({ name: f.name, type: f.type, bytes: f.bytes ?? (await mail.partBytes(context.forwardOf, f.source)) });
-      }
-      let body = text.value;
-      if (context.quoted) {
-        body += `\n\n${context.quoted.head}\n${context.quoted.lines.map((l) => (context.forwardOf ? l : `> ${l}`)).join('\n')}`;
-      }
+      if (saving) await saving.catch(() => {}); // brouillon en cours d'enregistrement : connu avant l'envoi
+      const { files: ready, text: body } = await collect();
       // Seulement des copies (Cc, Cci) : le message part à toi-même, les autres en copie (comme
       // « destinataires non divulgués »).
       if (!to.length) {
@@ -417,17 +561,17 @@ export function createComposer({ app, onSessionLost }) {
       }
       const result = await mail.send({ to, cc, bcc, subject: subject.value, text: body, files: ready, inReplyTo: context.inReplyTo, references: context.references });
       files = [];
+      const sentDraft = context.draft;
+      context.draft = null;
+      initial = snapshot();
       hide();
+      if (sentDraft) mail.deleteDraft(sentDraft).catch(() => {}).finally(() => onDrafts?.());
       const all = [...cc, ...bcc].length ? [...to, ...cc, ...bcc].filter((p, i, a) => a.findIndex((q) => q.address === p.address) === i) : to;
       const first = all[0].name || all[0].address;
       const who = all.length > 1 ? `${first} et ${all.length - 1} autre${all.length > 2 ? 's' : ''}` : first;
       toast(result.confirmed ? `Message envoyé à ${who}` : `Message confié à la messagerie pour ${who} (expédition en cours)`, 'check');
     } catch (err) {
-      if (err.name === 'NotSignedIn') {
-        hide();
-        onSessionLost('mail');
-        return;
-      }
+      if (err.name === 'NotSignedIn') return keepOnLostSession();
       error.textContent = `Envoi impossible : ${err.message}`;
       error.hidden = false;
     } finally {
@@ -554,7 +698,7 @@ export function createComposer({ app, onSessionLost }) {
     });
   }
 
-  return { open, respond, close, reset, isOpen: () => !comp.hidden };
+  return { open, respond, close, reset, editDraft, isOpen: () => !comp.hidden };
 }
 
 export { normalize };

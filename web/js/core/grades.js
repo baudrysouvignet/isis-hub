@@ -26,6 +26,17 @@ export const period = (S) => {
   if (!a || !b) return '';
   return a[1] === b[1] ? `${MONTHS[a[2] - 1]} → ${MONTHS[b[2] - 1]} ${b[1]}` : `${MONTHS[a[2] - 1]} ${a[1]} → ${MONTHS[b[2] - 1]} ${b[1]}`;
 };
+/**
+ * Semestre en cours d'après les dates (« S7 », « S8 »…) : celui qui contient ce jour, sinon le
+ * dernier terminé (vacances entre deux semestres, fin d'année), sinon le premier à venir. null dès
+ * qu'un semestre n'a pas ses deux dates : l'étudiant choisit alors lui-même (« Terminer le … »).
+ * @param {{ id: string, start?: string, end?: string }[]} sems
+ */
+export function semesterByDate(sems, today) {
+  if (!sems.length || sems.some((s) => !s.start || !s.end)) return null;
+  const sorted = [...sems].sort((a, b) => a.start.localeCompare(b.start));
+  return sorted.find((s) => s.start <= today && today <= s.end) ?? sorted.filter((s) => s.end < today).at(-1) ?? sorted[0];
+}
 const addDays = (iso, n) => {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -465,4 +476,112 @@ export function createGrades(def, { saved = null, current = null, today = new Da
     migrated,
     dump,
   };
+}
+
+// ------------------------------------------------- semestres passés d'un autre parcours
+// Les notes sont rangées par maquette : « FIE4:ia », « FIE4:dev »… (toutes les semestres d'une
+// maquette sous la même clé). Un étudiant qui change de parcours en cours d'année (S7 en IA, S8 en
+// développement) ne doit pas perdre de vue son S7 : un semestre déjà passé sans aucune note dans la
+// maquette actuelle est montré avec la maquette et les notes de l'autre parcours de la même classe
+// qui en a. Rien n'est déplacé ni copié : à l'enregistrement, chaque note retourne sous sa clé.
+
+/** Semestre de chaque matière et de chaque évaluation (retirées comprises) d'une maquette. */
+function semMaps(model) {
+  const mat = {};
+  const ev = {};
+  for (const S of model?.semesters ?? []) {
+    for (const U of S.ues ?? []) {
+      for (const M of U.matieres ?? []) {
+        mat[M.id] = S.id;
+        for (const e of [...(M.evals ?? []), ...(M.retired ?? [])]) ev[e.id] = S.id;
+      }
+    }
+  }
+  return { mat, ev };
+}
+const has = (v) => v !== null && v !== undefined;
+
+/** Notes saisies dans un semestre d'une maquette, d'après ce qui est enregistré pour elle. */
+function gradedIn(saved, model, semId) {
+  if (!saved || !model) return 0;
+  const m = semMaps(model);
+  let n = 0;
+  for (const [id, v] of Object.entries(saved.values ?? {})) if (has(v) && (m.ev[id] ?? m.mat[saved.meta?.[id]?.mat]) === semId) n++;
+  for (const x of saved.extra ?? []) if (has(x?.value) && m.mat[x.mat] === semId) n++;
+  return n;
+}
+
+/** Ce qui est enregistré, réduit aux semestres que `keep(idSemestre)` garde ; une entrée de
+ *  semestre inconnu est gardée si `unknown`. */
+function filterSaved(saved, model, keep, unknown = true) {
+  const m = semMaps(model);
+  const ok = (semId) => (semId === undefined || semId === null ? unknown : keep(semId));
+  const out = { values: {}, meta: {}, labels: {}, coefs: {}, extra: [] };
+  for (const [id, v] of Object.entries(saved?.values ?? {})) {
+    if (!ok(m.ev[id] ?? m.mat[saved.meta?.[id]?.mat])) continue;
+    out.values[id] = v;
+    if (saved.meta?.[id]) out.meta[id] = saved.meta[id];
+  }
+  for (const f of ['labels', 'coefs']) for (const [id, v] of Object.entries(saved?.[f] ?? {})) if (ok(m.ev[id])) out[f][id] = v;
+  out.extra = (saved?.extra ?? []).filter((x) => ok(m.mat[x?.mat]));
+  return out;
+}
+const mergeSaved = (a, b) => ({
+  values: { ...a.values, ...b.values },
+  meta: { ...a.meta, ...b.meta },
+  labels: { ...a.labels, ...b.labels },
+  coefs: { ...a.coefs, ...b.coefs },
+  extra: [...a.extra, ...b.extra],
+});
+
+/**
+ * Maquette à montrer pour `key`, avec ses semestres passés (avant `currentId`) repris d'un autre
+ * parcours de la même classe s'ils n'ont aucune note ici. Rend { def, saved, sources } :
+ * sources = { idSemestre: clé d'origine } (vide : rien de repris, def et saved inchangés).
+ */
+export function withPastTracks({ key, book, saved, currentId }) {
+  const all = saved ?? {};
+  const def = book?.[key];
+  const cls = String(key).split(':')[0];
+  const idx = def?.semesters?.findIndex((S) => S.id === currentId) ?? -1;
+  const sources = {};
+  if (!def || idx <= 0) return { def, saved: all[key] ?? null, sources };
+  const semesters = def.semesters.map((S, i) => {
+    if (i >= idx || gradedIn(all[key], def, S.id)) return S;
+    let best = null;
+    let bestN = 0;
+    for (const k of Object.keys(all)) {
+      if (k === key || (k !== cls && !k.startsWith(`${cls}:`))) continue;
+      const m = book[k];
+      if (!m || m.disabled || !m.semesters?.some((x) => x.id === S.id)) continue;
+      const n = gradedIn(all[k], m, S.id);
+      if (n > bestN) [best, bestN] = [k, n];
+    }
+    if (!best) return S;
+    sources[S.id] = best;
+    return { ...book[best].semesters.find((x) => x.id === S.id), via: best };
+  });
+  if (!Object.keys(sources).length) return { def, saved: all[key] ?? null, sources };
+  let merged = filterSaved(all[key], def, (s) => !sources[s]);
+  for (const [s, k] of Object.entries(sources)) merged = mergeSaved(merged, filterSaved(all[k], book[k], (x) => x === s));
+  return { def: { ...def, semesters }, saved: { ...merged, current: all[key]?.current }, sources };
+}
+
+/**
+ * Inverse de withPastTracks à l'enregistrement : `dump` (carnet montré, maquette `model`) est
+ * réparti entre `key` et les clés d'origine des semestres repris. Rend { clé: enregistrement }.
+ * Ce que chaque clé a dans les autres semestres reste tel quel.
+ */
+export function splitBack({ key, book, saved, sources, model, dump }) {
+  const all = saved ?? {};
+  if (!Object.keys(sources ?? {}).length) return { [key]: dump };
+  const owners = { [key]: new Set(model.semesters.map((S) => S.id).filter((s) => !sources[s])) };
+  for (const [s, k] of Object.entries(sources)) (owners[k] ??= new Set()).add(s);
+  const out = {};
+  for (const [k, sems] of Object.entries(owners)) {
+    const kept = filterSaved(all[k], book[k], (s) => !sems.has(s));
+    const mine = filterSaved(dump, model, (s) => sems.has(s), k === key); // semestre inconnu : à `key`
+    out[k] = { ...all[k], ...mergeSaved(kept, mine), ...(k === key ? { current: dump.current } : {}) };
+  }
+  return out;
 }

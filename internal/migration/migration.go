@@ -8,7 +8,8 @@
 //   - export (ancien serveur) : POST /api/migration/export rend une archive des données, CHIFFRÉE
 //     et authentifiée (AES-256-GCM, clé tirée de VAULT_PEPPER) : sans le poivre, le fichier ne se
 //     lit pas, et un seul octet modifié le fait refuser. Une seule fois par démarrage. Liste fermée de fichiers (sauvegardes chiffrées, retours,
-//     statistiques, emplois du temps, maquettes de notes, stages, simulateur, contenus) : jamais la
+//     statistiques, emplois du temps, maquettes de notes, stages, simulateur, contenus, comptes et
+//     événements du BDE) : jamais la
 //     clé de développement ni les restes du TCG ; un fichier inattendu dans les sauvegardes fait
 //     échouer l'export plutôt que d'être oublié. Un manifeste donne la taille et l'empreinte SHA-256
 //     de chaque fichier, et un contrôle du poivre (HMAC d'une phrase fixe : il ne révèle pas le
@@ -59,7 +60,7 @@ import (
 var files = []string{
 	"feedback.json", "content.json", "classes.json", "grades.json", "stats.json", "exams.json", "crous.json",
 	"stages.json", "stages-state.json", "stages-offers.json", "stages-log.jsonl",
-	"salaires.json", "salaires-state.json",
+	"salaires.json", "salaires-state.json", "bde.json",
 }
 
 // Sauvegardes : vault3/<2 premiers caractères>/<HMAC de l'identifiant, 64 hex>.json
@@ -83,7 +84,7 @@ const (
 // Fichiers qui, présents, disent que le Hub a déjà des données, que l'import remplacera (affiché
 // avant l'import). Un Hub neuf ne crée au démarrage que le dossier vault3 vide, et au plus
 // crous.json et stats.json.
-var precious = []string{"feedback.json", "content.json", "classes.json", "grades.json", "stages.json", "salaires.json", "stages-state.json", "salaires-state.json"}
+var precious = []string{"feedback.json", "content.json", "classes.json", "grades.json", "stages.json", "salaires.json", "stages-state.json", "salaires-state.json", "bde.json"}
 
 // Enabled : l'outil est allumé (MIGRATION=1) avec un vrai poivre. Sans poivre, pas de migration :
 // le contrôle qui protège les sauvegardes ne vaudrait rien.

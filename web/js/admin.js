@@ -14,8 +14,9 @@ import { setupGradesAdmin } from './admin-grades.js';
 import { setupCareer } from './admin-career.js';
 import { setupOverview } from './admin-overview.js';
 import { setupFeedback } from './admin-feedback.js';
+import { setupBdeAdmin } from './admin-bde.js';
 import { applyTheme } from './core/theme.js';
-import { prefs } from './core/store.js';
+import { prefs, loginMark } from './core/store.js';
 import { MONTHS } from './core/dates.js';
 import { inSeason } from './core/seasons.js';
 
@@ -672,6 +673,7 @@ function renderAmbiances() {
 }
 
 const gradesAdmin = setupGradesAdmin({ api, getClasses: () => classes });
+const bdeAdmin = setupBdeAdmin();
 
 // ------------------------------------------------------------ départ
 
@@ -681,7 +683,7 @@ async function load() {
   const me = await api('me');
   $('[data-adm-user]').textContent = me.user;
   // Sur cet appareil, le Hub montrera « Accéder à l'administration » dans le menu de ce compte.
-  if (me.user) prefs.set('admin-of', me.user.toLowerCase());
+  if (me.user) prefs.set('admin-of', loginMark(me.user));
   career.counts();
   syncTodo();
   await feedback.load().catch((err) => toast(`Retours indisponibles : ${err.message}`, 'alert'));
@@ -693,6 +695,7 @@ async function load() {
   seasons = await api('ambiance').catch(() => ({}));
   renderAmbiances();
   await gradesAdmin.load().catch((err) => toast(`Maquettes de notes indisponibles : ${err.message}`, 'alert'));
+  bdeAdmin.load();
 }
 
 load().catch((err) => toast(`Chargement impossible : ${err.message}`, 'alert'));

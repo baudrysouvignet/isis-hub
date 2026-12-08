@@ -2,7 +2,7 @@
 
 import { $, $$, toast } from './core/dom.js';
 import * as D from './core/dates.js';
-import { prefs, dropObsolete } from './core/store.js';
+import { prefs, dropObsolete, loginMark } from './core/store.js';
 import { applyTheme, setTheme, themeOf, onThemeChange } from './core/theme.js';
 import { openVault } from './net/vault.js';
 import { initCache, clearCache } from './net/cache.js';
@@ -19,6 +19,7 @@ import { createLoginAlerts } from './core/loginalerts.js';
 import * as MP from './core/mailprefs.js';
 import { createPromo } from './ui/promo.js';
 import { createSchedule } from './ui/schedule.js';
+import { createBde } from './ui/bde.js';
 import { createMails } from './ui/mails.js';
 import { createMoodle } from './ui/moodle.js';
 import { createMoodleView } from './ui/moodle-view.js';
@@ -108,9 +109,24 @@ const sameBits = (a, b) => Boolean(a && b) && a.length === b.length && a.every((
  */
 /** Secret de la sauvegarde (tiré de la clé de compte) et preuve de création : { bits, c }. */
 const fetchSecret = async () => {
-  const { k, c } = await accountKey(await adminTicket());
+  const { k, c, admin, bde: bdeRole, login } = await accountKey(await adminTicket());
+  rememberRoles({ admin, bde: bdeRole, login });
   return { bits: await accountSecret(k), c };
 };
+
+/** Rôles du compte, appris avec la clé de compte : les entrées du menu apparaissent d'elles-mêmes. */
+/** Marque du compte connecté : celle gardée depuis la connexion (identifiant validé par l'université). */
+const myMark = () => (state.signedIn ? prefs.get('account-mark', null) ?? (state.username ? loginMark(state.username) : null) : null);
+
+function rememberRoles({ admin, bde: bdeRole, login }) {
+  if (login) prefs.set('account-mark', loginMark(login));
+  const mark = myMark();
+  if (!mark) return;
+  prefs.set('admin-of', admin ? mark : null);
+  prefs.set('bde-of', bdeRole ? mark : null);
+  syncAdminMenu();
+  bde?.syncMenu();
+}
 
 /** Ouverture de la page : branche la sauvegarde avec le secret gardé sur l'appareil. */
 async function connectSaved() {
@@ -187,6 +203,9 @@ async function completeLogin(username, password) {
   await vault.save(jar.toJSON());
   state.signedIn = true;
   state.username = username;
+  // Marque du compte connecté (jamais l'identifiant) : après un rechargement de la page, la page ne
+  // connaît plus l'identifiant tapé, mais sait encore quel compte est là (menus du compte).
+  prefs.set('account-mark', loginMark(username));
   // Sauvegarde du serveur lue avant d'entrer : classe et notes suivent l'étudiant d'un appareil à l'autre.
   login.step('Récupération de tes données…');
   await Promise.race([startSync(), new Promise((r) => setTimeout(r, 15_000))]);
@@ -311,13 +330,25 @@ let stages;
 let salaires;
 let insertion; // onglet Insertion pro : volets Offres, Stages faits, Salaires
 let modes;
+let bde; // événements du BDE (emploi du temps) et Espace BDE
+
+// « #bde » : lien que l'administration donne à un compte du BDE. Comme « #admin », seul l'étudiant
+// connecté qui l'ouvre envoie un ticket CAS ; l'Espace BDE ne s'ouvre qu'aux comptes du BDE.
+let wantsBde = location.hash === '#bde';
+if (wantsBde) history.replaceState(null, '', location.pathname + location.search);
 
 function setupDashboard() {
   if (dashboardReady) return;
   dashboardReady = true;
+  bde = createBde({
+    getTicket: adminTicket,
+    mark: () => myMark(),
+    onChange: () => schedule?.relayout(),
+  });
   schedule = createSchedule({
     app,
     matcher,
+    bde,
     onOpen: (ev) => courseSheet.open(ev),
     onLunch: (day) => crousSheet.open(day),
     onData: () => {
@@ -326,13 +357,16 @@ function setupDashboard() {
       courses?.refresh();
     },
   });
-  composer = createComposer({ app, onSessionLost: sessionLost });
+  bde.mountBanner($('.tile--edt .cal'));
+  bde.load();
+  composer = createComposer({ app, onSessionLost: sessionLost, onDrafts: () => mails?.refreshDrafts() });
   mails = createMails({
     app,
     loginAlerts,
     onSessionLost: sessionLost,
     onLogin: openLogin,
     onReply: (kind, m, text) => composer.respond(kind, m, text),
+    onDraft: (m) => composer.editDraft(m),
     onExpand: () => {
       countPage('mails');
       notes?.close();
@@ -396,6 +430,8 @@ function setupDashboard() {
     offres: () => stages?.offres.enter(),
     salaires: () => salaires?.enter(),
     security: () => transparency.open(),
+    compose: () => composer?.open(),
+    edt: () => $('.tile--edt')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
     dark: () => {
       setTheme('dark');
       toast('Mode sombre activé · menu du compte → Thème pour revenir à Auto', 'check');
@@ -567,6 +603,21 @@ async function welcome() {
   install.maybeOffer(); // après la visite guidée : installer l'application sur le téléphone
 }
 
+/**
+ * Session ouverte avant la 4.2 (rechargée sans repasser par la connexion) : la page ne sait pas encore
+ * quel compte est là ni ses rôles. Une fois, la même preuve qu'à la connexion (ticket de l'université,
+ * clé de compte) les lui donne ; rien de plus n'est envoyé au serveur.
+ */
+let rolesAsked = false;
+function ensureRoles() {
+  if (rolesAsked || !state.signedIn || prefs.get('account-mark', null)) return;
+  rolesAsked = true;
+  adminTicket()
+    .then(accountKey)
+    .then(rememberRoles)
+    .catch(() => (rolesAsked = false));
+}
+
 async function enterDashboard(promoChanged = true) {
   setupDashboard();
   renderHeader();
@@ -601,6 +652,12 @@ async function enterDashboard(promoChanged = true) {
   if (location.hash === '#offres' && state.signedIn && stages.available()) stages.offres.enter();
   salaires.handleHash();
   syncAdminMenu();
+  bde.syncMenu();
+  ensureRoles();
+  if (wantsBde && state.signedIn) {
+    wantsBde = false;
+    bde.openSpace();
+  } else if (wantsBde) openLogin(); // le compte du BDE se connecte d'abord, puis l'Espace s'ouvre
 }
 
 function openLogin() {
@@ -617,7 +674,9 @@ let lostOnce = false;
  */
 function endServerSessions() {
   const admin = fetch('api/admin/logout', { method: 'POST', headers: { 'X-Hub-Admin': '1' }, credentials: 'same-origin', cache: 'no-store' }).catch(() => {});
-  return Promise.all([admin, stages?.signedOut(), salaires?.signedOut()]);
+  // Espace BDE : sa session (cookie) ne survit pas à la déconnexion (ordinateur partagé).
+  const bdeLeave = fetch('api/bde/leave', { method: 'POST', headers: { 'X-Hub-Bde': '1' }, credentials: 'same-origin', cache: 'no-store' }).catch(() => {});
+  return Promise.all([admin, bdeLeave, stages?.signedOut(), salaires?.signedOut()]);
 }
 
 function sessionLost() {
@@ -675,6 +734,7 @@ async function logout() {
   state.signedIn = false;
   state.user = null;
   state.username = '';
+  prefs.set('account-mark', null);
   renderHeader();
   mails.showSignedOut(false);
   courses.showSignedOut(false);
@@ -787,8 +847,10 @@ async function openAdminSession() {
 const adminOf = () => prefs.get('admin-of', null);
 function syncAdminMenu() {
   const me = state.signedIn ? (state.username || '').toLowerCase() : '';
+  if (me && adminOf() === me) prefs.set('admin-of', loginMark(me)); // gardé en clair avant la 4.2 : remplacé
+  const mark = myMark();
   const item = $('[data-open-admin]');
-  if (item) item.hidden = !me || adminOf() !== me;
+  if (item) item.hidden = !mark || adminOf() !== mark;
 }
 function setupAdminMenu() {
   $('[data-open-admin]')?.addEventListener('click', async (e) => {
@@ -809,7 +871,7 @@ async function openAdmin() {
   wantsAdmin = false;
   try {
     await openAdminSession();
-    if (state.username) prefs.set('admin-of', state.username.toLowerCase());
+    if (state.username) prefs.set('admin-of', loginMark(state.username));
     return location.assign('admin');
   } catch {
     // ticket indisponible ou refusé : on reste sur l'accueil, sans message

@@ -204,5 +204,16 @@ func (s *Service) handleVaultKey(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, http.StatusServiceUnavailable, "sauvegarde indisponible")
 		return
 	}
-	httpx.Reply(w, http.StatusOK, map[string]string{"k": k, "c": s.keys.createProof(place)})
+	// Rôles du compte, pour que la page montre « Accéder à l'administration » ou « Espace BDE » dans
+	// le menu : l'identité est déjà connue ici (ticket validé à l'instant), rien n'est gardé.
+	// login : l'identifiant validé, rendu à la page de ce même compte (marque du compte dans ses
+	// menus, la même quelle que soit la forme tapée). Rien n'est gardé.
+	out := map[string]any{"k": k, "c": s.keys.createProof(place), "login": strings.ToLower(user)}
+	if s.isAdminUser(user) {
+		out["admin"] = true
+	}
+	if s.cfg.IsBDE != nil && s.cfg.IsBDE(user) {
+		out["bde"] = true
+	}
+	httpx.Reply(w, http.StatusOK, out)
 }

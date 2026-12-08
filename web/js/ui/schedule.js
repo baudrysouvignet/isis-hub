@@ -10,6 +10,7 @@ import { isEval, signalOf } from '../core/evals.js';
 import { hasMemo } from '../core/memos.js';
 import { hasMenu } from './crous.js';
 import { rendusOn, rendusWeek, onRendus, openRendus } from '../core/rendus.js';
+import * as B from '../core/bde.js';
 
 // Créneau du Resto U' affiché chaque jour de cours (lundi – vendredi).
 const LUNCH = { startMin: 12 * 60 + 30, endMin: 13 * 60 + 30 };
@@ -31,7 +32,7 @@ const toMin = (s) => {
   return hh * 60 + mm;
 };
 
-export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
+export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
   const tile = $('.tile--edt');
   const cal = $('.cal', tile);
   const body = $('[data-swipe]', tile);
@@ -47,6 +48,8 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
   const expandBtn = $('[data-expand]', tile);
   const sync = $('[data-sync="edt"]', tile);
 
+  const bdeFree = h('div.bde-free', { hidden: true }); // événements du BDE sans cours à l'écran
+  cal.append(bdeFree);
   let promo = null;
   let choice = {};
   let chunks = new Map(); // index → Promise<événements>
@@ -217,14 +220,62 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
       lanes[lane] = ev.endMin;
       return { ev, lane };
     });
-    col.style.setProperty('grid-template-columns', lanes.length > 1 ? `repeat(${lanes.length}, minmax(0, 1fr))` : '');
+    // Événements du BDE (core/bde.js) : jamais par-dessus un cours. S'il en croise un, couloir étroit
+    // à droite (une piste de plus dans la colonne, que les cours ne prennent pas) ; sur un créneau
+    // libre, toute la largeur. Après 19 h : une rangée de plus sous la grille, par événement.
+    const extra = bde?.on(day) ?? [];
+    const courses = events.map((ev) => ({ startMin: ev.startMin, endMin: ev.endMin }));
+    const inGrid = extra.map((e) => ({ e, part: B.gridPart(e) })).filter((x) => x.part);
+    const laneBde = inGrid.some((x) => B.crossesCourse(x.part, courses));
+    const tracks = lanes.length > 1 ? `repeat(${lanes.length}, minmax(0, 1fr))` : '';
+    col.style.setProperty('grid-template-columns', laneBde ? `${tracks || 'minmax(0, 1fr)'} var(--bde-lane)` : tracks);
+    const laneParts = inGrid.filter((x) => B.crossesCourse(x.part, courses)).map((x) => x.part);
     for (const { ev, lane } of placed) {
       const el = eventEl(ev);
       // Une séance seule sur son créneau prend toute la largeur.
       const overlaps = placed.some((o) => o.ev !== ev && o.ev.startMin < ev.endMin && ev.startMin < o.ev.endMin);
       if (lanes.length > 1 && overlaps) el.style.setProperty('grid-column', String(lane + 1));
+      // Croisé par un événement du BDE : laisse son couloir libre ; sinon toute la largeur.
+      else if (laneParts.some((p) => p.start < ev.endMin && ev.startMin < p.end)) el.style.setProperty('grid-column', '1 / -2');
       col.append(el);
     }
+    for (const { e, part } of inGrid) col.append(bdeEl(e, part, B.crossesCourse(part, courses)));
+    // Le vendredi, les événements du week-end (la grille s'arrête au vendredi) : en lignes du soir,
+    // avec leur jour (« Sam. 20 h »).
+    const weekend = D.weekday(day) === 4 && bde ? [...bde.on(D.addDays(day, 1)), ...bde.on(D.addDays(day, 2))] : [];
+    const evening = [...extra.filter(B.inEvening), ...weekend];
+    col.classList.toggle('has-evening', evening.length > 0);
+    col.style.setProperty('grid-template-rows', evening.length ? `repeat(132, var(--slot)) repeat(${evening.length}, auto)` : '');
+    evening.forEach((e, i) => col.append(bdeEveningEl(e, 133 + i, e.day !== day)));
+  }
+
+  /** Événement du BDE dans la grille : couloir étroit (croise un cours) ou bloc pleine largeur. */
+  function bdeEl(e, part, lane) {
+    const label = `${e.title}, ${B.rangeLabel(e)}${e.place ? `, ${e.place}` : ''} : événement du BDE`;
+    const el = h(
+      'button.ev.ev--bde',
+      { type: 'button', class: lane ? 'is-lane' : 'is-full', title: `${e.title} · ${B.rangeLabel(e)}`, data: { start: part.start, end: part.end, bde: e.id }, attrs: { 'aria-label': label }, on: { click: () => bde.open(e) } },
+      h('span.bde-dot', { attrs: { 'aria-hidden': 'true' } }),
+      h('span.bde-t', { text: e.title }),
+      h('span.bde-m', { text: [B.rangeLabel(e), e.place].filter(Boolean).join(' · ') }),
+    );
+    el.style.setProperty('grid-row', `${rowOf(part.start)} / ${rowOf(part.end)}`);
+    if (lane) el.style.setProperty('grid-column', '-2 / -1');
+    return el;
+  }
+
+  /** Événement du BDE le soir : une ligne sous la grille (« → 21 h … (suite) » s'il a commencé avant 19 h). */
+  function bdeEveningEl(e, row, otherDay = false) {
+    const goesOn = !otherDay && B.continues(e);
+    const dayTag = otherDay ? `${D.DAYS[D.weekday(e.day)].slice(0, 3).replace(/^./, (c) => c.toUpperCase())}. ` : '';
+    const el = h(
+      'button.ev.ev--bde-eve',
+      { type: 'button', data: { start: B.toMin(e.start), end: B.toMin(e.end), bde: e.id }, attrs: { 'aria-label': `${e.title}, ${B.rangeLabel(e)}${e.place ? `, ${e.place}` : ''} : événement du BDE, le soir` }, on: { click: () => bde.open(e) } },
+      h('span.bde-eve-h', { text: goesOn ? `→ ${B.timeLabel(e.end)}` : `${dayTag}${B.timeLabel(e.start)}` }),
+      h('span.bde-eve-t', { text: goesOn ? `${e.title} (suite)` : e.title }),
+    );
+    el.style.setProperty('grid-row', String(row));
+    return el;
   }
 
   // Rien à l'écran (journée libre, jours affichés sans cours, semaine sans cours à l'école) : la
@@ -236,6 +287,25 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     const shown = tile.dataset.view === 'week' ? null : k === 3 ? 'in-3' : k === 2 ? 'in-2' : 'is-active';
     const empty = cols.every((c, i) => (shown && !c.classList.contains(shown)) || !eventsOn(D.addDays(monday, i)).length);
     tile.classList.toggle('is-free', chunks.has(chunkOf(monday)) && empty);
+    // Sans cours, plus de grille : les événements du BDE des jours affichés passent en liste sous la carte.
+    const days = cols.map((c, i) => (!shown || c.classList.contains(shown) ? D.addDays(monday, i) : null)).filter(Boolean);
+    if (days.includes(D.addDays(monday, 4))) days.push(D.addDays(monday, 5), D.addDays(monday, 6)); // le week-end avec le vendredi
+    const list = tile.classList.contains('is-free') && bde ? days.flatMap((d) => bde.on(d)) : [];
+    bdeFree.hidden = !list.length;
+    bdeFree.replaceChildren(
+      ...(list.length
+        ? [
+            h('p.bde-free-h', { text: 'Au BDE' }),
+            ...list.map((e) =>
+              h('button.bde-free-row', { type: 'button', on: { click: () => bde.open(e) } },
+                h('span.bde-free-d', { text: `${D.dayShort(e.day)} · ${B.rangeLabel(e)}` }),
+                h('b', { text: e.title }),
+                e.place ? h('small', { text: e.place }) : null,
+              ),
+            ),
+          ]
+        : []),
+    );
   }
 
   function dayEmpty(key) {
@@ -280,6 +350,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     // jour d'école le soir et le week-end), « Aujourd'hui » prend la place de la date en haut à
     // droite, avec une flèche vers lui : ← quand on regarde plus tard, → quand on regarde plus tôt.
     tile.classList.toggle('is-away', key !== hk);
+    bde?.setShownDay(tile.dataset.view === 'week' ? null : key, key === hk); // « Ce soir » ou « Mardi soir »
     if (key !== hk) homeBtn.replaceChildren(...(key > hk ? [icon('back', 'ic ic--xs'), 'Aujourd’hui'] : ['Aujourd’hui', icon('arrRight', 'ic ic--xs')]));
     markFree();
     const week = tile.dataset.view === 'week';
@@ -482,7 +553,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
       const day = D.addDays(monday, cols.indexOf(el.closest('.day-col')));
       const s = Number(el.dataset.start);
       const e = Number(el.dataset.end);
-      const isNow = !el.dataset.lunch && day === key && s <= minutes && minutes < e;
+      const isNow = !el.dataset.lunch && !el.dataset.bde && day === key && s <= minutes && minutes < e;
       el.classList.toggle('is-now', isNow);
       el.classList.toggle('is-past', day < key || (day === key && e <= minutes));
       const bar = $('.bar', el);
@@ -767,5 +838,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch }) {
     },
     /** Redessine la semaine affichée (nouvelles correspondances Moodle, déconnexion). */
     rerender: () => (promo ? render() : undefined),
+    /** Replace les séances déjà lues (événements du BDE changés ou masqués), sans relire ADE. */
+    relayout: () => (promo ? (refreshChips(), markFree()) : undefined),
   };
 }

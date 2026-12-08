@@ -113,6 +113,7 @@ var (
 	stg   = []string{"X-Hub-Stages", "1"}
 	sal   = []string{"X-Hub-Salaires", "1"}
 	admin = []string{"X-Hub-Admin", "1"}
+	bdeH  = []string{"X-Hub-Bde", "1"}
 )
 
 func TestRoutes(t *testing.T) {

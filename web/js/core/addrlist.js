@@ -88,3 +88,10 @@ export const looksLikeList = (text) => {
   const n = (s.match(new RegExp(FIND.source, 'g')) ?? []).length;
   return n >= 2 || (n === 1 && /[<>,;\n]/.test(s));
 };
+
+// Messageries personnelles (Gmail, Outlook, iCloud, fournisseurs d'accès…). L'annuaire partagé de
+// l'université ne doit proposer que des adresses de l'université : une fiche qui porte une adresse
+// personnelle (renseignée par son titulaire) n'est montrée à personne. L'adresse se tape toujours à
+// la main.
+const PERSONAL_DOMAIN = /@(?:gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|mac|aol|gmx|proton|protonmail|pm|tutanota|yandex|laposte|orange|wanadoo|free|sfr|neuf|bbox|numericable)\.[a-z]{2,}(?:\.[a-z]{2,})?$/i;
+export const isPersonalAddress = (email) => PERSONAL_DOMAIN.test(String(email).trim());

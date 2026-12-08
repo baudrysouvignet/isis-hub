@@ -25,7 +25,7 @@ const avatarClass = (text) => `av-${([...text].reduce((a, c) => (a * 31 + c.char
 const who = (p) => (p.name && p.address && p.name !== p.address ? `${p.name} <${p.address}>` : p.name || p.address);
 const tagChip = (t) => h('span.mtag', { class: `mtag--${t.color}`, text: t.name });
 
-export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, loginAlerts = null }) {
+export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, onDraft, loginAlerts = null }) {
   const tile = $('.tile--mail');
   const slot = $('[data-slot="mail"]', tile);
   const live = $('[data-mail-live]', tile);
@@ -34,7 +34,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
   const dockLabel = $('[data-dock-mail]');
   const viewer = createAttachmentViewer();
 
-  let box = 'inbox'; // 'inbox' | 'sent' | 'trash'
+  let box = 'inbox'; // 'inbox' | 'sent' | 'drafts' | 'trash' | 'flagged' (réception avec drapeau)
   let tagFilter = null; // identifiant d'étiquette, ou null
   let person = null; // recherche par personne : { name, email }, ou null
   let ids = [];
@@ -141,13 +141,14 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
   // ------------------------------------------------------------ filtres
 
   function renderFilters() {
-    const pill = (key, label, extra) =>
+    const pill = (key, label, extra, name) =>
       h(
         'button.mfilter',
         {
           type: 'button',
           class: extra,
-          attrs: { 'aria-pressed': String((key === box && key !== 'inbox') || (key === 'all' && box === 'inbox' && !tagFilter) || (box === 'inbox' && tagFilter === key)) },
+          title: name,
+          attrs: { 'aria-label': name, 'aria-pressed': String((key === box && key !== 'inbox') || (key === 'all' && box === 'inbox' && !tagFilter) || (box === 'inbox' && tagFilter === key)) },
           on: { click: () => choose(key) },
         },
         label,
@@ -156,13 +157,25 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
       pill('all', 'Tous'),
       ...MP.tags().map((t) => pill(t.id, h('span', {}, h('i.mdot', { class: `mtag--${t.color}` }), t.name))),
       pill('sent', h('span', {}, icon('send', 'ic ic--xs'), 'Envoyés'), 'mfilter--sent'),
+      pill('drafts', h('span', {}, icon('pen', 'ic ic--xs'), 'Brouillons')),
       pill('trash', h('span', {}, icon('trash', 'ic ic--xs'), 'Corbeille')),
+      pill('flagged', icon('flag', 'ic ic--xs'), 'mfilter--icon', 'Avec drapeau'),
     );
   }
 
+  /** Changement de boîte : le mail ouvert à côté de la liste est refermé (ses actions viseraient la nouvelle liste). */
+  function leaveDocked() {
+    if (!docked() || reader.hidden) return;
+    reader.hidden = true;
+    reader.classList.toggle('is-docked', false);
+    current = -1;
+    markActive(-1);
+  }
+
   function choose(key) {
-    if (key === 'trash' || key === 'sent') {
+    if (key === 'trash' || key === 'sent' || key === 'drafts' || key === 'flagged') {
       if (box === key) return;
+      leaveDocked();
       box = key;
       tagFilter = null;
       searchInput.value = '';
@@ -170,6 +183,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
       return load();
     }
     const elsewhere = box !== 'inbox';
+    if (elsewhere) leaveDocked();
     box = 'inbox';
     tagFilter = key === 'all' ? null : key;
     renderFilters();
@@ -179,9 +193,9 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
 
   // ------------------------------------------------------------ liste
 
-  /** Nom affiché sur une ligne : l'expéditeur, ou les destinataires dans « Envoyés ». */
+  /** Nom affiché sur une ligne : l'expéditeur, ou les destinataires dans « Envoyés » et « Brouillons ». */
   function rowName(m) {
-    if (box !== 'sent') return m.from.name || m.from.address || 'Expéditeur inconnu';
+    if (box !== 'sent' && box !== 'drafts') return m.from.name || m.from.address || 'Expéditeur inconnu';
     const to = [...m.to, ...m.cc];
     if (!to.length) return 'Sans destinataire';
     const first = to[0].name || to[0].address;
@@ -190,21 +204,63 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
 
   function rowEl(m, i) {
     const name = rowName(m);
-    const who_ = box === 'sent' ? m.to[0]?.address || name : m.from.address || name;
+    const who_ = box === 'sent' || box === 'drafts' ? m.to[0]?.address || name : m.from.address || name;
     const tags = MP.tagsOf(m);
     return h(
       'li',
-      {},
+      { class: m.flagged ? 'is-flagged' : '' },
       h(
         'button.mail-row',
         { type: 'button', class: m.unread ? 'is-unread' : '', data: { mail: i } },
         h('span.avatar', { class: avatarClass(who_), text: initials(name.replace(/^À : /, '')), attrs: { 'aria-hidden': 'true' } }),
         h('span.mail-from', { text: name }),
-        h('span.mail-time', {}, m.unread && h('span.sr-only', { text: 'Non lu, ' }), D.relative(m.date)),
+        h('span.mail-time', {}, m.unread && h('span.sr-only', { text: 'Non lu, ' }), m.flagged && h('span.sr-only', { text: 'Avec drapeau, ' }), D.relative(m.date)),
         h('span.mail-subj', {}, tags.length ? h('span.mail-tags', {}, ...tags.map(tagChip)) : null, m.subject),
         h('span.mail-prev', { text: m.preview }),
       ),
+      box === 'trash' || box === 'drafts' ? null : flagButton(m, i),
     );
+  }
+
+  // ------------------------------------------------------------- drapeau (comme Outlook)
+
+  const flagText = (m) => (m.flagged ? 'Retirer le drapeau' : 'Ajouter un drapeau');
+  function flagButton(m, i) {
+    const t = flagText(m);
+    return h('button.mail-flag', { type: 'button', title: t, attrs: { 'aria-label': t, 'aria-pressed': String(Boolean(m.flagged)) }, data: { flag: i } }, icon('flag', 'ic ic--sm'));
+  }
+  /** Met la ligne (et le lecteur, s'il montre ce mail) à jour après un changement de drapeau. */
+  function paintFlag(i) {
+    const m = mails[i];
+    const li = rowFor(i)?.parentElement;
+    if (li) {
+      li.classList.toggle('is-flagged', Boolean(m.flagged));
+      $('[data-flag]', li)?.replaceWith(flagButton(m, i));
+    }
+    if (i === current) paintReaderFlag();
+  }
+  function paintReaderFlag() {
+    const m = mails[current];
+    const b = $('[data-mail-flag]', reader);
+    if (!b || !m) return;
+    b.setAttribute('aria-pressed', String(Boolean(m.flagged)));
+    $('span', b).textContent = m.flagged ? 'Drapeau posé' : 'Drapeau';
+    b.title = flagText(m);
+  }
+  async function toggleFlag(i) {
+    const m = mails[i];
+    if (!m) return;
+    const on = !m.flagged;
+    m.flagged = on;
+    paintFlag(i);
+    try {
+      await mail.setFlagged([m], on);
+    } catch (err) {
+      m.flagged = !on;
+      paintFlag(i);
+      if (err instanceof NotSignedIn) return onSessionLost('mail');
+      toast(`Drapeau non ${on ? 'posé' : 'retiré'} : ${err.message}`, 'alert');
+    }
   }
 
   function append(batch) {
@@ -391,6 +447,8 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
         const EMPTY = {
           trash: ['trash', 'Corbeille vide', 'Les mails supprimés depuis ISIS Hub ou la messagerie arrivent ici.'],
           sent: ['send', 'Aucun message envoyé', 'Les mails que tu envoies, depuis ISIS Hub ou la messagerie, apparaissent ici.'],
+          drafts: ['pen', 'Aucun brouillon', 'Un message commencé et fermé sans l’envoyer est gardé ici, comme dans la messagerie et Outlook.'],
+          flagged: ['flag', 'Aucun mail avec drapeau', 'Pose un drapeau sur un mail pour le garder sous les yeux : il apparaît ici.'],
           inbox: ['inbox', 'Aucun mail', 'Ta boîte de réception universitaire est vide.'],
         };
         slot.replaceChildren(empty('', ...EMPTY[box]));
@@ -478,7 +536,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
       const next = range.filter((id) => still.has(id) && fresh.has(id)).map((id) => fresh.get(id));
       const shown = new Set(mails.map((m) => m.id));
       const added = next.filter((m) => !shown.has(m.id)).length;
-      if (next.length !== mails.length || next.some((m, i) => m.id !== mails[i].id || Boolean(m.unread) !== Boolean(mails[i].unread))) {
+      if (next.length !== mails.length || next.some((m, i) => m.id !== mails[i].id || Boolean(m.unread) !== Boolean(mails[i].unread) || Boolean(m.flagged) !== Boolean(mails[i].flagged))) {
         mails = next;
         redraw();
         if (added) live.textContent = added > 1 ? `${added} nouveaux mails.` : '1 nouveau mail.';
@@ -776,14 +834,14 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
     const row = rowFor(i);
     row?.classList.remove('is-unread');
     $('.sr-only', row ?? document.createElement('i'))?.remove();
-    if (box === 'inbox') setUnread(unread - 1);
+    if (box === 'inbox' || box === 'flagged') setUnread(unread - 1); // « drapeau » : la réception aussi
     try {
       const confirmed = await mail.markRead(m);
       if (!confirmed) toast('La messagerie n’a pas confirmé la lecture de ce mail.');
     } catch (error) {
       m.unread = true;
       row?.classList.add('is-unread');
-      if (box === 'inbox') setUnread(unread + 1);
+      if (box === 'inbox' || box === 'flagged') setUnread(unread + 1);
       toast(`Mail non marqué comme lu : ${error.message}`);
     }
   }
@@ -794,6 +852,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
     const tags = m ? MP.tagsOf(m) : [];
     box_.hidden = !tags.length;
     box_.replaceChildren(...tags.map(tagChip));
+    paintReaderFlag();
   }
 
   function readerMode() {
@@ -802,6 +861,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
     $('[data-mail-restore]', reader).hidden = !inTrash;
     $('[data-mail-destroy]', reader).hidden = !inTrash;
     $('[data-mail-tag]', reader).hidden = inTrash;
+    $('[data-mail-flag]', reader).hidden = inTrash;
   }
 
   function filesEl(m, attachments) {
@@ -979,6 +1039,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
   }
 
   function openDocked(i) {
+    if (box === 'drafts') return; // un brouillon s'ouvre dans l'éditeur, pas dans le lecteur
     const wasHidden = reader.hidden;
     fill(i);
     reader.classList.add('is-docked');
@@ -989,6 +1050,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
   }
 
   function open(i) {
+    if (box === 'drafts') return onDraft?.(mails[i]); // un brouillon se reprend dans l'éditeur
     if (splitMQ.matches) {
       // Ordinateur : la messagerie passe en plein écran, liste et lecture côte à côte.
       if (!expanded()) expandMail();
@@ -1110,7 +1172,10 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
     act(destroyBtn, (x) => mail.destroy([x]), 'Mail supprimé définitivement.');
   });
 
+  $('[data-mail-flag]', reader).addEventListener('click', () => toggleFlag(current));
   tile.addEventListener('click', (e) => {
+    const flag = e.target.closest('[data-flag]');
+    if (flag && !selecting()) return toggleFlag(Number(flag.dataset.flag));
     const row = e.target.closest('[data-mail]');
     if (!row) return;
     if (selecting()) togglePick(Number(row.dataset.mail), e.shiftKey);
@@ -1230,9 +1295,12 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
       h('span.spacer'),
       ...(box === 'trash'
         ? [act('Restaurer', 'restore', () => bulk('restore')), act('Supprimer', 'trash', () => bulk('destroy'), 'btn--danger-soft')]
+        : box === 'drafts'
+        ? [act('Supprimer', 'trash', () => bulk('destroy'), 'btn--danger-soft')]
         : [
             act('Lu', 'eye', () => bulk('read')),
             act('Non lu', 'eyeOff', () => bulk('unread')),
+            n && pickedMails().every((m) => m.flagged) ? act('Sans drapeau', 'flag', () => bulk('unflag')) : act('Drapeau', 'flag', () => bulk('flag')),
             act('Étiquettes', 'tag', () => openTags(pickedMails())),
             act('Corbeille', 'trash', () => bulk('trash'), 'btn--danger-soft'),
           ]),
@@ -1297,14 +1365,19 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
     if (kind === 'destroy' && !confirm(`Supprimer définitivement ${list.length} mail${list.length > 1 ? 's' : ''} ? Ils ne pourront pas être récupérés.`)) return;
     tools.classList.add('is-busy');
     try {
-      if (kind === 'read' || kind === 'unread') {
+      if (kind === 'flag' || kind === 'unflag') {
+        await mail.setFlagged(list, kind === 'flag');
+        list.forEach((m) => (m.flagged = kind === 'flag'));
+        redraw();
+        toast(`${list.length} mail${list.length > 1 ? 's' : ''} ${kind === 'flag' ? 'avec' : 'sans'} drapeau.`, 'check');
+      } else if (kind === 'read' || kind === 'unread') {
         await mail.setSeen(list, kind === 'read');
         let delta = 0;
         list.forEach((m) => {
           if (m.unread === (kind === 'read')) delta += kind === 'read' ? -1 : 1;
           m.unread = kind === 'unread';
         });
-        if (box === 'inbox') setUnread(unread + delta);
+        if (box === 'inbox' || box === 'flagged') setUnread(unread + delta);
         redraw();
         toast(`${list.length} mail${list.length > 1 ? 's' : ''} marqué${list.length > 1 ? 's' : ''} comme ${kind === 'read' ? 'lu' : 'non lu'}${list.length > 1 ? 's' : ''}.`, 'check');
       } else {
@@ -1312,7 +1385,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
         if (kind === 'restore') await mail.moveTo(list, 'inbox');
         if (kind === 'destroy') await mail.destroy(list);
         const gone = new Set(list.map((m) => m.id));
-        if (box === 'inbox') setUnread(unread - list.filter((m) => m.unread).length);
+        if (box === 'inbox' || box === 'flagged') setUnread(unread - list.filter((m) => m.unread).length);
         mails = mails.filter((m) => !gone.has(m.id));
         ids = ids.filter((id) => !gone.has(id));
         redraw();
@@ -1369,6 +1442,8 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, lo
     close,
     isOpen: () => !reader.hidden || expanded(),
     unread: () => unread,
+    /** Brouillons enregistrés ou supprimés depuis l'éditeur : la liste « Brouillons » ouverte se relit. */
+    refreshDrafts: () => box === 'drafts' && load(),
     /** Après l'ajout d'une règle : l'appliquer aux mails déjà affichés. */
     async applyRulesNow() {
       if (box !== 'inbox' || !mails.length) return;
