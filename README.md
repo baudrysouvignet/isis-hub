@@ -29,14 +29,14 @@ navigateur ──TLS de bout en bout (clés dans la page)───────�
 
 | Le relais voit | Le relais ne voit pas | Le relais ne peut pas |
 | --- | --- | --- |
-| l'adresse IP du visiteur, le portail contacté, l'heure, le volume | mot de passe, cookies, mails, cours, emploi du temps | se faire passer pour un portail (la page vérifie le certificat), joindre autre chose que les 5 portails (liste compilée dans le binaire), garder une trace (aucun journal) |
+| l'adresse IP du visiteur, le portail contacté, l'heure, le volume | mot de passe, cookies, mails, cours, emploi du temps | se faire passer pour un portail (la page vérifie le certificat), joindre autre chose que les 6 portails (liste compilée dans le binaire), garder une trace (aucun journal) |
 
 Les autres verrous :
 
 - **Politique de sécurité stricte** (en-tête HTTP) : la page ne charge que ses propres fichiers, ne
   se connecte qu'à elle-même, n'exécute ni code en ligne ni `eval`, et ne peut pas être affichée dans
   un cadre. Trusted Types activé.
-- **Double liste de destinations** : le client de la page refuse tout hôte hors des 5 portails ; le
+- **Double liste de destinations** : le client de la page refuse tout hôte hors des 6 portails ; le
   relais aussi, indépendamment, et seulement vers des adresses IP publiques sur le port 443.
 - **Cookies cloisonnés** : chacun ne repart que vers le portail qui l'a posé ; les en-têtes propres à
   un portail (clé d'API de la messagerie) ne suivent pas une redirection.

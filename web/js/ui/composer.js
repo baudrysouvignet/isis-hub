@@ -9,6 +9,8 @@ import { normalize } from '../portals/match.js';
 import { parseAddresses, looksLikeList } from '../core/addrlist.js';
 import { modal } from './layout.js';
 import * as MP from '../core/mailprefs.js';
+import { createMeeting } from '../portals/bbb.js';
+import { meetingBlock, meetingWhen, withMeeting } from '../core/meeting.js';
 
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
 const initials = (name) =>
@@ -37,6 +39,12 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   const error = $('[data-cmp-error]', comp);
   const sendBtn = $('[data-cmp-send]', comp);
   const boxes = { to: $('[data-recips="to"]', comp), cc: $('[data-recips="cc"]', comp), bcc: $('[data-recips="bcc"]', comp) };
+  // Téléphone : « À » partage sa ligne avec Annuaire, Cc et Cci ; une aide plus courte, jamais coupée.
+  const phoneMQ = matchMedia('(max-width: 759.98px)');
+  const toInput = $('[data-recip-input]', boxes.to);
+  const fitPlaceholder = () => (toInput.placeholder = phoneMQ.matches ? 'Nom ou adresse' : 'Nom, service ou adresse');
+  phoneMQ.addEventListener('change', fitPlaceholder);
+  fitPlaceholder();
 
   let files = []; // { name, type, size, bytes?, source? }
   let context = {}; // { inReplyTo, references, quoted, forwardOf }
@@ -521,6 +529,79 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   $('[data-sig-insert]', sigDialog).addEventListener('click', () => {
     putInMessage(sigText.value);
     sigSheet.close();
+  });
+
+  // ------------------------------------------------------------ réunion en visio
+  // Bouton « Réunion » : une salle sur la visio de l'université (portals/bbb.js), et son bloc dans le
+  // message (core/meeting.js), qui part aussi en carte « Rejoindre la réunion » (version HTML).
+
+  const meetDialog = $('[data-meet-sheet]');
+  const meetForm = $('[data-meet-form]', meetDialog);
+  const meetError = $('[data-meet-error]', meetDialog);
+  const meetBtn = $('[data-meet-create]', meetDialog);
+  const field = (name) => meetForm.elements.namedItem(name);
+  const meetSheet = modal(meetDialog, {
+    onOpen() {
+      // Par défaut : la prochaine demi-heure, pour une heure ; après 19 h, demain à 10 h.
+      const now = D.paris(new Date()).minutes;
+      let day = D.todayKey();
+      let start = Math.ceil((now + 15) / 30) * 30;
+      if (start > 19 * 60) {
+        day = D.addDays(day, 1);
+        start = 10 * 60;
+      }
+      const end = Math.min(start + 60, 23 * 60 + 55);
+      field('title').value = subject.value.replace(/^((re|tr|fwd?)\s*:\s*)+/i, '').trim().slice(0, 80) || 'Réunion';
+      field('day').value = day;
+      field('day').min = D.todayKey();
+      field('start').value = D.hhmm(start);
+      field('end').value = D.hhmm(end);
+      meetError.hidden = true;
+      setTimeout(() => field('title').select(), 60);
+    },
+  });
+  $('[data-cmp-meet]', comp).addEventListener('click', () => meetSheet.open());
+  // L'heure de fin suit celle du début (même durée), comme dans un agenda.
+  let meetLength = 60;
+  const minutesOf = (v) => (/^\d{2}:\d{2}$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : null);
+  field('start').addEventListener('focus', () => {
+    const a = minutesOf(field('start').value);
+    const b = minutesOf(field('end').value);
+    if (a !== null && b !== null && b > a) meetLength = b - a;
+  });
+  field('start').addEventListener('change', () => {
+    const a = minutesOf(field('start').value);
+    if (a !== null) field('end').value = D.hhmm(Math.min(a + meetLength, 23 * 60 + 55));
+  });
+  meetForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = field('title').value.replace(/\s+/g, ' ').trim();
+    const day = field('day').value;
+    const start = field('start').value;
+    const end = field('end').value;
+    const fail = (msg) => {
+      meetError.textContent = msg;
+      meetError.hidden = false;
+    };
+    if (title.length < 2) return fail('Donne un titre à la réunion.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < D.todayKey()) return fail('Choisis un jour à venir.');
+    if (minutesOf(start) === null || minutesOf(end) === null || minutesOf(end) <= minutesOf(start)) return fail('L’heure de fin doit suivre celle du début.');
+    meetError.hidden = true;
+    meetBtn.disabled = true;
+    meetBtn.textContent = 'Création de la salle…';
+    try {
+      const [, m, d] = day.split('-');
+      const room = await createMeeting(`${title} · ${d}/${m}`);
+      const block = meetingBlock({ title, when: meetingWhen(day, start, end), url: room.url });
+      text.value = withMeeting(text.value, block, MP.signature().text);
+      meetSheet.close();
+      toast('Réunion ajoutée à ton message : la salle est prête sur la visio de l’université.', 'check');
+    } catch (err) {
+      fail(err.message || 'La visio de l’université ne répond pas, réessaie dans un instant.');
+    } finally {
+      meetBtn.disabled = false;
+      meetBtn.textContent = 'Créer la réunion';
+    }
   });
 
   // ------------------------------------------------------------ envoi

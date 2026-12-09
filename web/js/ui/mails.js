@@ -7,6 +7,7 @@ import * as D from '../core/dates.js';
 import * as mail from '../portals/mail.js';
 import * as MP from '../core/mailprefs.js';
 import { sanitizeMail, textToFragment } from '../portals/sanitize.js';
+import { showImages, hideImages, imagesAllowed, rememberImages } from '../portals/mailimages.js';
 import { NotSignedIn } from '../portals/config.js';
 import { modal } from './layout.js';
 import { createAttachmentViewer, viewable, kb } from './attachments.js';
@@ -31,6 +32,16 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   const live = $('[data-mail-live]', tile);
   const reader = $('[data-reader]');
   const badges = () => [$('[data-unread-count]', tile)];
+  // Actions du mail ouvert : sur téléphone, en barre fixe en bas, sous le pouce (comme Mail d'iOS),
+  // même au bout d'un long mail ; ailleurs, sous l'en-tête du mail, sur une seule ligne.
+  const phoneMQ = matchMedia('(max-width: 759.98px)');
+  const readerActions = $('[data-reader-actions]', reader);
+  const placeActions = () => {
+    if (phoneMQ.matches) $('[data-reader-dock]', reader).append(readerActions);
+    else $('[data-reader-tags]', reader).before(readerActions);
+  };
+  phoneMQ.addEventListener('change', placeActions);
+  placeActions();
   const dockLabel = $('[data-dock-mail]');
   const viewer = createAttachmentViewer();
 
@@ -153,14 +164,29 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
         },
         label,
       );
-    filters.replaceChildren(
+    // Dossiers : une icône (son nom en infobulle), le nom de celui qui est ouvert ; tous les noms dès
+    // que la tuile est assez large (app.css, @container mf).
+    const folder = (key, ic, name, short = name, extra = '') =>
+      pill(key, [icon(ic, 'ic ic--xs'), h('span.mf-l', { text: short })], `mfilter--box ${extra}`.trim(), name);
+    const scope = h(
+      'div.mf-scope',
+      {},
       pill('all', 'Tous'),
       ...MP.tags().map((t) => pill(t.id, h('span', {}, h('i.mdot', { class: `mtag--${t.color}` }), t.name))),
-      pill('sent', h('span', {}, icon('send', 'ic ic--xs'), 'Envoyés'), 'mfilter--sent'),
-      pill('drafts', h('span', {}, icon('pen', 'ic ic--xs'), 'Brouillons')),
-      pill('trash', h('span', {}, icon('trash', 'ic ic--xs'), 'Corbeille')),
-      pill('flagged', icon('flag', 'ic ic--xs'), 'mfilter--icon', 'Avec drapeau'),
     );
+    filters.replaceChildren(
+      scope,
+      h(
+        'div.mf-boxes',
+        {},
+        folder('sent', 'send', 'Envoyés'),
+        folder('drafts', 'pen', 'Brouillons'),
+        folder('trash', 'trash', 'Corbeille'),
+        folder('flagged', 'flag', 'Avec drapeau', 'Drapeau', 'mfilter--icon'),
+      ),
+    );
+    // Étiquettes trop nombreuses : un fondu dit qu'il y en a d'autres à faire défiler.
+    requestAnimationFrame(() => scope.classList.toggle('is-cut', scope.scrollWidth > scope.clientWidth + 1));
   }
 
   /** Changement de boîte : le mail ouvert à côté de la liste est refermé (ses actions viseraient la nouvelle liste). */
@@ -243,8 +269,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     const m = mails[current];
     const b = $('[data-mail-flag]', reader);
     if (!b || !m) return;
-    b.setAttribute('aria-pressed', String(Boolean(m.flagged)));
-    $('span', b).textContent = m.flagged ? 'Drapeau posé' : 'Drapeau';
+    b.setAttribute('aria-pressed', String(Boolean(m.flagged))); // posé : drapeau plein, rouge
     b.title = flagText(m);
   }
   async function toggleFlag(i) {
@@ -887,24 +912,43 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   }
 
   /** « À : » : jusqu'à 4 personnes en entier ; au-delà les 3 premières, puis « et N autres ». */
+  // Destinataires : leurs noms seulement, « moi » pour le compte connecté (l'adresse de chacun en
+  // infobulle) ; « et N autres » ou « détails » déplie la liste complète, avec les adresses.
+  let myAddress = '';
+  const isMe = (p) => Boolean(myAddress) && (p.address || '').toLowerCase() === myAddress;
+  const nameOf = (p) => (isMe(p) ? 'moi' : p.name || p.address);
+  const fullOf = (p) => (isMe(p) ? `moi <${p.address}>` : who(p));
   function showRecipients(target, people) {
+    target.title = people.map(who).join(', ');
     if (!people.length) return void (target.textContent = '—');
-    const all = people.map(who).join(', ');
-    if (people.length <= 4) return void (target.textContent = all);
+    const named = people.some((p) => p.name && p.address && p.name !== p.address);
+    const many = people.length > 4;
+    if (!many && !named) return void (target.textContent = people.map(nameOf).join(', '));
     const more = h('button.reader-to-more', { type: 'button', attrs: { 'aria-expanded': 'false' } });
     const short = () => {
-      more.textContent = `et ${people.length - 3} autres`;
+      more.textContent = many ? `et ${people.length - 3} autres` : 'détails';
       more.setAttribute('aria-expanded', 'false');
-      target.replaceChildren(`${people.slice(0, 3).map(who).join(', ')} `, more);
+      more.setAttribute('aria-label', many ? `Voir les ${people.length} destinataires et leurs adresses` : 'Voir les adresses');
+      target.replaceChildren(`${(many ? people.slice(0, 3) : people).map(nameOf).join(', ')} `, more);
     };
     more.addEventListener('click', () => {
       if (more.getAttribute('aria-expanded') === 'true') return short();
       more.textContent = 'réduire';
       more.setAttribute('aria-expanded', 'true');
-      target.replaceChildren(`${all} `, more);
+      more.removeAttribute('aria-label');
+      target.replaceChildren(`${people.map(fullOf).join(', ')} `, more);
     });
     short();
   }
+
+  /** « Mer. 9 déc. à 21:12 » (l'année seulement si ce n'est pas celle-ci) ; la date entière en infobulle. */
+  const readerWhen = (date) => {
+    const d = new Date(date);
+    const sameYear = d.getFullYear() === new Date().getFullYear();
+    const day = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: D.TZ }).format(d);
+    const time = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: D.TZ }).format(d);
+    return `${day.charAt(0).toUpperCase()}${day.slice(1)} à ${time}`;
+  };
 
   async function fill(i) {
     const m = mails[i];
@@ -912,13 +956,24 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     const set = (k, v) => ($(`[data-r="${k}"]`, reader).textContent = v);
     set('subject', m.subject);
     set('name', m.from.name || m.from.address);
-    set('email', m.from.address && m.from.name ? `<${m.from.address}>` : '');
+    // L'adresse de l'expéditeur reste en vue, sur sa ligne : c'est elle qui dit d'où vient le mail.
+    set('email', m.from.address && m.from.name && m.from.name !== m.from.address ? m.from.address : '');
     showRecipients($('[data-r="to"]', reader), [...m.to, ...m.cc]);
+    if (!myAddress) {
+      mail
+        .me()
+        .then((me) => {
+          myAddress = (me.address || '').toLowerCase();
+          if (myAddress && current === i) showRecipients($('[data-r="to"]', reader), [...m.to, ...m.cc]);
+        })
+        .catch(() => {});
+    }
     // Copie cachée : connue seulement de l'expéditeur (messages envoyés).
     const bccRow = $('[data-r-bcc-row]', reader);
     bccRow.hidden = !m.bcc?.length;
     if (m.bcc?.length) showRecipients($('[data-r="bcc"]', reader), m.bcc);
-    set('date', D.fullDate(m.date));
+    set('date', readerWhen(m.date));
+    $('[data-r="date"]', reader).title = D.fullDate(m.date);
     const av = $('[data-r="avatar"]', reader);
     av.textContent = initials(m.from.name || m.from.address || '?');
     av.className = `avatar ${avatarClass(m.from.address || m.from.name || '?')}`;
@@ -929,6 +984,8 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     $('.reader-scroll', reader).scrollTop = 0;
 
     const target = $('[data-r="body"]', reader);
+    releaseImages?.(); // images du mail d'avant : libérées
+    releaseImages = null;
     target.replaceChildren(h('div.reader-loading', {}, h('span.spinner'), 'Ouverture du mail…'));
     currentText = m.preview;
     currentFiles = [];
@@ -938,21 +995,17 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       const content = await mail.fetchBody(m);
       if (current !== i) return;
       const out = [];
+      let view = null;
       if (content.kind === 'html') {
-        const { fragment, blockedImages } = sanitizeMail(content.content);
-        if (blockedImages) {
-          out.push(
-            h('p.reader-note', {}, icon('image', 'ic ic--sm'), `${blockedImages} image${blockedImages > 1 ? 's' : ''} non chargée${blockedImages > 1 ? 's' : ''} : elles préviendraient l’expéditeur de ta lecture. `,
-              h('a', { href: m.url, target: '_blank', rel: 'noopener', text: 'Voir dans la messagerie' })),
-          );
-        }
-        out.push(h('div.reader-html', {}, fragment));
+        view = htmlView(m, content.content, () => current === i);
+        out.push(...view.nodes);
       } else out.push(h('div.reader-plain', {}, textToFragment(content.content)));
       currentText = content.kind === 'html' ? null : content.content;
       currentFiles = content.attachments;
       if (content.attachments.length) out.push(filesEl(m, content.attachments));
       target.replaceChildren(...out);
       if (currentText === null) currentText = $('.reader-html', target)?.innerText ?? m.preview;
+      view?.restore(); // images : « toujours pour ce mail »
     } catch (error) {
       if (current !== i) return;
       if (error instanceof NotSignedIn) {
@@ -965,6 +1018,50 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
         h('p.reader-note', {}, icon('alert', 'ic ic--sm'), `Contenu complet indisponible (${error.message}). `, h('a', { href: m.url, target: '_blank', rel: 'noopener', text: 'Ouvrir dans la messagerie' })),
       );
     }
+  }
+
+  // Images d'un mail : jamais chargées d'office (elles préviendraient l'expéditeur de ta lecture).
+  // « Afficher les images » les montre toutes, et ce mail les montrera toujours sur cet appareil
+  // (portals/mailimages.js).
+  let releaseImages = null;
+  function htmlView(m, source, stillHere) {
+    const { fragment, blockedImages: count } = sanitizeMail(source);
+    const html = h('div.reader-html', {}, fragment);
+    if (!count) return { nodes: [html], restore: () => {} };
+    const note = h('p.reader-note.reader-note--mail', { attrs: { 'aria-live': 'polite' } });
+    const btn = (text, click) => h('button.reader-note-btn', { type: 'button', text, on: { click } });
+    const one = count === 1;
+    const idle = () =>
+      note.replaceChildren(
+        icon('image', 'ic ic--sm'),
+        h('span', { text: `${one ? 'Une image non chargée : elle préviendrait' : `${count} images non chargées : elles préviendraient`} l’expéditeur de ta lecture.` }),
+        btn(one ? 'Afficher l’image' : 'Afficher les images', () => {
+          rememberImages(m, true);
+          load();
+        }),
+      );
+    async function load() {
+      note.replaceChildren(icon('image', 'ic ic--sm'), h('span', { text: 'Chargement des images…' }));
+      const res = await showImages(html, m);
+      if (!stillHere()) return res.release();
+      releaseImages?.();
+      releaseImages = res.release;
+      const said = res.failed
+        ? `${res.shown} image${res.shown > 1 ? 's' : ''} affichée${res.shown > 1 ? 's' : ''}, ${res.failed} indisponible${res.failed > 1 ? 's' : ''}.`
+        : 'Images affichées, et toujours pour ce mail.';
+      note.replaceChildren(
+        icon('image', 'ic ic--sm'),
+        h('span', { text: `${said} Celles d’internet passent par le serveur du Hub : l’expéditeur ne voit pas ton adresse IP.` }),
+        btn('Masquer les images', () => {
+          rememberImages(m, false);
+          hideImages(html, releaseImages);
+          releaseImages = null;
+          idle();
+        }),
+      );
+    }
+    idle();
+    return { nodes: [note, html], restore: () => imagesAllowed(m) && load() };
   }
 
   // --------------------------------------------- messagerie plein écran (maquette v7)

@@ -10,6 +10,7 @@ import { http, jar, ready } from './net/engine.js';
 import { useTransport } from './net/http.js';
 import { loadClasses, classOf, isComplete, choiceLabel } from './portals/classes.js';
 import { casLogin, casLogout, hasCasSession, adminTicket } from './portals/cas.js';
+import { forgetVisio } from './portals/bbb.js';
 import * as moodle from './portals/moodle.js';
 import * as mail from './portals/mail.js';
 import { createMatcher } from './portals/match.js';
@@ -707,6 +708,7 @@ function sessionLost() {
   moodle.reset();
   moodleView?.reset();
   mail.reset();
+  forgetVisio();
   matcher.clear();
   schedule.rerender();
   renderHeader();
@@ -745,6 +747,7 @@ async function logout() {
   moodle.reset();
   moodleView?.reset();
   mail.reset();
+  forgetVisio();
   matcher.clear();
   schedule?.rerender();
   state.signedIn = false;

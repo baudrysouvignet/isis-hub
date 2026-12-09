@@ -503,7 +503,9 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
   margin: -4px 0 14px;
 }
 .edt-date h3 { font: 700 26px/1.1 var(--font); letter-spacing: -.025em; }
-.edt-date span { font: 550 13.5px/1 var(--font); color: var(--text-3); }
+/* La ligne grise seulement (« demain · semaine 50 », « 7 – 11 décembre ») : le jour, découpé en forme
+   longue et courte (.d-l, .d-s), reste en grand comme « Semaine 50 ». */
+.edt-date > span { font: 550 13.5px/1 var(--font); color: var(--text-3); }
 .edt-date .when-week { display: none; }
 .tile--edt[data-view="week"] .edt-date .when-day { display: none; }
 .tile--edt[data-view="week"] .edt-date .when-week { display: inline; }
@@ -837,14 +839,17 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
 .reader-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; }
 .reader-body { max-width: 760px; margin: 0 auto; padding: 36px 32px 64px; }
 .reader-subject { font: 700 28px/1.2 var(--font); letter-spacing: -.025em; margin-bottom: 22px; }
+/* En-tête du mail (4.3.2) : le nom en gras et la date courte sur la même ligne ; l'adresse de
+   l'expéditeur dessous, en petit (elle dit d'où vient le mail) ; les destinataires par leur nom. */
 .reader-meta {
-  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 14px; row-gap: 2px; align-items: center;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 14px; row-gap: 2px; align-items: baseline;
   padding-bottom: 20px; margin-bottom: 26px; border-bottom: 1px solid var(--line);
 }
-.reader-meta .avatar { width: 44px; height: 44px; font-size: 14px; grid-row: span 2; }
-.reader-from { font: 650 15px/1.3 var(--font); }
-.reader-from span { font-weight: 450; color: var(--text-3); }
-.reader-to { font: 500 13px/1.4 var(--font); color: var(--text-2); grid-column: 2; }
+.reader-meta .avatar { width: 44px; height: 44px; font-size: 14px; grid-row: 1 / span 3; align-self: start; }
+.reader-from { grid-column: 2; grid-row: 1; min-width: 0; font: 650 15px/1.3 var(--font); overflow-wrap: anywhere; }
+.reader-addr { grid-column: 2 / -1; min-width: 0; font: 450 12.5px/1.35 var(--font); color: var(--text-3); overflow-wrap: anywhere; }
+.reader-addr:empty { display: none; }
+.reader-to { font: 500 13px/1.4 var(--font); color: var(--text-2); grid-column: 2 / -1; margin-top: 2px; }
 .reader-date { grid-column: 3; grid-row: 1; font: 500 13px/1.3 var(--font); color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .reader-text { display: grid; gap: 14px; font: 400 15.5px/1.68 var(--font); color: var(--text); }
 .reader-anim > * { animation: rise .5s var(--ease) both; }
@@ -1337,9 +1342,9 @@ html.is-modal { overflow: hidden; }
   .reader-bar { height: 56px; padding: 0 6px; }
   .reader-body { padding: 24px 18px 48px; }
   .reader-subject { font-size: 22px; }
-  .reader-meta { grid-template-columns: 40px minmax(0, 1fr); }
+  .reader-meta { grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: 12px; }
   .reader-meta .avatar { width: 40px; height: 40px; }
-  .reader-date { grid-column: 2; grid-row: auto; }
+  .reader-date { font-size: 12px; }
   .reader-bar .btn .label-md { display: none; }
 
   .dock {
@@ -1736,8 +1741,41 @@ html.is-modal { overflow: hidden; }
   .tile--mail.is-searching .mail-showmore { display: none; }
 }
 
-.reader-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: -10px 0 26px; }
+/* Actions du mail ouvert (4.3.2) : une seule ligne. Répondre, Répondre à tous, Transférer avec leur
+   nom ; Étiquettes, Drapeau, Supprimer en icônes, à droite (nom en infobulle et pour les lecteurs
+   d'écran). Téléphone : barre fixe en bas du mail, sous le pouce (mails.js la place dans .reader-dock). */
+.reader-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -10px 0 26px; }
 .reader-actions .ic { color: var(--brand); }
+.ra-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ra-group--more { margin-left: auto; }
+.ra-short { display: none; }
+.ra--icon { width: 34px; padding: 0; }
+.ra--icon .ra-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ra.btn--danger-soft .ic { color: var(--err); }
+.reader-dock { display: none; }
+@media (max-width: 759.98px) {
+  .reader-dock {
+    display: block; flex: none; border-top: 1px solid var(--line); background: var(--surface);
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+  }
+  .reader-dock .reader-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin: 0; }
+  .reader-dock .ra-group { display: contents; }
+  .reader-dock .ra {
+    flex-direction: column; gap: 4px; width: auto; min-width: 0; height: 54px; padding: 4px 2px;
+    border: 0; border-radius: 12px; background: transparent; box-shadow: none;
+    font: 600 10.5px/1.1 var(--font); color: var(--text-2);
+  }
+  .reader-dock .ra .ic { width: 21px; height: 21px; }
+  .reader-dock .ra:active { background: var(--sunken); }
+  .reader-dock .ra-l { position: static; width: auto; height: auto; max-width: 100%; overflow: hidden; clip-path: none; text-overflow: ellipsis; white-space: nowrap; }
+  .reader-dock .ra-long { display: none; }
+  .reader-dock .ra-short { display: inline; }
+  .reader-dock .reader-flag[aria-pressed="true"] { color: var(--err); }
+  .reader-dock .reader-flag[aria-pressed="true"] .ic { color: var(--err); }
+}
+@media (max-width: 349.98px) {
+  .reader-dock .ra { font-size: 9.5px; } /* 320 px : six cases de 52 px, les noms tiennent */
+}
 
 /* Écrire un message */
 .composer .reader-bar { gap: 10px; }

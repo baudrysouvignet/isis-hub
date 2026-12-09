@@ -18,6 +18,25 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.2',
+    date: '2026-12-09',
+    title: 'Réunion en visio dans un mail, images des mails, mails plus nets sur téléphone',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      '« + » puis « Réunion en visio » dans un mail : une salle sur la visio de l’université, et une carte « Rejoindre la réunion ».',
+      '« Afficher les images » : les images d’un mail, à ta demande seulement.',
+      'Mails plus nets sur téléphone, et le jour en grand dans l’emploi du temps.',
+    ],
+    details: [
+      'Réunion en visio : « + » à côté de « Joindre » dans l’éditeur, puis « Réunion en visio ». Tu choisis un titre, le jour et l’heure ; le Hub crée une salle sur la visio de l’université (bbb.univ-jfc.fr) avec ton compte, sans mot de passe à retaper, et ajoute au message un bloc avec le lien, au-dessus de ta signature. Une salle par réunion ; le premier arrivé lance la réunion, personne n’attend que tu ouvres la salle.',
+      'Le mail part avec une carte « Rejoindre la réunion » (titre, jour, heure, bouton), lue par Outlook comme par les webmails, et le même texte pour les messageries sans mise en forme. Les autres messages partent toujours en texte seul.',
+      'Images des mails : jamais chargées d’office, elles préviendraient l’expéditeur de ta lecture. « Afficher les images » les montre toutes : celles jointes au mail sont lues dans ta messagerie, celles d’internet passent par le serveur du Hub, qui les va chercher pour toi sans rien garder (l’expéditeur ne voit pas ton adresse IP). Le mail s’en souvient sur cet appareil ; « Masquer les images » revient en arrière.',
+      'Mails, plus nets sur téléphone : en écrivant, « Joindre » reste en vue et « + » rassemble la réunion en visio et la signature ; « Supprimer » passe en bas, avec le brouillon, loin d’« Envoyer ». Un mail ouvert garde ses actions en bas de l’écran, sous le pouce, même au bout d’un long mail ; sur ordinateur, elles tiennent sur une ligne. Les dossiers (Envoyés, Brouillons, Corbeille, Drapeau) deviennent des icônes, celui qui est ouvert avec son nom.',
+      'Un mail ouvert, plus lisible : le nom et la date courte (« Mer. 9 déc. à 21:12 ») sur une ligne, l’adresse de l’expéditeur juste dessous ; les destinataires par leur nom, « moi » pour toi, leurs adresses sur « détails » ou « et 4 autres ».',
+      'Emploi du temps : en vue jour, le jour s’affiche en grand, comme la semaine en vue semaine ; la semaine n’est plus répétée à côté du titre.',
+    ],
+  },
+  {
     version: '4.3.1',
     date: '2026-12-08',
     title: 'Signature, semestre en cours et Espace BDE',

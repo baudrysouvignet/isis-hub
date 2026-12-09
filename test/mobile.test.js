@@ -29,7 +29,7 @@ test('rien à l’écran : la carte seule, sans les heures ni défilement, parto
 
 test('téléphone, emploi du temps épuré : en-tête sur une ligne, glisser pour naviguer', () => {
   const js = read('js/ui/schedule.js');
-  assert.match(phoneRules, /\.tile--edt \[data-week-chip\], \.tile--edt \.chip\.sync, \.tile--edt \.edt-tools \{ display: none; \}/, 'ni semaine, ni état, ni flèches, ni iCal');
+  assert.match(phoneRules, /\.tile--edt \.chip\.sync, \.tile--edt \.edt-tools \{ display: none; \}/, 'ni état, ni flèches, ni iCal');
   assert.match(phoneRules, /\.tile--edt > \.edt-date \{[^}]*grid-column: 2/, 'la date à droite du titre');
   assert.match(phoneRules, /\.tile--edt \.sem-s, \.tile--edt \.d-s \{ display: inline; \}/, '« Mer. 30 sept. » et « S50 » sur téléphone');
   assert.match(css, /\.sem-s, \.d-s \{ display: none; \}/, 'forme longue ailleurs');
@@ -58,4 +58,13 @@ test('téléphone, Moodle : la taille de l’ordinateur, la liste défile dans l
   assert.match(read('assets/hub.css'), /\.bento \{[^}]*grid-auto-rows: 64px;[^}]*gap: 16px;/, 'rangées de l’ordinateur : 64 px, 16 px entre deux');
   assert.match(css, /@container moodle \(max-width: 620px\) \{\s*\.tile--moodle \.moodle-layout \{[^}]*overflow-y: auto/, 'la liste défile dans la tuile');
   assert.doesNotMatch(read('js/ui/moodle.js'), /progressive|paging/, 'plus de liste par morceaux');
+});
+
+test('emploi du temps : le jour en grand comme la semaine, la semaine dite une seule fois', () => {
+  const hub = read('assets/hub.css');
+  assert.match(hub, /\.edt-date h3 \{ font: 700 26px/, 'titre en grand');
+  assert.match(hub, /\.edt-date > span \{ font: 550 13\.5px/, 'seule la ligne grise est petite (le jour, découpé en .d-l/.d-s, reste en grand)');
+  assert.doesNotMatch(hub, /\.edt-date span \{/, 'aucune règle qui rapetisse les morceaux du titre');
+  assert.doesNotMatch(read('index.html'), /data-week-chip/, 'plus de « S50 » à côté de « Emploi du temps » : la date le dit déjà');
+  assert.match(read('js/ui/schedule.js'), /h\('span\.sem-l', \{ text: 'semaine ' \}\)/, '« demain · semaine 50 » sous le jour');
 });

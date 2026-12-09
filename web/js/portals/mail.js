@@ -8,6 +8,7 @@ import { HOSTS, NotSignedIn, PortalDown, notSignedInOrDown } from './config.js';
 import { http } from '../net/http.js';
 import { casSessionAlive } from './cas.js';
 import { isPersonalAddress } from '../core/addrlist.js';
+import { mailHtml } from '../core/meeting.js';
 import { parse } from './sanitize.js';
 
 const lost = (detail) => notSignedInOrDown('messagerie', detail, casSessionAlive);
@@ -220,7 +221,17 @@ export function pickParts(structure) {
   const attachments = parts
     .filter((p) => isAttachment(p) && !/^multipart\//.test(p.mime ?? ''))
     .map((p) => ({ name: p.fileName || 'pièce jointe', size: p.size ?? 0, mime: p.mime, part: p }));
-  return { body: html ?? text ?? null, attachments };
+  return { body: html ?? text ?? null, text: text ?? null, attachments };
+}
+
+/**
+ * Image intégrée au mail (« cid: » de son HTML : logo d'une signature, capture collée) : sa partie,
+ * lue ensuite dans la messagerie par le tunnel chiffré comme une pièce jointe. Images seulement.
+ */
+export function inlinePart(structure, cid) {
+  const want = String(cid ?? '').replace(/^<|>$/g, '').trim().toLowerCase();
+  if (!want) return null;
+  return [...walk(structure)].find((p) => /^image\//i.test(p.mime ?? '') && String(p.contentId ?? '').replace(/^<|>$/g, '').trim().toLowerCase() === want) ?? null;
 }
 
 function decodeBytes(bytes, charset) {
@@ -231,10 +242,15 @@ function decodeBytes(bytes, charset) {
   }
 }
 
-/** Contenu du mail : { kind: 'html'|'text', content, attachments }. */
-export async function fetchBody(mail) {
+/**
+ * Contenu du mail : { kind: 'html'|'text', content, attachments }. `plain` : le texte brut de
+ * préférence (brouillon repris : sa version texte est celle qu'on a écrite).
+ */
+export async function fetchBody(mail, { plain = false } = {}) {
   const uid = mail.folder ?? (await inboxUid());
-  const { body, attachments } = pickParts(mail.structure);
+  const parts = pickParts(mail.structure);
+  const { attachments } = parts;
+  const body = plain ? (parts.text ?? parts.body) : parts.body;
   if (!body) return { kind: 'text', content: mail.preview, attachments };
   const query = new URLSearchParams({ mime: body.mime });
   if (body.encoding) query.set('encoding', body.encoding);
@@ -447,14 +463,25 @@ export async function partBytes(mail, part) {
 export const attachmentParts = (structure) =>
   [...walk(structure)].filter((p) => isAttachment(p) && !/^multipart\//.test(p.mime ?? ''));
 
-/** Corps d'un message déposé dans un dossier : le texte, puis les pièces jointes. */
+/**
+ * Corps d'un message déposé dans un dossier : le texte, puis les pièces jointes. Un message avec une
+ * réunion en visio part aussi en HTML (carte « Rejoindre la réunion », voir core/meeting.js), le texte
+ * restant la version lue par les messageries sans HTML.
+ */
 async function structureIn(folder, text, files) {
-  const textPart = {
+  const plain = {
     mime: 'text/plain',
     charset: 'utf-8',
     encoding: 'quoted-printable',
     address: await upload(folder, new TextEncoder().encode(text)),
   };
+  const html = mailHtml(text);
+  const textPart = html
+    ? {
+        mime: 'multipart/alternative',
+        children: [plain, { mime: 'text/html', charset: 'utf-8', encoding: 'quoted-printable', address: await upload(folder, new TextEncoder().encode(html)) }],
+      }
+    : plain;
   const attachments = [];
   for (const f of files) {
     attachments.push({
@@ -685,7 +712,7 @@ export async function deleteDraft(draft, { toTrash = false } = {}) {
  * webmail devient du texte (html : true, l'éditeur le signale).
  */
 export async function draftText(mail) {
-  const body = await fetchBody(mail);
+  const body = await fetchBody(mail, { plain: true });
   if (body.kind !== 'html') return { text: body.content, html: false };
   const doc = parse(body.content);
   doc.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));

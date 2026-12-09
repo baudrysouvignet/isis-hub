@@ -342,7 +342,6 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     );
     $('[data-week-title]', tile).textContent = `Semaine ${wn}`;
     $('[data-week-range]', tile).textContent = D.weekRange(monday);
-    $('[data-week-chip]', tile).textContent = `S${wn}`;
     // Le bouton de retour dit où il mène : aujourd'hui, demain (dès 19 h) ou lundi (week-end).
     const hk = homeKey();
     $('[data-nav="0"]', tile).textContent = hk === today ? 'Aujourd’hui' : hk === D.addDays(today, 1) ? 'Demain' : 'Lundi';

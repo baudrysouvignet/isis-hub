@@ -73,10 +73,9 @@ button.class-chip:hover { background: var(--hover); }
     .tile--edt { column-gap: 6px; }
   }
 
-  /* Emploi du temps, plus épuré : le titre et son icône comme les autres tuiles, sans la semaine
-     (la date la dit déjà), l'état de lecture, les flèches ni l'abonnement iCal : on change de jour
-     (et de semaine) en glissant. */
-  .tile--edt [data-week-chip], .tile--edt .chip.sync, .tile--edt .edt-tools { display: none; }
+  /* Emploi du temps, plus épuré : le titre et son icône comme les autres tuiles, sans l'état de
+     lecture, les flèches ni l'abonnement iCal : on change de jour (et de semaine) en glissant. */
+  .tile--edt .chip.sync, .tile--edt .edt-tools { display: none; }
   /* Une seule ligne d'en-tête : « Emploi du temps » à gauche, la date et la semaine (S50) à droite,
      puis les jours et la journée en dessous. */
   .tile--edt { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-content: start; }
@@ -87,7 +86,7 @@ button.class-chip:hover { background: var(--hover); }
     height: 36px; margin: 0 0 10px; text-align: right; white-space: nowrap; /* hauteur fixe : date ou bouton */
   }
   .tile--edt .edt-date h3 { font-size: 14.5px; font-weight: 650; line-height: 1.1; letter-spacing: -.01em; color: var(--text); }
-  .tile--edt .edt-date span { font-size: 11.5px; line-height: 1; color: var(--text-3); }
+  .tile--edt .edt-date > span { font-size: 11.5px; line-height: 1; color: var(--text-3); }
   .tile--edt .sem-l, .tile--edt .d-l { display: none; }
   .tile--edt .sem-s, .tile--edt .d-s { display: inline; }
   /* Jours : plus bas et sans fond ; le jour affiché en plein, aujourd'hui en couleur, un point sous
@@ -114,6 +113,10 @@ button.class-chip:hover { background: var(--hover); }
   font: 500 13px/1.45 var(--font); color: var(--text-2);
 }
 .reader-note a { color: var(--brand); }
+.reader-note-btn { padding: 0; border: 0; background: none; color: var(--brand); font: 600 13px/1.45 var(--font); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; min-height: 24px; }
+.reader-note-btn:hover { text-decoration-thickness: 2px; }
+.reader-html .mail-img { max-width: 100%; height: auto; vertical-align: middle; border-radius: 4px; }
+.reader-html .mail-img-alt { color: var(--text-3); }
 .reader-html, .reader-plain { overflow-wrap: anywhere; min-width: 0; }
 .reader-html > * + *, .reader-plain > * + * { margin-top: .8em; }
 .reader-html a, .reader-plain a { color: var(--brand); }
@@ -352,8 +355,9 @@ button { -webkit-tap-highlight-color: transparent; }
 .mtag--blue { --tag: var(--tag-blue); } .mtag--green { --tag: var(--tag-green); } .mtag--orange { --tag: var(--tag-orange); }
 .mtag--violet { --tag: var(--tag-violet); } .mtag--pink { --tag: var(--tag-pink); } .mtag--teal { --tag: var(--tag-teal); }
 
-.mail-filters { display: flex; gap: 6px; margin: 0 0 10px; overflow-x: auto; scrollbar-width: none; flex: none; -webkit-overflow-scrolling: touch; }
-.mail-filters::-webkit-scrollbar { display: none; }
+/* Filtres des mails (4.3.2) : à gauche « Tous » et les étiquettes (défilent s'il y en a beaucoup) ;
+   à droite les dossiers en icônes, celui qui est ouvert avec son nom ; tous les noms dès que la
+   tuile est assez large. Rien n'est jamais coupé hors de vue. */
 .mfilter {
   display: inline-flex; align-items: center; flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 999px;
   background: var(--sunken); color: var(--text-2); font: 600 12.5px/1 var(--font); white-space: nowrap;
@@ -362,7 +366,20 @@ button { -webkit-tap-highlight-color: transparent; }
 .mfilter > span { display: inline-flex; align-items: center; gap: 6px; }
 .mfilter:hover { background: var(--hover); color: var(--text); }
 .mfilter[aria-pressed="true"] { background: var(--text); color: var(--bg); }
-.mfilter--sent { margin-left: auto; }
+.mail-filters { container: mf / inline-size; display: flex; align-items: center; gap: 8px; margin: 0 0 10px; flex: none; }
+.mf-scope { display: flex; gap: 6px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.mf-scope::-webkit-scrollbar { display: none; }
+.mf-scope.is-cut { mask-image: linear-gradient(to right, #000 calc(100% - 22px), transparent); }
+.mf-boxes { display: flex; gap: 4px; flex: none; margin-left: auto; }
+.mfilter--box { gap: 6px; padding: 0 10px; }
+.mfilter--box .mf-l { display: none; }
+.mfilter--box[aria-pressed="true"] .mf-l { display: inline; }
+@container mf (min-width: 600px) { .mfilter--box .mf-l { display: inline; } }
+/* Téléphone, écran tactile : des filtres plus hauts, faciles à toucher. */
+@media (max-width: 759.98px), (hover: none) {
+  .mfilter { height: 36px; }
+  .mfilter--box { min-width: 42px; justify-content: center; }
+}
 .mdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--tag, var(--text-3)); }
 
 .mtag {
@@ -531,6 +548,18 @@ button.rfile-main:hover, .rfile-dl:hover { background: var(--hover); }
 .sig-auto input { width: 18px; height: 18px; accent-color: var(--brand); flex: none; }
 .sig-actions { display: flex; align-items: center; gap: 8px; }
 .sig-actions .spacer { flex: 1; }
+/* Réunion en visio (bouton « Réunion » de l'éditeur) */
+.meet-form { display: grid; gap: 12px; }
+.meet-f { display: grid; gap: 5px; min-width: 0; }
+.meet-f .label { font: 600 12.5px/1.2 var(--font); color: var(--text-2); }
+.meet-f .input { width: 100%; min-width: 0; }
+.meet-when { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.meet-when .meet-f--day { grid-column: 1 / -1; }
+@media (min-width: 560px) {
+  .meet-when { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .meet-when .meet-f--day { grid-column: auto; }
+}
+.meet-notes { margin: 0; padding: 10px 12px 10px 28px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 4px; font: 450 12.5px/1.4 var(--font); color: var(--text-2); }
 .rule-form .input { height: 40px; }
 .rule-form--grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; align-items: end; }
 @media (max-width: 759.98px) { .rule-form--grid { grid-template-columns: minmax(0, 1fr); } }
@@ -2176,7 +2205,30 @@ dialog.launch:not([open]) { display: none; }
 /* Brouillon : enregistrer maintenant, et où en est l'enregistrement. */
 .cmp-draft-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 0; }
 .cmp-draft-bar .hint { font-size: 12.5px; }
+.cmp-draft-bar .cmp-discard { margin-left: auto; color: var(--text-2); }
+.cmp-draft-bar .cmp-discard .ic { color: var(--err); }
 .cmp-discard:hover { color: var(--err); }
+/* Éditeur : « Joindre » reste en vue ; réunion et signature, moins fréquentes, derrière « + » (4.3.2).
+   La suppression du message va en bas, avec le brouillon : loin d'« Envoyer ». */
+.cmp-more[aria-expanded="true"] { background: var(--sunken); color: var(--text); }
+.cmp-more-menu { min-width: 268px; }
+.menu-item--rich { min-height: 52px; padding: 7px 10px; line-height: 1.2; }
+.menu-item--rich > .ic { flex: none; color: var(--brand); }
+.menu-item--rich > span { display: grid; gap: 3px; min-width: 0; }
+.menu-item--rich b { font: 620 13.5px/1.2 var(--font); }
+.menu-item--rich small { margin-left: 0; font: 500 12px/1.3 var(--font); color: var(--text-3); }
+@media (max-width: 759.98px) {
+  /* Téléphone, comme Gmail ou Mail : fermer à gauche ; à droite Joindre, « + », Envoyer, sous le pouce. */
+  .composer .reader-bar { gap: 4px; padding: 0 8px 0 6px; }
+  .composer .reader-bar > [data-cmp-close] { order: -1; min-width: 44px; padding: 0 10px; }
+  .composer .reader-bar > [data-cmp-close] .fs-x-l { display: none; }
+  .composer .reader-bar .btn--ghost { min-width: 44px; padding: 0 10px; }
+  .composer .cmp-title { display: none; } /* l'objet (« Re : », « Tr : ») dit déjà ce qu'on écrit */
+  .composer .reader-bar .spacer { flex: 1 1 0; min-width: 4px; }
+  .cmp-more-menu .menu-item--rich { min-height: 56px; }
+  .cmp-draft-bar { padding-bottom: env(safe-area-inset-bottom); }
+  .cmp-draft-bar .hint { order: 3; flex-basis: 100%; } /* Enregistrer, Supprimer côte à côte ; l'explication dessous */
+}
 /* Espace BDE : le récapitulatif d'abord, le formulaire sur demande. */
 .bde-summary { display: grid; gap: 12px; }
 .bde-sum-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }

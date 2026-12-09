@@ -38,6 +38,7 @@ import (
 	"isishub/internal/cas"
 	"isishub/internal/crous"
 	"isishub/internal/feedback"
+	"isishub/internal/mailimage"
 	"isishub/internal/migration" // MIGRATION (temporaire) : voir internal/migration/RETRAIT.md
 	"isishub/internal/salaires"
 	"isishub/internal/site"
@@ -56,6 +57,7 @@ var Portals = []string{
 	"mail.univ-jfc.fr:443",      // BlueMind (messagerie)
 	"moodle.univ-jfc.fr:443",    // Moodle
 	"alumni.univ-jfc.fr:443",    // Alumni (offres de stage de l'école)
+	"bbb.univ-jfc.fr:443",       // visio de l'université (BigBlueButton)
 }
 
 func env(name, def string) string {
@@ -317,6 +319,13 @@ func build() (*app, error) {
 		Headers: s.Headers, Flush: func() { stats.Flush(); exams.Flush() },
 	})
 	mux.Handle("/wisp/", relay)
+	// Images d'un mail, à la demande de l'étudiant : le serveur les va chercher (l'expéditeur ne
+	// voit pas son adresse IP), sans rien garder ; la page ne charge toujours rien d'ailleurs.
+	images := mailimage.New(mailimage.Config{AllowedOrigins: origins, TrustProxy: trustProxy})
+	mux.Handle("/api/mail/image", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.Headers(w.Header())
+		images.ServeHTTP(w, r)
+	}))
 	mux.Handle("/api/stages/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.Headers(w.Header())
 		stagesAPI.ServeHTTP(w, r)
