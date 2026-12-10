@@ -490,7 +490,7 @@ function setupDashboard() {
       if (schedule.isExpanded()) schedule.collapse();
     },
   });
-  courses = createMoodle({ matcher, schedule, onSessionLost: sessionLost, onLogin: openLogin, onCourses: (list) => moodleView.setEnrolled(list) });
+  courses = createMoodle({ matcher, schedule, onSessionLost: sessionLost, onLogin: openLogin, onCourses: (list) => moodleView.setEnrolled(list), promo: () => state.promo });
   rendus = createDeadlines({ onSessionLost: sessionLost, onLogin: openLogin });
   // Rubriques de l'en-tête : Hub et Insertion pro (bascule).
   modes = createModes({ app });

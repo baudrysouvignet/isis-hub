@@ -45,6 +45,7 @@ type Semester struct {
 	N         int                 `json:"n"`                   // numéro : 7 pour le S7
 	Start     string              `json:"start"`               // AAAA-MM-JJ
 	End       string              `json:"end"`                 // AAAA-MM-JJ, compris
+	Auto      bool                `json:"auto,omitempty"`      // dates tirées d'ADE (semesters.go), pas saisies
 	Resources []int               `json:"resources,omitempty"` // sa ressource ADE (un semestre = une ressource)
 	Stage     bool                `json:"stage,omitempty"`
 	Common    string              `json:"common,omitempty"`
@@ -220,9 +221,11 @@ func (c Class) validateSemesters(key string) error {
 			return fmt.Errorf("%s : semestre entre S1 et S10", key)
 		case seen[s.N]:
 			return fmt.Errorf("%s : S%d en double", key, s.N)
-		case !dateRE.MatchString(s.Start) || !dateRE.MatchString(s.End) || s.Start > s.End:
+		case s.Auto && (s.Start != "" || s.End != ""):
+			return fmt.Errorf("%s : dates automatiques, ou saisies, pas les deux", at)
+		case !s.Auto && (!dateRE.MatchString(s.Start) || !dateRE.MatchString(s.End) || s.Start > s.End):
 			return fmt.Errorf("%s : dates invalides (AAAA-MM-JJ, début avant fin)", at)
-		case i > 0 && s.Start <= c.Semesters[i-1].End:
+		case i > 0 && !s.Auto && !c.Semesters[i-1].Auto && s.Start <= c.Semesters[i-1].End:
 			return fmt.Errorf("%s : commence avant la fin du semestre précédent", at)
 		case !markerRE.MatchString(s.Common):
 			return fmt.Errorf("%s : repère des événements communs invalide", at)

@@ -18,6 +18,22 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.5',
+    date: '2026-12-10',
+    title: 'Moodle au semestre en cours, examens toujours visibles',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      'Moodle : la tuile montre les cours du semestre en cours et les cours communs ; les autres sont à un clic.',
+      'Emploi du temps : un examen se voit aussi sur un cours d’une heure.',
+      'Le semestre en cours est reconnu tout seul, d’après l’emploi du temps.',
+    ],
+    details: [
+      'Moodle : la tuile ne montre plus que les cours du semestre en cours (d’après leur code : « FIE4-1-… » pour le S7) et ceux sans semestre (anglais, cours communs). Les cours des autres semestres sont comptés en bas, à un clic dans « Tous mes cours », et une recherche les trouve aussi.',
+      'Emploi du temps : un cours marqué examen est entouré de rouge, à toutes les tailles (pointillés pour un examen signalé par la classe). Sur un cours d’une heure en vue semaine, le badge se réduit à son icône, à côté de la salle, et le titre du cours reste lisible.',
+      'Semestres : leurs dates viennent de l’emploi du temps de l’école (premier et dernier jour de cours de chacun), et suivent ses changements. Elles servent à l’emploi du temps, à Moodle et aux notes.',
+    ],
+  },
+  {
     version: '4.3.4',
     date: '2026-12-10',
     title: 'Choisir sa classe, plus simplement',

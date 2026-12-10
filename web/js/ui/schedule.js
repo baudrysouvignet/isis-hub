@@ -160,7 +160,9 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     const memo = hasMemo(ev); // l'étudiant a écrit une note sur ce cours
     const el = h(
       'article.ev',
-      { class: `ev--${ev.kind ? kind : 'cm'}`, data: { start: ev.startMin, end: ev.endMin } },
+      // is-exam / is-signal : entouré de rouge, lisible à toutes les tailles (hub.css), même quand le
+      // badge ne tient pas en entier (cours d'une heure en vue semaine).
+      { class: `ev--${ev.kind ? kind : 'cm'}${exam ? ' is-exam' : signal ? ' is-signal' : ''}`, data: { start: ev.startMin, end: ev.endMin } },
       h(
         'div.ev-in',
         {},
@@ -172,8 +174,8 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
             'div.ev-top',
             {},
             ev.kind && h('span.type', { class: `type--${kind}`, text: ev.kind, title: TYPE_TITLE[ev.kind] }),
-            exam && h('span.exam', {}, icon('alert', 'ic ic--xs'), 'Examen'),
-            signal && h('span.exam.exam--signal', { title: `Signalé comme examen par ${signal.votes} camarade${signal.votes > 1 ? 's' : ''} (votes anonymes, non vérifiés)` }, icon('alert', 'ic ic--xs'), 'Examen ?'),
+            exam && h('span.exam', { title: 'Examen' }, icon('alert', 'ic ic--xs'), h('span.exam-l', { text: 'Examen' })),
+            signal && h('span.exam.exam--signal', { title: `Signalé comme examen par ${signal.votes} camarade${signal.votes > 1 ? 's' : ''} (votes anonymes, non vérifiés)` }, icon('alert', 'ic ic--xs'), h('span.exam-l', { text: 'Examen ?' })),
           ),
           h('h4.ev-title', { text: ev.title, title: ev.title }),
           h(

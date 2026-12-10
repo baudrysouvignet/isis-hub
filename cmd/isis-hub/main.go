@@ -30,6 +30,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"testing"
 	"time"
 	_ "time/tzdata" // heure de Paris dans l'image (FROM scratch, sans fuseaux) : jours des événements, calendriers
 
@@ -232,6 +233,11 @@ func build() (*app, error) {
 	calendars := calendar.New(content.Classes())
 	calendars.TrustProxy = trustProxy
 	content.OnChange = calendars.SetData
+	// Dates des semestres d'après ADE (internal/calendar/semesters.go) : lues en arrière-plan dès le
+	// démarrage ; jamais pendant les tests (pas de réseau).
+	calendars.AutoDates = !testing.Testing()
+	content.Resolve = calendars.Resolve
+	calendars.Warm()
 
 	var admins []string
 	for _, u := range strings.Split(os.Getenv("ADMIN_USERS"), ",") {

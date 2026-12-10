@@ -42,6 +42,22 @@ export function resourcesOf(promo) {
 /** Le semestre de la classe qui contient ce jour (AAAA-MM-JJ), ou null : { n, start, end, stage… }. */
 export const semesterAt = (promo, day) => semesterIn(classOf(promo), day);
 
+/**
+ * Numéro du semestre en cours de la classe (7 pour le S7), d'après les dates de ses semestres
+ * (saisies, ou lues dans ADE par le serveur) : celui qui contient ce jour ; avant le premier, le
+ * premier ; entre deux (vacances), celui qui vient de finir ; après le dernier connu, le suivant s'il
+ * n'était que le premier de l'année (S9 fini, S10 sans code ADE : le S10). null sans aucune date.
+ */
+export function currentSemesterN(promo, day) {
+  const sems = (classOf(promo)?.semesters ?? []).filter((s) => s.n && s.start && s.end).sort((a, b) => a.start.localeCompare(b.start));
+  if (!sems.length || !day) return null;
+  const inside = sems.find((s) => s.start <= day && day <= s.end);
+  if (inside) return inside.n;
+  if (day < sems[0].start) return sems[0].n;
+  const last = sems.filter((s) => s.end < day).at(-1);
+  return last === sems.at(-1) && last.n % 2 === 1 ? last.n + 1 : last.n;
+}
+
 /** Règles de la classe pour un cours de ce jour : celles de son semestre, s'il en a (comme rules.go At). */
 function rulesAt(c, day) {
   const s = semesterIn(c, day);

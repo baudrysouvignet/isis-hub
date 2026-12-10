@@ -242,8 +242,37 @@ function yearRows(key, c) {
 
 const semInit = new WeakMap(); // semestre de l'éditeur → ses règles de départ (repère, codes par parcours)
 
-/** Un semestre : numéro, code d'emploi du temps, dates, « en stage », et ses règles (classCard). */
+const frDay = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : '');
+
+/**
+ * Un semestre : numéro, code d'emploi du temps, dates, « en stage », et ses règles (classCard).
+ * Dates automatiques par défaut (4.3.5) : le serveur les lit dans l'export ADE du code du semestre
+ * (premier et dernier jour de cours, internal/calendar/semesters.go) et les tient à jour ; décocher
+ * pour en saisir (elles remplacent alors celles d'ADE).
+ */
 function semesterRow(s = {}, pos = 0) {
+  const detected = s.auto ? { start: s.start ?? '', end: s.end ?? '' } : null;
+  const startIn = h('input.input', { type: 'date', value: s.start ?? '', data: { semStart: '' } });
+  const endIn = h('input.input', { type: 'date', value: s.end ?? '', data: { semEnd: '' } });
+  const autoBox = h('input', { type: 'checkbox', checked: Boolean(s.auto) || (!s.start && !s.end), data: { semAuto: '' } });
+  const autoLabel = h('label.check.adm-sem-auto', {}, autoBox, h('span.check-box', { attrs: { 'aria-hidden': 'true' } }), h('span.check-text', { text: 'Dates automatiques, d’après l’emploi du temps' }));
+  const autoNote = h('p.hint.adm-sem-note', { attrs: { 'aria-live': 'polite' } });
+  const paintAuto = () => {
+    const on = autoBox.checked;
+    startIn.disabled = endIn.disabled = on;
+    if (on && detected) {
+      startIn.value = detected.start;
+      endIn.value = detected.end;
+    }
+    autoNote.textContent = !on
+      ? 'Dates saisies : elles remplacent celles de l’emploi du temps.'
+      : detected?.start
+        ? `Lues dans ADE : du ${frDay(detected.start)} au ${frDay(detected.end)} (premier et dernier jour de cours de ce code, limite entre les deux semestres là où leurs cours se séparent). Elles suivent ADE toutes seules.`
+        : detected
+          ? 'Pas encore de cours lus dans l’emploi du temps pour ce code : les dates viendront dès qu’ADE en aura (stage, emploi du temps pas encore publié).'
+          : 'Les dates viendront de l’emploi du temps une fois enregistré.';
+  };
+  autoBox.addEventListener('change', paintAuto);
   const num = h('input.input', { type: 'text', value: s.n ? `S${s.n}` : '', data: { semN: '' }, attrs: { placeholder: pos ? 'S8' : 'S7', maxlength: '3', 'aria-label': 'Numéro du semestre' } });
   const title = h('b.adm-sem-t');
   const paint = () => {
@@ -257,11 +286,14 @@ function semesterRow(s = {}, pos = 0) {
     { data: { semPos: String(pos) } },
     h('div.adm-sem-head', {}, title, h('label.adm-sem-n', {}, h('span.label', { text: 'Numéro' }), num)),
     field('Code de l’emploi du temps', input((s.resources ?? []).join(', '), { 'data-sem-res': '', placeholder: 'Code ADE, en chiffres', inputmode: 'numeric' }), 'La ressource ADE de ce semestre.'),
-    h('div.adm-grid2', {}, field('Début', h('input.input', { type: 'date', value: s.start ?? '', data: { semStart: '' } })), field('Fin (comprise)', h('input.input', { type: 'date', value: s.end ?? '', data: { semEnd: '' } }))),
+    autoLabel,
+    h('div.adm-grid2', {}, field('Début', startIn), field('Fin (comprise)', endIn)),
+    autoNote,
     h('label.check.adm-sem-stage', {}, h('input', { type: 'checkbox', checked: Boolean(s.stage), data: { semStage: '' } }), h('span.check-box', { attrs: { 'aria-hidden': 'true' } }), h('span.check-text', { text: 'En stage : pas de cours' })),
     h('div.adm-sem-rules'),
   );
   semInit.set(row, { common: s.common ?? '', tracks: { ...(s.tracks ?? {}) } });
+  paintAuto();
   return row;
 }
 
@@ -273,7 +305,7 @@ function classCard(key, c) {
   const semesters = h(
     'div.adm-sems',
     {},
-    h('p.adm-sems-h', {}, h('b', { text: 'Les deux semestres de l’année' }), h('small', { text: ' · chacun a son code d’emploi du temps (ADE) et, pour les parcours, son repère des cours communs et les codes de ses matières. Leurs dates servent à l’emploi du temps, à Moodle et aux notes ; sans dates, le premier semestre vaut pour toute l’année.' })),
+    h('p.adm-sems-h', {}, h('b', { text: 'Les deux semestres de l’année' }), h('small', { text: ' · chacun a son code d’emploi du temps (ADE) et, pour les parcours, son repère des cours communs et les codes de ses matières. Leurs dates servent à l’emploi du temps, à Moodle et aux notes : par défaut, elles sont lues dans ADE et suivent ses changements ; décoche « Dates automatiques » pour les saisir.' })),
     h('div.adm-sems-row', {}, ...semRows),
   );
   const trackDefs = () => $$('.adm-track', tracks).map((r) => ({ tid: r.dataset.tid, key: $('[data-track-key]', r).value.trim().toLowerCase(), label: $('[data-track-label]', r).value.trim() }));
@@ -417,6 +449,7 @@ function readClasses() {
       if (res.some((r) => !Number.isInteger(r) || r <= 0)) throw new Error(`${key} : code d’emploi du temps « ${raw} » à écrire en chiffres`);
       return {
         n: Number(semNum(row)),
+        auto: $('[data-sem-auto]', row).checked,
         start: $('[data-sem-start]', row).value,
         end: $('[data-sem-end]', row).value,
         res,
@@ -453,14 +486,20 @@ function readClasses() {
         const v = s.tracks[d.key];
         if (v?.length && v.join('\n') !== c.tracks[d.key].join('\n')) (own.tracks ??= {})[d.key] = v;
       }
+      if (s.auto) {
+        // Dates lues dans ADE par le serveur : rien de saisi.
+        if (!Number.isInteger(s.n) || !s.n) throw new Error(`${key} : un semestre sans numéro (S8)`);
+        c.semesters.push({ n: s.n, start: '', end: '', auto: true, ...(s.res.length && { resources: s.res }), ...(s.stage && { stage: true }), ...own });
+        continue;
+      }
       if (!s.start && !s.end) {
-        if (own.common || own.tracks) throw new Error(`${key}, S${s.n || '?'} : ses propres règles (repère, codes des parcours) valent entre ses dates : donne son début et sa fin`);
+        if (own.common || own.tracks) throw new Error(`${key}, S${s.n || '?'} : ses propres règles (repère, codes des parcours) valent entre ses dates : donne son début et sa fin, ou coche « Dates automatiques »`);
         continue; // pas encore de dates : son code sert toute l'année
       }
       if (!Number.isInteger(s.n) || !s.n || !s.start || !s.end) throw new Error(`${key} : un semestre sans numéro (S8) ou sans ses deux dates`);
       c.semesters.push({ n: s.n, start: s.start, end: s.end, ...(s.res.length && { resources: s.res }), ...(s.stage && { stage: true }), ...own });
     }
-    c.semesters.sort((a, b) => a.start.localeCompare(b.start));
+    c.semesters.sort((a, b) => a.n - b.n);
     if (!c.semesters.length) delete c.semesters;
     out.classes[key] = c;
   }

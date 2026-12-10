@@ -244,6 +244,9 @@ type built struct {
 type Service struct {
 	mu         sync.RWMutex
 	data       Data
+	detMu      sync.Mutex
+	det        map[int]*daySet // jours de cours de chaque ressource ADE (dates des semestres)
+	AutoDates  bool            // lit ADE pour les dates des semestres automatiques (jamais pendant les tests)
 	client     *http.Client
 	sources    map[string]*source
 	ADEBase    string // https://adecampus.univ-jfc.fr (remplaçable pour les tests)
@@ -353,7 +356,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	c, ok := s.data.Classes[promo]
 	labels := s.data.TrackLabels
+	season := s.data.Season
 	s.mu.RUnlock()
+	c = s.resolveClass(promo, c, season) // dates des semestres automatiques
 	if !ok || len(parts) != 2 {
 		http.NotFound(w, r)
 		return
@@ -380,7 +385,8 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// rafale de requêtes ne relance ni ADE ni la construction (expressions régulières, empreinte).
 	src.mu.Lock()
 	text, err := s.text(src, c)
-	cached, hit := src.built[variant.Key]
+	builtKey := variant.Key + "|" + semesterSig(c) // reconstruit quand les dates des semestres changent
+	cached, hit := src.built[builtKey]
 	if err == nil && !hit {
 		var ics string
 		if ics, _, err = Build(text, c, *variant); err == nil {
@@ -389,7 +395,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if src.built == nil {
 				src.built = map[string]built{}
 			}
-			src.built[variant.Key] = cached
+			src.built[builtKey] = cached
 		} else {
 			err = errUnreadable
 		}

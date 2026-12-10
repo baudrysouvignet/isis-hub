@@ -222,7 +222,8 @@ villes introuvables (un jour).
   couleur (`hub.css`) : chaque composant suit.
 - **Retours** (« Une idée ? ») et page d'**administration** `/admin` (voir plus bas).
 - **Moodle** : cours suivis, recherche (`/`), et le bon cours mis en avant selon l'heure (en cours,
-  sinon le prochain).
+  sinon le prochain). La tuile ne montre que les cours du semestre en cours (code `FIE4-1-…` : S7)
+  et ceux sans semestre ; les autres sont comptés, à un clic, et trouvés par la recherche.
 - **Lien séance ↔ Moodle** par le code : `TD-A4-1-ISI-2 Aide à la décision` → cours
   `FIA4-1-ISI-2`. Cherché parmi les cours suivis, puis dans tout Moodle ; à défaut, même intitulé
   dans la même classe (pastille « ≈ »).
@@ -308,7 +309,11 @@ sans toucher au code. Pour chaque classe :
 - ses **deux semestres** (S7 et S8 pour FIE4, d'après le nom de la classe), chacun avec son code
   d'emploi du temps (ressource ADE), ses dates (emploi du temps, Moodle, notes), « en stage » et, pour
   les parcours, ses propres règles. La liste des ressources de l'année en est déduite à
-  l'enregistrement (même format qu'avant) ; un semestre sans dates garde son code pour toute l'année ;
+  l'enregistrement (même format qu'avant). **Dates automatiques** par défaut : le serveur lit l'export
+  ADE du code de chaque semestre (en arrière-plan, toutes les 6 h) et prend son premier et son dernier
+  jour de cours ; entre deux semestres, la limite est le jour qui sépare le mieux leurs cours
+  (`internal/calendar/semesters.go`). Une classe sans semestre réglé en a un par code, en dates
+  automatiques. Décocher « Dates automatiques » pour saisir des dates, qui priment ;
 - le mode : toutes les séances, groupe (et langue), parcours et groupe, parcours ;
 - pour les parcours : les codes de matières de la maquette, les alias de codes et le repère des
   événements communs.

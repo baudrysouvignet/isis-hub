@@ -4,10 +4,11 @@
 import { $, $$, h, icon, isTyping } from '../core/dom.js';
 import * as D from '../core/dates.js';
 import * as moodle from '../portals/moodle.js';
-import { normalize } from '../portals/match.js';
-import { NotSignedIn } from '../portals/config.js';
+import { normalize, courseSemester } from '../portals/match.js';
+import { currentSemesterN } from '../portals/classes.js';
+import { NotSignedIn, HOSTS } from '../portals/config.js';
 
-export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCourses }) {
+export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCourses, promo = () => null }) {
   const tile = $('.tile--moodle');
   const slot = $('[data-slot="moodle"]', tile);
   const countChip = $('[data-course-count]', tile);
@@ -55,11 +56,21 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
     );
   }
 
+  // Semestre en cours (4.3.5) : la tuile ne montre que ses cours et les cours sans semestre
+  // (transverses) ; ceux d'un autre semestre (le suivant, les précédents, une autre année) restent
+  // dans « Tous mes cours » et sortent dans une recherche. Sans dates de semestre : tout.
+  let semNow = null;
+  const otherSemester = (c) => {
+    const n = courseSemester(c);
+    return semNow !== null && n !== null && n !== semNow;
+  };
+
   function courseItem(c) {
     const sub = [c.shortname, c.category].filter(Boolean).join(' · ');
+    const other = otherSemester(c);
     return h(
       'li',
-      { data: { course: c.id } },
+      { data: { course: c.id, ...(other && { off: `S${courseSemester(c)}` }) }, hidden: other },
       h(
         'a.course',
         // Un clic ouvre le cours dans le Hub (ui/moodle-view.js) ; Ctrl/Cmd + clic garde le lien Moodle.
@@ -135,16 +146,24 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
     const q = normalize(search.value);
     let n = 0;
     for (const li of $$('li[data-course]', listEl)) {
-      const ok = !q || normalize(li.textContent).includes(q);
+      // Une recherche trouve aussi les cours des autres semestres.
+      const ok = q ? normalize(li.textContent).includes(q) : !li.dataset.off;
       li.hidden = !ok;
       if (ok) n++;
     }
+    const off = $$('li[data-off]', listEl).length;
+    offLi.hidden = Boolean(q) || !off;
     emptyLi.hidden = n > 0;
-    emptyLi.textContent = `Aucun cours ne correspond à « ${search.value.trim()} ».`;
+    emptyLi.textContent = q ? `Aucun cours ne correspond à « ${search.value.trim()} ».` : `Aucun cours du S${semNow} pour l’instant.`;
   }
 
+  let offLi = null;
   function render() {
-    countChip.textContent = `${courses.length} cours`;
+    semNow = currentSemesterN(promo(), D.todayKey());
+    const shown = courses.filter((c) => !otherSemester(c)).length;
+    const off = courses.length - shown;
+    countChip.textContent = off ? `S${semNow} · ${shown} cours` : `${courses.length} cours`;
+    countChip.title = off ? `${shown} cours du semestre en cours (S${semNow}) ou transverses, ${off} d’autres semestres dans « Tous mes cours »` : '';
     countChip.hidden = false;
     if (expandBtn) expandBtn.hidden = false;
     if (!courses.length) {
@@ -155,13 +174,21 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
     const searchLabel = $('#tpl-search').content.firstElementChild.cloneNode(true);
     search = $('input', searchLabel);
     emptyLi = h('li.course-empty', { hidden: true, data: { courseEmpty: '' } });
-    listEl = h('ul.course-list', { data: { courseList: '' } }, ...courses.map(courseItem), emptyLi);
+    // Les cours des autres semestres : comptés, à un clic (« Tous mes cours », la vue Moodle du Hub).
+    offLi = h(
+      'li.course-off',
+      { hidden: !off },
+      h('span', { text: `${off} cours d’autres semestres` }),
+      h('a.btn.btn--ghost.btn--sm', { href: `${HOSTS.moodle}/my/`, target: '_blank', rel: 'noopener', data: { moodleHome: '' } }, 'Tous mes cours', icon('chevRight', 'ic ic--sm')),
+    );
+    listEl = h('ul.course-list', { data: { courseList: '' } }, ...courses.map(courseItem), emptyLi, offLi);
     // Tuile étroite : toute la tuile défile, la recherche reste collée en haut au-dessus de la liste,
     // et le cours du moment réapparaît en remontant (voir follow()).
     const layout = h('div.moodle-layout', {}, spot, h('div.moodle-list', {}, h('div.moodle-searchbar', {}, searchLabel), listEl));
     slot.replaceChildren(layout);
     follow(layout);
     search.addEventListener('input', filter);
+    filter();
     // En cherchant, la liste prend toute la hauteur : le cours du moment passe au-dessus.
     search.addEventListener('focus', () => {
       if (layout.scrollHeight > layout.clientHeight + 4) layout.scrollTo({ top: Math.max(layout.scrollTop, spot.hidden ? 0 : spot.offsetHeight), behavior: 'smooth' });

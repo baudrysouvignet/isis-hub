@@ -22,6 +22,15 @@ export const toMoodleCode = (code) => `FI${code}`;
 export const codeOfCourse = (c) =>
   moodleCode(c.shortname) || moodleCode(c.fullname) || moodleCode(c.idnumber) || courseCode(c.idnumber);
 
+/**
+ * Semestre d'un cours Moodle d'après son code : « FIA4-1-ISI-2 » est de 4e année, premier semestre de
+ * l'année, soit le S7 ; « FIE4-2-… » le S8. null sans code (cours transverse : anglais, projets…).
+ */
+export function courseSemester(c) {
+  const m = /^[AE](\d{1,2})-([12])-/.exec(codeOfCourse(c) ?? '');
+  return m ? 2 * Number(m[1]) - 2 + Number(m[2]) : null;
+}
+
 export const normalize = (s = '') =>
   s
     .normalize('NFD')

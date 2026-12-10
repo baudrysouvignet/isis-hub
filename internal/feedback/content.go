@@ -77,6 +77,9 @@ type ContentStore struct {
 	classes  calendar.Data
 	grades   GradeBook
 	OnChange func(calendar.Data) // appelé quand la répartition des classes change
+	// Resolve : la répartition telle que la page la reçoit, avec les dates des semestres
+	// automatiques tirées d'ADE (calendar.Service.Resolve). Rien n'est enregistré.
+	Resolve func(calendar.Data) calendar.Data
 }
 
 // OpenContent charge les raccourcis et la répartition des classes ; `defaults` est la répartition
@@ -205,6 +208,15 @@ func (c *ContentStore) Classes() calendar.Data {
 	return c.classes
 }
 
+// ClassesView : la répartition avec les dates des semestres automatiques (page, administration).
+func (c *ContentStore) ClassesView() calendar.Data {
+	d := c.Classes()
+	if c.Resolve != nil {
+		return c.Resolve(d)
+	}
+	return d
+}
+
 // SetLinks remplace les raccourcis (12 au plus, adresses https uniquement).
 func (c *ContentStore) SetLinks(links []Link) error {
 	if len(links) > 12 {
@@ -278,7 +290,7 @@ func (s *Service) handleClasses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-cache")
-	httpx.Reply(w, http.StatusOK, s.cfg.Content.Classes())
+	httpx.Reply(w, http.StatusOK, s.cfg.Content.ClassesView())
 }
 
 // adminContent gère /api/admin/links et /api/admin/classes (session déjà vérifiée).
@@ -337,7 +349,7 @@ func (s *Service) adminContent(w http.ResponseWriter, r *http.Request, action st
 			httpx.Fail(w, http.StatusBadRequest, err.Error())
 			return true
 		}
-		httpx.Reply(w, http.StatusOK, s.cfg.Content.Classes())
+		httpx.Reply(w, http.StatusOK, s.cfg.Content.ClassesView())
 		return true
 	}
 	return false
