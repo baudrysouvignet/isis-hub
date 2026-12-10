@@ -122,8 +122,9 @@ villes introuvables (un jour).
 ## Ce que fait l'appli
 
 - **Connexion** au CAS de l'université, puis **choix de la classe** (FIE1 à FIE5, FIA3 à FIA5) et de
-  ses options à la première visite, modifiable depuis le compte. Sans connexion, l'emploi du temps
-  reste disponible.
+  ses options à la première visite, modifiable depuis le compte : un tableau (formation × année), les
+  options de la classe juste dessous, et un bouton toujours en vue qui dit ce qui manque ; aucune
+  classe choisie d'avance. Sans connexion, l'emploi du temps reste disponible.
 - **Emploi du temps filtré par groupe, langue et parcours**, avec exactement les règles du projet
   « Calendriers ISIS » (vérifié séance par séance et octet par octet, voir plus bas) :
 

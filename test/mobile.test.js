@@ -134,3 +134,17 @@ test('emploi du temps : BDE et Resto U’ à la même heure, chaque cas lisible'
   assert.match(css, /\.ev--bde \{ container: bde \/ size;/, 'le bloc du BDE s’adapte à sa place');
   assert.match(css, /@container bde \(max-width: 39\.98px\) \{[\s\S]{0,300}\.bde-v \{ display: block; writing-mode: vertical-rl;/, 'couloir fin : « BDE » à la verticale, pas une case vide');
 });
+
+test('choix de la classe (4.3.4) : un tableau, les options en clair, un bouton qui dit ce qui manque', () => {
+  const html = read('index.html');
+  assert.match(html, /<div class="pf-table" data-promo-grid><\/div>/, 'une ligne par formation, une colonne par année');
+  assert.match(html, /data-choice="group" hidden><legend class="pf-l">Ton groupe de TD et de TP<\/legend><p class="pf-help" data-group-help>/, 'le groupe, avec une aide');
+  assert.match(html, /<div class="pf-bar"><p class="pf-sum" data-promo-sum aria-live="polite"><\/p>/, 'un résumé du choix');
+  const js = read('js/ui/promo.js');
+  assert.match(js, /cta\.textContent = miss === 'class' \? 'Choisis ta classe' : miss \? ASK\[miss\] : doneLabel;/, 'le bouton dit ce qui manque');
+  assert.match(js, /if \(miss\) return goTo\(miss\);/, 'touché avant la fin : mène à la question à remplir');
+  assert.match(js, /const before = current\(\)\.choice;[\s\S]{0,500}renderChoices\(before\);/, 'changer de classe garde ce qui y existe');
+  assert.match(js, /if \(from\?\.linkedLanguage && before\.group\) before\.language = /, 'FIE1 : la langue suit le groupe');
+  assert.match(read('js/main.js'), /const guessPromo = \(\) => state\.promo \?\? \(classOf\(savedPromo\) \? savedPromo : null\);/, 'rien de coché d’avance pour un nouveau venu');
+  assert.match(read('assets/hub.css'), /\.pf-bar \{\s*position: sticky; bottom: 0;/, 'téléphone : le bouton toujours en vue');
+});

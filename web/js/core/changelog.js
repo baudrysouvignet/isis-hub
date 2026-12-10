@@ -18,6 +18,23 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.4',
+    date: '2026-12-10',
+    title: 'Choisir sa classe, plus simplement',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      'Choix de la classe : un tableau par formation et par année, puis tes options en clair, et un bouton qui dit ce qui manque.',
+      'Mails : « Répondre » puis « Fermer » ne cache plus la liste à côté du mail.',
+    ],
+    details: [
+      'Choix de la classe, en trois temps sur une page : ta classe dans un tableau (une ligne pour la formation initiale, une pour l’apprentissage, une colonne par année), puis tes options juste dessous (groupe, langue, parcours), avec une aide pour trouver ton groupe sur ADE et ce que tu verras dans ton emploi du temps.',
+      'Le bouton reste en vue, en bas de l’écran : il résume ton choix (« FIE3 · Groupe 1 · Espagnol ») et dit ce qui manque (« Choisis ton groupe ») ; le toucher avant la fin te mène à la question à remplir. Aucune classe n’est plus choisie d’avance.',
+      'Changer de classe garde ton groupe, ta langue et ton parcours quand ils existent dans la nouvelle ; en FIE1, où le groupe va avec la langue, les deux restent cohérents.',
+      'Mails : en répondant à un mail ouvert à côté de la liste, fermer le message remet la liste ; elle restait cachée.',
+      'Moodle : plus d’étiquette « Choisi selon l’heure » ; le cours du moment reste mis en avant.',
+    ],
+  },
+  {
     version: '4.3.3',
     date: '2026-12-10',
     title: 'Emploi du temps plus clair, mails plus simples sur téléphone',

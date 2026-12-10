@@ -143,3 +143,11 @@ test('mails (4.3.3) : recherche et dossiers dans l’aperçu, sélection repens�
   assert.match(cmp, /box\.offsetHeight <= FOLD_H\) return;/, 'replié seulement s’il y a plus d’une ligne');
   assert.match(cmp, /Object\.values\(boxes\)\.forEach\(\(b\) => foldBox\(b, true\)\);/);
 });
+
+test('écrire : fermer l’éditeur remet la page comme avant (« Répondre » puis « Fermer », liste à côté du mail)', () => {
+  const cmp = read('js/ui/composer.js');
+  assert.match(cmp, /if \(comp\.hidden\) before = \{ overlay: app\.classList\.contains\('has-overlay'\), inert: \$\('\[data-bento\]'\)\.inert \};/, 'état noté à l’ouverture');
+  assert.match(cmp, /app\.classList\.toggle\('has-overlay', prev\.overlay\);\s*\$\('\[data-bento\]'\)\.inert = prev\.inert;/, 'et remis tel quel à la fermeture');
+  assert.doesNotMatch(cmp, /if \(reader\.hidden\) \{\s*app\.classList\.remove\('has-overlay'\)/, 'plus déduit du mail ouvert (à côté de la liste, il ne la cache pas)');
+  assert.doesNotMatch(read('index.html'), /data-moodle-auto|Choisi selon l'heure/, 'Moodle : plus de « Choisi selon l’heure »');
+});

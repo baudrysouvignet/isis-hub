@@ -11,7 +11,6 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
   const tile = $('.tile--moodle');
   const slot = $('[data-slot="moodle"]', tile);
   const countChip = $('[data-course-count]', tile);
-  const autoChip = $('[data-moodle-auto]', tile);
   const expandBtn = $('[data-moodle-home]', tile);
 
   let courses = [];
@@ -27,7 +26,7 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
   function reset() {
     generation++;
     courses = [];
-    countChip.hidden = autoChip.hidden = true;
+    countChip.hidden = true;
     if (expandBtn) expandBtn.hidden = true;
     spot = listEl = search = null;
   }
@@ -88,7 +87,6 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
     if (!spot) return;
     const chosen = pick();
     spot.hidden = !chosen;
-    autoChip.hidden = !chosen;
     $$('.course.is-match', tile).forEach((a) => a.classList.remove('is-match'));
     if (!chosen) return;
     const { ev, found, mode } = chosen;

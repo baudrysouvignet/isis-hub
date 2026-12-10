@@ -362,7 +362,12 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
       close().finally(() => !comp.hidden && pushLayer()); // resté ouvert (session perdue) : de nouveau « Retour »
     });
   };
+  // État de la page à l'ouverture de l'éditeur, remis tel quel à sa fermeture. Ne pas le déduire du
+  // mail ouvert : à côté de la liste (messagerie plein écran, ordinateur), un mail ouvert ne cache
+  // pas la liste ; « Répondre » puis « Fermer » la laissait cachée et inerte.
+  let before = null;
   function show() {
+    if (comp.hidden) before = { overlay: app.classList.contains('has-overlay'), inert: $('[data-bento]').inert };
     comp.hidden = false;
     pushLayer();
     reader.inert = !reader.hidden;
@@ -378,14 +383,14 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
       closeLayer(id);
     }
     reader.inert = false;
+    const prev = before ?? { overlay: !reader.hidden && !reader.classList.contains('is-docked'), inert: false };
+    before = null;
     const done = () => {
       comp.hidden = true;
       files = [];
-      if (reader.hidden) {
-        app.classList.remove('has-overlay');
-        $('[data-bento]').inert = false;
-        if (!app.classList.contains('has-expanded')) lockScroll(false); // messagerie plein écran : reste figée
-      }
+      app.classList.toggle('has-overlay', prev.overlay);
+      $('[data-bento]').inert = prev.inert;
+      if (!prev.overlay && !app.classList.contains('has-expanded')) lockScroll(false); // messagerie plein écran : reste figée
     };
     if (motionOK()) comp.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(24px) scale(.985)' }], { duration: 260, easing: EASE_IO }).onfinish = done;
     else done();

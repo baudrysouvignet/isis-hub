@@ -315,7 +315,8 @@ const initials = (name = '') =>
     .slice(0, 2)
     .map((w) => w[0].toUpperCase())
     .join('') || '?';
-const guessPromo = () => state.promo ?? (classOf(savedPromo) ? savedPromo : 'FIA4');
+// Rien de coché d'avance pour un nouveau venu : une classe sans option se validait sans rien toucher.
+const guessPromo = () => state.promo ?? (classOf(savedPromo) ? savedPromo : null);
 
 async function loadUser() {
   state.user ??= await mail.connect();
