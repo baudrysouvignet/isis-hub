@@ -8,6 +8,7 @@ import * as mail from '../portals/mail.js';
 import { normalize } from '../portals/match.js';
 import { parseAddresses, looksLikeList } from '../core/addrlist.js';
 import { modal } from './layout.js';
+import { openLayer, closeLayer } from '../core/nav.js';
 import * as MP from '../core/mailprefs.js';
 import { createMeeting } from '../portals/bbb.js';
 import { meetingBlock, meetingWhen, withMeeting } from '../core/meeting.js';
@@ -45,6 +46,12 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   const fitPlaceholder = () => (toInput.placeholder = phoneMQ.matches ? 'Nom ou adresse' : 'Nom, service ou adresse');
   phoneMQ.addEventListener('change', fitPlaceholder);
   fitPlaceholder();
+  // Le texte grandit avec ce qu'on écrit (la page défile, pas une petite zone dans la zone).
+  const growText = () => {
+    text.style.setProperty('height', 'auto');
+    text.style.setProperty('height', `${Math.max(phoneMQ.matches ? 160 : 280, text.scrollHeight + 2)}px`);
+  };
+  text.addEventListener('input', growText);
 
   let files = []; // { name, type, size, bytes?, source? }
   let context = {}; // { inReplyTo, references, quoted, forwardOf }
@@ -56,15 +63,30 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
 
   const chips = (box) => $$('.rchip', box).map((c) => ({ address: c.dataset.email, name: c.dataset.name }));
 
-  function addChip(box, person) {
+  // Une adresse n'est que dans un champ : ajoutée dans À, Cc ou Cci, elle quitte les deux autres (être
+  // à la fois destinataire et en copie n'a pas de sens). `quiet` : message préparé (réponse,
+  // brouillon), sans annonce.
+  const FIELD = { to: 'À', cc: 'Cc', bcc: 'Cci' };
+  function addChip(box, person, { quiet = false } = {}) {
     const address = person.email.toLowerCase();
     if (chips(box).some((c) => c.address === address)) return;
-    const name = person.name || address;
+    const target = Object.keys(boxes).find((k) => boxes[k] === box);
+    const dups = Object.entries(boxes)
+      .filter(([, other]) => other !== box)
+      .map(([k, other]) => [k, $$('.rchip', other).find((c) => c.dataset.email === address)])
+      .filter(([, c]) => c);
+    // Adresse tapée en entier : le nom déjà connu dans l'autre champ (« Tom », pas l'adresse).
+    const typed = !person.name || person.name.toLowerCase() === address;
+    const name = (typed && dups[0]?.[1].dataset.name) || person.name || address;
+    for (const [k, dup] of dups) {
+      dup.remove();
+      if (!quiet) toast(`${name} passe de ${FIELD[k]} à ${FIELD[target]}.`, 'check');
+    }
     const chip = h(
       'span.rchip',
       { title: address, data: { email: address, name } },
       h('span.avatar', { class: avatarClass(address), text: initials(name) }),
-      name,
+      h('span.rchip-n', { text: name }), // un nom long se coupe (…) au lieu d'élargir la ligne
       h('button', {
         type: 'button',
         text: '×',
@@ -107,6 +129,9 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
       ),
     );
     if (!items.length) ac.replaceChildren(h('li.ac-item', {}, h('span.cs-none', { text: note })));
+    // Juste sous le champ tapé (À, Cc ou Cci, sur une ou plusieurs lignes), jamais par-dessus.
+    const top = input.getBoundingClientRect().bottom - form.getBoundingClientRect().top + 6;
+    ac.style.setProperty('top', `${Math.round(top)}px`);
     ac.hidden = false;
     input.setAttribute('aria-expanded', 'true');
   }
@@ -198,14 +223,60 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
     });
     box.addEventListener('click', (e) => e.target === box && input.focus());
   }
-  for (const [btn, row] of [
-    [ccBtn, ccRow],
-    [bccBtn, bccRow],
+  // Beaucoup de destinataires : quand on écrit ailleurs (objet, message), une ligne À, Cc ou Cci qui
+  // tient sur plusieurs lignes se replie sur une seule (« Paul Durand, Tom +4 ») pour laisser la place
+  // au message ; la toucher la déplie et y remet le curseur. Rien n'est retiré.
+  const FOLD_H = 48; // au-delà, les puces tiennent sur plus d'une ligne
+  function foldBox(box, on) {
+    let sum = $('.recips-sum', box);
+    if (!on) {
+      box.classList.remove('is-folded');
+      return;
+    }
+    const list = chips(box);
+    if (!list.length || box.closest('[hidden]') || box.classList.contains('is-folded') || box.offsetHeight <= FOLD_H) return;
+    // Adresse tapée sans nom : sa partie avant « @ », plus courte. Un seul nom sur un écran étroit.
+    const names = list.map((c) => (c.name && c.name !== c.address ? c.name : c.address.split('@')[0]));
+    const shown = box.clientWidth < 300 ? 1 : 2;
+    const more = names.length - shown;
+    const field = FIELD[Object.keys(boxes).find((k) => boxes[k] === box)];
+    if (!sum) {
+      sum = h('button.recips-sum', { type: 'button', on: { click: () => (foldBox(box, false), $('[data-recip-input]', box).focus()) } });
+      box.prepend(sum);
+    }
+    const others = more > 0 ? `et ${more} autre${more > 1 ? 's' : ''}` : '';
+    sum.replaceChildren(h('span.rs-names', { text: names.slice(0, shown).join(', ') }), others ? h('span.rs-more', { text: `+${more}` }) : null); // « +4 » : le nom garde la place
+    sum.setAttribute('aria-label', `${field} : ${names.length} destinataires, ${names.slice(0, shown).join(', ')} ${others}. Modifier`);
+    box.classList.add('is-folded');
+  }
+  const unfoldAll = () => Object.values(boxes).forEach((b) => foldBox(b, false));
+  comp.addEventListener('focusin', (e) => {
+    const box = e.target.closest('.recips');
+    if (box) return foldBox(box, false);
+    // Suggestions, annuaire, boutons Cc/Cci : on est encore sur les destinataires.
+    if (e.target.closest('.ac, [data-open-dir], .cmp-cc-toggle')) return;
+    Object.values(boxes).forEach((b) => foldBox(b, true));
+  });
+
+  // Cc, Cci : une ligne qui a des destinataires ne se masque pas (ils seraient retirés de l'envoi sans
+  // que l'on s'en aperçoive). Téléphone : un seul bouton « Cc/Cci » ouvre les deux lignes.
+  const showRow = (btn, row, on) => {
+    row.hidden = !on;
+    btn.setAttribute('aria-pressed', String(on));
+  };
+  for (const [btn, row, box] of [
+    [ccBtn, ccRow, boxes.cc],
+    [bccBtn, bccRow, boxes.bcc],
   ]) {
     btn.addEventListener('click', () => {
-      row.hidden = !row.hidden;
-      btn.setAttribute('aria-pressed', String(!row.hidden));
-      if (!row.hidden) $('input', row).focus();
+      if (!row.hidden && chips(box).length) {
+        toast('Retire d’abord les destinataires de cette ligne.', 'alert');
+        return $('[data-recip-input]', box).focus();
+      }
+      const on = row.hidden;
+      showRow(btn, row, on);
+      if (btn === ccBtn && phoneMQ.matches && !(bccRow.hidden === false && chips(boxes.bcc).length)) showRow(bccBtn, bccRow, on);
+      if (on) $('input', row).focus();
     });
   }
 
@@ -282,14 +353,31 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   // ------------------------------------------------------------ affichage
 
   const reader = $('[data-reader]');
+  // « Retour » du téléphone : ferme l'éditeur (et garde le brouillon, comme « Fermer »), sans quitter
+  // le Hub. Le mail en dessous, s'il y en a un, reste ouvert et n'est plus atteignable au clavier.
+  let layer = null;
+  const pushLayer = () => {
+    layer ??= openLayer(() => {
+      layer = null;
+      close().finally(() => !comp.hidden && pushLayer()); // resté ouvert (session perdue) : de nouveau « Retour »
+    });
+  };
   function show() {
     comp.hidden = false;
+    pushLayer();
+    reader.inert = !reader.hidden;
     app.classList.add('has-overlay');
     $('[data-bento]').inert = true;
     lockScroll(true);
     if (motionOK()) comp.animate([{ opacity: 0, transform: 'translateY(24px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE });
   }
   function hide() {
+    if (layer) {
+      const id = layer;
+      layer = null;
+      closeLayer(id);
+    }
+    reader.inert = false;
     const done = () => {
       comp.hidden = true;
       files = [];
@@ -439,6 +527,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
    * suivante sur cet appareil ne voit ni le texte, ni les destinataires, ni les pièces jointes).
    */
   function reset() {
+    unfoldAll();
     $$('.rchip', comp).forEach((c) => c.remove());
     $$('[data-recip-input]', comp).forEach((i) => (i.value = ''));
     subject.value = '';
@@ -458,10 +547,11 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
    * (remplacé à chaque enregistrement, supprimé à l'envoi) ; pas de signature ajoutée, elle y est déjà.
    */
   async function open({ to = [], cc = [], bcc = [], subject: subj = '', body = '', quoted = null, title = 'Nouveau message', inReplyTo = null, references = [], forwardOf = null, draft = null, focusRecipient = '' } = {}) {
+    unfoldAll();
     $$('.rchip', comp).forEach((c) => c.remove());
-    to.forEach((p) => addChip(boxes.to, p));
-    cc.forEach((p) => addChip(boxes.cc, p));
-    bcc.forEach((p) => addChip(boxes.bcc, p));
+    to.forEach((p) => addChip(boxes.to, p, { quiet: true }));
+    cc.forEach((p) => addChip(boxes.cc, p, { quiet: true }));
+    bcc.forEach((p) => addChip(boxes.bcc, p, { quiet: true }));
     ccRow.hidden = !cc.length;
     ccBtn.setAttribute('aria-pressed', String(Boolean(cc.length)));
     bccRow.hidden = !bcc.length;
@@ -472,7 +562,16 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
     text.value = sig.on && !draft ? MP.withSignature(body, sig.text) : body;
     error.hidden = true;
     quote.hidden = !quoted;
-    if (quoted) quote.replaceChildren(h('p.cmp-quote-head', { text: quoted.head }), ...quoted.lines.map((l) => h('p', { text: l || ' ' })));
+    // Message cité (jusqu'à 400 lignes) : replié derrière son en-tête, comme Gmail ; il part en entier.
+    if (quoted) {
+      quote.replaceChildren(
+        h('details.cmp-quote-d', {},
+          h('summary.cmp-quote-head', { text: quoted.head }),
+          ...quoted.lines.map((l) => h('p', { text: l || ' ' })),
+        ),
+      );
+    }
+    growText();
     $('[data-cmp-title]', comp).textContent = title;
     context = { inReplyTo, references, quoted, forwardOf, draft };
     files = [];
@@ -517,6 +616,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   /** Met la signature dans le message en cours (remplace l'ancienne, `previous`, si elle y est). */
   const putInMessage = (sig, previous = MP.signature().text) => {
     text.value = MP.withSignature(text.value, sig, previous);
+    growText();
   };
   $('[data-sig-form]', sigDialog).addEventListener('submit', (e) => {
     e.preventDefault();
@@ -594,6 +694,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
       const room = await createMeeting(`${title} · ${d}/${m}`);
       const block = meetingBlock({ title, when: meetingWhen(day, start, end), url: room.url });
       text.value = withMeeting(text.value, block, MP.signature().text);
+      growText();
       meetSheet.close();
       toast('Réunion ajoutée à ton message : la salle est prête sur la visio de l’université.', 'check');
     } catch (err) {
@@ -655,6 +756,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
       if (err.name === 'NotSignedIn') return keepOnLostSession();
       error.textContent = `Envoi impossible : ${err.message}`;
       error.hidden = false;
+      error.scrollIntoView({ block: 'nearest', behavior: motionOK() ? 'smooth' : 'auto' }); // jamais hors de l'écran
     } finally {
       sendBtn.disabled = false;
       label.textContent = 'Envoyer';

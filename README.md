@@ -139,10 +139,11 @@ villes introuvables (un jour).
   projet : `fie1/1.ics`, `fie2/1/chinois.ics`, `fie4/ia/1.ics`, `fie5/ia.ics`) : le serveur lit
   l'export **public** d'ADE (aucune donnée personnelle), au plus toutes les 15 minutes, et garde la
   dernière version si ADE ne répond pas.
-- **Emploi du temps** : vue jour heure par heure (la salle en premier), vue semaine, plein écran
-  (toujours en vue semaine), navigation sans limite, séance en cours et ligne « maintenant », semaines
+- **Emploi du temps** : vue jour heure par heure (la salle en premier, téléphone compris), vue
+  semaine dès que ses cinq jours tiennent dans la tuile (sinon 1 ou 2 jours côte à côte, sans bouton
+  pour choisir), plein écran, navigation sans limite, séance en cours et ligne « maintenant », semaines
   sans cours, glisser sur téléphone, abonnement iCal (Apple, Google, Outlook). Les flèches avancent
-  d'autant de jours qu'il y en a d'affichés (1, 2 ou 3). Toute séance peut être **marquée
+  d'autant de jours qu'il y en a d'affichés (1 ou 2). Toute séance peut être **marquée
   « Évaluation »** depuis sa fiche : repère personnel, gardé sur l'appareil seulement.
 - **Resto U' de Castres** : bloc 12 h 30 – 13 h 30 chaque jour de cours ; un clic affiche le menu du
   midi (ou « Menu non publié »). Le serveur lit le menu **public** (API Croustillant, à défaut la page
@@ -258,7 +259,7 @@ villes introuvables (un jour).
   : 12 »). La *Vue d'ensemble* en déduit les parcours du jour (Hub → Stages → simulateur, Hub → notes…).
   Jetons et rubriques sont oubliés au changement de jour ; il ne reste que des totaux, jamais
   croisés avec la classe ou l'appareil, et rien de ce qui est consulté.
-- **Plein écran** de l'emploi du temps : toujours en vue semaine, sans le choix Jours / Semaine.
+- **Vue de l'emploi du temps** : choisie par la place (la semaine dès qu'elle tient, plein écran compris), sans le choix Jours / Semaine.
 
 ### Administration
 

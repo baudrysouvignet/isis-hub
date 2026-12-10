@@ -75,3 +75,71 @@ test('mail ouvert : nom et date courte sur une ligne, adresse dessous, destinata
 test('écrire, téléphone : l’aide du champ « À » n’est jamais coupée', () => {
   assert.match(read('js/ui/composer.js'), /toInput\.placeholder = phoneMQ\.matches \? 'Nom ou adresse' : 'Nom, service ou adresse'/);
 });
+
+test('mails : corrections de l’audit (retour, précédent/suivant, fin de liste, débordements, clavier)', () => {
+  const js = read('js/ui/mails.js');
+  assert.match(js, /import \{ openLayer, closeLayer \} from '\.\.\/core\/nav\.js';/, '« Retour » du téléphone : calques');
+  assert.match(js, /pushLayer\('expand', collapseMail\)/);
+  assert.match(js, /pushLayer\('reader', close\)/);
+  assert.match(js, /if \(on\) pushLayer\('select', \(\) => setSelecting\(false\)\);/);
+  assert.match(js, /const stepList = \(\) => \(narrowedNow\(\) \? visibleIdx\(\) : null\);/, 'précédent/suivant dans les résultats');
+  assert.match(js, /drafts: 'Fin des brouillons\.', flagged: 'Fin des mails avec drapeau\.'/, 'plus de « undefined » en fin de liste');
+  assert.doesNotMatch(js, /reader\.hidden = true; \/\/ le compositeur prend la place du lecteur/, 'Répondre : on retrouve le mail après');
+  assert.match(js, /function paintReplyAll\(m\)/, '« Tous » seulement s’il y a d’autres destinataires');
+  const cmp = read('js/ui/composer.js');
+  assert.match(cmp, /layer \?\?= openLayer\(/, 'l’éditeur aussi se ferme par « Retour »');
+  assert.match(cmp, /h\('span\.rchip-n', \{ text: name \}\)/, 'nom long coupé');
+  assert.match(cmp, /ac\.style\.setProperty\('top', `\$\{Math\.round\(top\)\}px`\)/, 'suggestions sous le champ tapé');
+  assert.match(cmp, /Retire d’abord les destinataires de cette ligne\./, 'une ligne Cc non vide ne se masque pas');
+  assert.match(cmp, /h\('details\.cmp-quote-d'/, 'message cité replié');
+  assert.match(read('js/main.js'), /for \(const el of \$\$\('\.dock, \.credit'\)\) el\.inert = covered;/, 'barre d’onglets effacée : plus atteignable au clavier');
+  const hub = read('assets/hub.css');
+  assert.match(hub, /\.skel::after \{[\s\S]{0,200}animation: shimmer 1\.6s linear infinite;/);
+  assert.match(hub, /@keyframes shimmer \{ to \{ transform: translateX\(100%\); \} \}/, 'boucle sur transform seulement');
+  assert.match(hub, /\.rchip \{[^}]*max-width: 100%;/);
+  assert.match(read('index.html'), /data-open-dir aria-label="Annuaire"/);
+});
+
+test('mails, téléphone : tuile en aperçu (version de test)', () => {
+  const js = read('js/ui/mails.js');
+  assert.match(js, /const previewMode = \(\) => phoneMQ\.matches && prefs\.get\('mailPreview', true\) !== false;/);
+  assert.match(js, /if \(previewMode\(\)\) return expandMail\(\);/, '« Ouvrir la messagerie » : le plein écran');
+  assert.match(read('assets/hub.css'), /\.mail-list > li:nth-child\(n\+5 of :not\(\.mail-sep\)\) \{ display: none; \}/, '4 mails, séparateurs non comptés');
+  assert.match(read('index.html'), /<span>Mails en aperçu<\/span><input type="checkbox" data-mail-preview checked>/);
+});
+
+test('écrire : une adresse dans un seul champ (À, Cc, Cci), déplacée et non dédoublée', () => {
+  const cmp = read('js/ui/composer.js');
+  assert.match(cmp, /\$\$\('\.rchip', other\)\.find\(\(c\) => c\.dataset\.email === address\)[\s\S]{0,400}dup\.remove\(\);/, 'ajoutée ailleurs : elle quitte son ancien champ');
+  assert.match(cmp, /const name = \(typed && dups\[0\]\?\.\[1\]\.dataset\.name\) \|\| person\.name \|\| address;/, 'adresse tapée : le nom déjà connu');
+  assert.match(cmp, /toast\(`\$\{name\} passe de \$\{FIELD\[k\]\} à \$\{FIELD\[target\]\}\.`/, 'et on le dit');
+  assert.match(cmp, /cc\.forEach\(\(p\) => addChip\(boxes\.cc, p, \{ quiet: true \}\)\)/, 'réponse préparée : sans annonce');
+});
+
+test('mails, itérations 2 et 3 : aperçu épuré, dates, destinataires, écrans tactiles', () => {
+  const hub = read('assets/hub.css');
+  assert.match(hub, /\.tile--mail\.is-preview:not\(\.is-expanded\) \.mail-expand \{ display: none; \}/, 'une seule façon d’ouvrir la messagerie');
+  assert.match(hub, /\.tile--mail \.chip\.sync \{ display: none; \}/, 'téléphone : plus d’« À jour » coupé');
+  const js = read('js/ui/mails.js');
+  assert.match(js, /if \(key === D\.todayKey\(\)\) return `Aujourd’hui à \$\{time0\}`;/, '« Aujourd’hui à 08:16 »');
+  assert.match(js, /if \(key === D\.addDays\(D\.todayKey\(\), -1\)\) return `Hier à \$\{time0\}`;/);
+  assert.match(js, /const named = people\.some\(\(p\) => !isMe\(p\) && p\.name/, 'pas de « détails » pour « moi » seul');
+  assert.match(js, /icon\('arrRight', 'ic ic--sm'\)/, 'la flèche dit « plein écran », pas « déplier »');
+  const app = read('assets/app.css');
+  assert.match(app, /@media \(pointer: coarse\) and \(min-width: 760px\) \{[\s\S]{0,400}min-width: 44px; min-height: 44px;/, 'iPad, téléphone en paysage : 44 px au doigt');
+  assert.match(app, /\.cmp-text \{ min-height: 160px; \}/, 'téléphone : le message ne pousse pas tout sous le clavier');
+});
+
+test('mails (4.3.3) : recherche et dossiers dans l’aperçu, sélection repensée, destinataires repliés', () => {
+  const js = read('js/ui/mails.js');
+  assert.match(js, /searchInput\.addEventListener\('focus', \(\) => previewMode\(\) && !expanded\(\) && expandMail\(\)\);/, 'aperçu : la recherche ouvre la messagerie');
+  assert.doesNotMatch(read('assets/hub.css'), /is-preview:not\(\.is-expanded\) \.msearch/, 'la recherche reste visible dans l’aperçu');
+  assert.match(js, /setTimeout\(\(\) => \{[\s\S]{0,200}startPick\(Number\(row\.dataset\.mail\)\);\s*\}, 480\);/, 'appui long : la sélection commence');
+  assert.match(js, /if \(!picked\.size\) return setSelecting\(false\);/, 'plus rien de coché : la sélection se termine');
+  assert.match(js, /n && !list\.some\(\(m\) => m\.unread\) \? act\('Non lu'/, 'lu ou non lu : une seule action');
+  const app = read('assets/app.css');
+  assert.match(app, /\.tile--mail\.is-expanded\.is-selecting \.msel-acts \{\s*position: absolute; left: 0; right: 0; bottom: 0;/, 'téléphone : les actions sous le pouce');
+  const cmp = read('js/ui/composer.js');
+  assert.match(cmp, /box\.offsetHeight <= FOLD_H\) return;/, 'replié seulement s’il y a plus d’une ligne');
+  assert.match(cmp, /Object\.values\(boxes\)\.forEach\(\(b\) => foldBox\(b, true\)\);/);
+});

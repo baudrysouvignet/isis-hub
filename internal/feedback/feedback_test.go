@@ -229,7 +229,8 @@ func TestFeedbackAlwaysAnonymous(t *testing.T) {
 		t.Fatalf("envoi : %d %s", rec.Code, rec.Body)
 	}
 	raw, _ := os.ReadFile(filepath.Join(dir, "feedback.json"))
-	for _, bad := range []string{"lmartin", "author", "écran", "390"} {
+	// La taille d'écran entière : « 390 » seul se trouve parfois dans l'empreinte aléatoire (tokenHash).
+	for _, bad := range []string{"lmartin", "author", "écran", "390 × 844"} {
 		if strings.Contains(string(raw), bad) {
 			t.Fatalf("« %s » gardé : %s", bad, raw)
 		}

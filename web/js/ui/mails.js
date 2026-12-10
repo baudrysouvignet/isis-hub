@@ -6,10 +6,12 @@ import { $, $$, h, icon, restartClass, clipFrom, lockScroll, motionOK, toast, EA
 import * as D from '../core/dates.js';
 import * as mail from '../portals/mail.js';
 import * as MP from '../core/mailprefs.js';
+import { prefs } from '../core/store.js';
 import { sanitizeMail, textToFragment } from '../portals/sanitize.js';
 import { showImages, hideImages, imagesAllowed, rememberImages } from '../portals/mailimages.js';
 import { NotSignedIn } from '../portals/config.js';
 import { modal } from './layout.js';
+import { openLayer, closeLayer } from '../core/nav.js';
 import { createAttachmentViewer, viewable, kb } from './attachments.js';
 
 const PAGE = 20;
@@ -95,7 +97,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   function chrome(listShown) {
     searchBox.hidden = !listShown;
     filters.hidden = !listShown && !(box !== 'inbox' && lastRefresh);
-    showMore.hidden = !listShown || ids.length <= 5;
+    showMore.hidden = !listShown || (ids.length <= 5 && !previewMode());
     sync.hidden = !listShown && !lastRefresh;
     noResult.hidden = true;
     if (!listShown) {
@@ -160,7 +162,12 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
           class: extra,
           title: name,
           attrs: { 'aria-label': name, 'aria-pressed': String((key === box && key !== 'inbox') || (key === 'all' && box === 'inbox' && !tagFilter) || (box === 'inbox' && tagFilter === key)) },
-          on: { click: () => choose(key) },
+          on: {
+            click: () => {
+              choose(key);
+              if (previewMode() && !expanded()) expandMail(); // aperçu : le dossier s'ouvre en plein écran
+            },
+          },
         },
         label,
       );
@@ -316,8 +323,8 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   function endOfList() {
     more.classList.add('is-end');
     more.removeAttribute('aria-hidden');
-    const END = { trash: 'Fin de la corbeille.', sent: 'Fin des messages envoyés.', inbox: 'Tu as atteint le début de ta boîte de réception.' };
-    more.replaceChildren(mails.length ? END[box] : '');
+    const END = { trash: 'Fin de la corbeille.', sent: 'Fin des messages envoyés.', drafts: 'Fin des brouillons.', flagged: 'Fin des mails avec drapeau.', inbox: 'Tu as atteint le début de ta boîte de réception.' };
+    more.replaceChildren(mails.length ? (END[box] ?? 'Fin de la liste.') : '');
     observer?.disconnect();
   }
 
@@ -811,6 +818,9 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     filter();
     suggest();
   });
+  // Aperçu (téléphone) : la recherche est visible dans la tuile ; la toucher ouvre la messagerie en
+  // plein écran, le champ garde la main (le clavier reste ouvert) et cherche dans toute la boîte.
+  searchInput.addEventListener('focus', () => previewMode() && !expanded() && expandMail());
   searchInput.addEventListener('blur', () => setTimeout(() => document.activeElement !== searchInput && closeAc(), 150));
   searchInput.addEventListener('keydown', (e) => {
     if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !ac.hidden && acItems.length) {
@@ -835,8 +845,29 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       e.stopPropagation();
     }
   });
+  // Téléphone (version de test, interrupteur « Mails en aperçu » du menu Affichage) : la tuile est un
+  // aperçu, la recherche, les dossiers et les 4 derniers mails ; toucher la recherche, un dossier ou
+  // « Ouvrir la messagerie » ouvre la vraie boîte en plein écran. Plus de liste qui défile à
+  // l'intérieur de la page.
+  const previewMode = () => phoneMQ.matches && prefs.get('mailPreview', true) !== false;
+  const previewToggle = $('[data-mail-preview]');
+  function paintPreview() {
+    const on = previewMode();
+    tile.classList.toggle('is-preview', on);
+    if (previewToggle) previewToggle.checked = prefs.get('mailPreview', true) !== false;
+    // « Ouvrir la messagerie » mène au plein écran (une flèche) ; « Afficher plus » déplie sur place.
+    showMore.replaceChildren(...(on ? [h('span', { text: 'Ouvrir la messagerie' }), icon('arrRight', 'ic ic--sm')] : [icon('chevDown', 'ic ic--sm'), 'Afficher plus de mails']));
+    if (on && list) showMore.hidden = false;
+  }
+  previewToggle?.addEventListener('change', () => {
+    prefs.set('mailPreview', previewToggle.checked);
+    paintPreview();
+  });
+  phoneMQ.addEventListener('change', paintPreview);
+  paintPreview();
   let expandedMore = false; // « Afficher plus » cliqué (téléphone)
   showMore.addEventListener('click', () => {
+    if (previewMode()) return expandMail();
     expandedMore = true;
     tile.classList.add('is-more');
     $$('.mail-list > li', tile)[5]?.querySelector('button')?.focus({ preventScroll: true });
@@ -846,10 +877,16 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
 
   const rowFor = (i) => $(`[data-mail="${i}"]`, tile);
 
+  // Précédent, suivant : dans ce que la liste montre. Recherche, étiquette ou personne : seulement les
+  // résultats (« 2 sur 3 résultats »), jamais un mail masqué.
+  const stepList = () => (narrowedNow() ? visibleIdx() : null);
   function stepButtons() {
-    $('[data-reader-count]', reader).textContent = `${current + 1} sur ${ids.length}`;
-    $('[data-reader-step="-1"]', reader).disabled = current <= 0;
-    $('[data-reader-step="1"]', reader).disabled = current >= ids.length - 1;
+    const vis = stepList();
+    const pos = vis ? vis.indexOf(current) : current;
+    const total = vis ? vis.length : ids.length;
+    $('[data-reader-count]', reader).textContent = vis ? `${pos + 1} sur ${total} résultat${total > 1 ? 's' : ''}` : `${current + 1} sur ${total}`;
+    $('[data-reader-step="-1"]', reader).disabled = pos <= 0;
+    $('[data-reader-step="1"]', reader).disabled = pos < 0 || pos >= total - 1;
   }
 
   async function markRead(i) {
@@ -921,7 +958,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   function showRecipients(target, people) {
     target.title = people.map(who).join(', ');
     if (!people.length) return void (target.textContent = '—');
-    const named = people.some((p) => p.name && p.address && p.name !== p.address);
+    const named = people.some((p) => !isMe(p) && p.name && p.address && p.name !== p.address);
     const many = people.length > 4;
     if (!many && !named) return void (target.textContent = people.map(nameOf).join(', '));
     const more = h('button.reader-to-more', { type: 'button', attrs: { 'aria-expanded': 'false' } });
@@ -941,9 +978,20 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     short();
   }
 
+  // « Répondre à tous » seulement s'il y a quelqu'un d'autre que l'expéditeur et soi (sinon, la même
+  // chose que « Répondre » : une case de moins dans la barre du téléphone).
+  function paintReplyAll(m) {
+    const others = [...m.to, ...m.cc].filter((p) => p.address && !isMe(p) && p.address.toLowerCase() !== (m.from.address || '').toLowerCase());
+    $('[data-reply="all"]', reader).hidden = !others.length;
+  }
+
   /** « Mer. 9 déc. à 21:12 » (l'année seulement si ce n'est pas celle-ci) ; la date entière en infobulle. */
   const readerWhen = (date) => {
     const d = new Date(date);
+    const key = D.dayKey(d);
+    const time0 = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: D.TZ }).format(d);
+    if (key === D.todayKey()) return `Aujourd’hui à ${time0}`;
+    if (key === D.addDays(D.todayKey(), -1)) return `Hier à ${time0}`;
     const sameYear = d.getFullYear() === new Date().getFullYear();
     const day = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), timeZone: D.TZ }).format(d);
     const time = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: D.TZ }).format(d);
@@ -959,12 +1007,16 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     // L'adresse de l'expéditeur reste en vue, sur sa ligne : c'est elle qui dit d'où vient le mail.
     set('email', m.from.address && m.from.name && m.from.name !== m.from.address ? m.from.address : '');
     showRecipients($('[data-r="to"]', reader), [...m.to, ...m.cc]);
+    paintReplyAll(m);
     if (!myAddress) {
       mail
         .me()
         .then((me) => {
           myAddress = (me.address || '').toLowerCase();
-          if (myAddress && current === i) showRecipients($('[data-r="to"]', reader), [...m.to, ...m.cc]);
+          if (myAddress && current === i) {
+            showRecipients($('[data-r="to"]', reader), [...m.to, ...m.cc]);
+            paintReplyAll(m);
+          }
         })
         .catch(() => {});
     }
@@ -1065,10 +1117,10 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   }
 
   // --------------------------------------------- messagerie plein écran (maquette v7)
-  // Ordinateur (≥ 1100 px) : liste à gauche, lecture à droite. Tablette, téléphone : la liste en
+  // Ordinateur et iPad en paysage (≥ 960 px) : liste à gauche, lecture à droite. Tablette, téléphone : la liste en
   // plein écran, le mail par-dessus. Une seule sortie, « Fermer », en haut à droite.
   const mailExp = $('[data-mail-expand]', tile);
-  const splitMQ = matchMedia('(min-width: 1100px)');
+  const splitMQ = matchMedia('(min-width: 960px)'); // iPad en paysage compris : liste et mail côte à côte
   const bentoEl = $('[data-bento]');
   let ghost = null;
   const expanded = () => tile.classList.contains('is-expanded');
@@ -1086,8 +1138,24 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     }
   }
 
+  // « Retour » du navigateur ou du téléphone (core/nav.js) : ferme le mail ouvert, puis la sélection,
+  // puis le plein écran, au lieu de quitter le Hub. Fermés par leur bouton, ils retirent leur étape.
+  const layers = { expand: null, reader: null, select: null };
+  const pushLayer = (k, close) => {
+    layers[k] ??= openLayer(() => {
+      layers[k] = null; // son étape vient de quitter l'historique
+      close();
+    });
+  };
+  const dropLayer = (k) => {
+    const id = layers[k];
+    layers[k] = null;
+    if (id) closeLayer(id);
+  };
+
   function expandMail(animate = true) {
     if (expanded()) return;
+    pushLayer('expand', collapseMail);
     onExpand?.();
     const first = tile.getBoundingClientRect();
     ghost = h('div.tile-ghost', { class: (tile.className.match(/\b(cw|rh)-\d+\b/g) || []).join(' ') });
@@ -1108,12 +1176,25 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     if (!expanded()) return;
     if (selecting()) setSelecting(false); // la sélection n'existe qu'en plein écran
     if (!reader.hidden) {
+      dropLayer('reader');
       reader.hidden = true;
       reader.classList.toggle('is-docked', false);
       app.classList.toggle('has-overlay', false);
       bentoEl.inert = false;
     }
     markActive(-1);
+    dropLayer('expand');
+    // Aperçu (téléphone) : sans filtres dans la tuile, on y revient toujours sur la réception.
+    if (previewMode()) {
+      if (box !== 'inbox' || tagFilter) choose('all');
+      if (searchInput.value || person) {
+        searchInput.value = '';
+        person = null;
+        renderPerson();
+        closeAc();
+        filter();
+      }
+    }
     const finish = () => {
       tile.classList.toggle('is-expanded', false);
       if (!expandedMore && !searchInput.value.trim() && !tagFilter) tile.classList.toggle('is-more', false);
@@ -1159,6 +1240,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     fill(i);
     reader.classList.toggle('is-docked', false);
     reader.hidden = false;
+    pushLayer('reader', close);
     app.classList.add('has-overlay');
     bentoEl.inert = true;
     lockScroll(true);
@@ -1171,6 +1253,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
 
   function close() {
     if (reader.hidden || docked()) return collapseMail(); // côte à côte : « Fermer » ferme tout le plein écran
+    dropLayer('reader');
     const row = rowFor(current);
     app.classList.toggle('has-overlay', false);
     bentoEl.inert = false;
@@ -1271,18 +1354,49 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
 
   $('[data-mail-flag]', reader).addEventListener('click', () => toggleFlag(current));
   tile.addEventListener('click', (e) => {
+    if (skipClick) {
+      skipClick = false; // le clic qui suit un appui long : la sélection vient de commencer
+      return;
+    }
     const flag = e.target.closest('[data-flag]');
     if (flag && !selecting()) return toggleFlag(Number(flag.dataset.flag));
     const row = e.target.closest('[data-mail]');
     if (!row) return;
     if (selecting()) togglePick(Number(row.dataset.mail), e.shiftKey);
+    else if (expanded() && e.target.closest('.avatar')) startPick(Number(row.dataset.mail)); // l'avatar coche
     else open(Number(row.dataset.mail));
   });
+  // Appui long sur une ligne (écran tactile) : la sélection commence avec ce mail, comme dans Gmail
+  // ou Mail d'Apple ; depuis la tuile, la messagerie s'ouvre en plein écran pour la suite.
+  let press = null;
+  let skipClick = false;
+  const cancelPress = () => {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  };
+  tile.addEventListener('pointerdown', (e) => {
+    cancelPress();
+    if (e.pointerType === 'mouse' || selecting() || e.target.closest('[data-flag]')) return;
+    const row = e.target.closest('[data-mail]');
+    if (!row) return;
+    const timer = setTimeout(() => {
+      press = null;
+      skipClick = true;
+      setTimeout(() => (skipClick = false), 800);
+      navigator.vibrate?.(12);
+      startPick(Number(row.dataset.mail));
+    }, 480);
+    press = { timer, x: e.clientX, y: e.clientY };
+  });
+  tile.addEventListener('pointermove', (e) => press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10 && cancelPress());
+  for (const t of ['pointerup', 'pointercancel', 'scroll']) tile.addEventListener(t, cancelPress, true);
+  tile.addEventListener('contextmenu', (e) => (press || skipClick) && e.target.closest('[data-mail]') && e.preventDefault());
   $$('[data-reader-close]', reader).forEach((b) => b.addEventListener('click', close));
   $$('[data-reader-step]', reader).forEach((b) =>
     b.addEventListener('click', async () => {
-      const i = current + Number(b.dataset.readerStep);
-      if (i < 0 || i >= ids.length) return;
+      const vis = stepList();
+      const i = vis ? vis[vis.indexOf(current) + Number(b.dataset.readerStep)] : current + Number(b.dataset.readerStep);
+      if (i === undefined || i < 0 || i >= ids.length) return;
       if (i >= mails.length) await loadMore();
       if (mails[i]) {
         fill(i);
@@ -1297,9 +1411,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     b.addEventListener('click', () => {
       const m = mails[current];
       if (!m) return;
-      reader.hidden = true; // le compositeur prend la place du lecteur
-      reader.classList.remove('is-docked');
-      markActive(-1);
+      // L'éditeur se pose par-dessus le mail : fermé ou envoyé, on retrouve le mail, pas la liste.
       onReply(b.dataset.reply, m, currentText);
     }),
   );
@@ -1357,10 +1469,12 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   });
 
 
-  // --------------------------------------------- outils de la messagerie plein écran
-  // Une barre discrète sous les filtres : « Sélectionner » et « Tout marquer comme lu ». En mode
-  // sélection, un clic coche un mail (Maj + clic : une plage), et une barre d'actions groupées
-  // apparaît : lus, non lus, étiquettes, corbeille (ou restaurer / supprimer dans la corbeille).
+  // --------------------------------------------- sélection (messagerie plein écran)
+  // On commence par un appui long sur une ligne (écran tactile), un clic sur l'avatar, ou le bouton
+  // « Sélectionner » de l'en-tête. Une barre remplace alors les filtres : quitter, le nombre, tout
+  // sélectionner, puis les actions (lu ou non lu, drapeau, étiquettes, corbeille ; restaurer ou
+  // supprimer dans la corbeille) ; sur téléphone, les actions passent en bas, sous le pouce. Un clic
+  // coche ou décoche (Maj + clic : une plage) ; décocher le dernier mail termine la sélection.
   const picked = new Set(); // indices dans `mails`
   let anchor = -1;
   const tools = h('div.mail-tools', { attrs: { 'aria-label': 'Outils de la messagerie' } });
@@ -1385,23 +1499,29 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       return;
     }
     const n = picked.size;
-    const act = (label, ic, run, cls = '') => h('button.btn.btn--sm', { type: 'button', class: cls, disabled: !n, on: { click: run } }, icon(ic, 'ic ic--sm'), label);
-    tools.replaceChildren(
-      h('span.mail-tools-n', { text: n ? `${n} sélectionné${n > 1 ? 's' : ''}` : 'Coche des mails' }),
-      h('button.btn.btn--sm.btn--ghost', { type: 'button', text: n && n === visibleIdx().length ? 'Tout décocher' : 'Tout cocher', on: { click: toggleAll } }),
-      h('span.spacer'),
-      ...(box === 'trash'
-        ? [act('Restaurer', 'restore', () => bulk('restore')), act('Supprimer', 'trash', () => bulk('destroy'), 'btn--danger-soft')]
+    const list = pickedMails();
+    // Une action : son icône, et son nom quand il y a la place (toujours sur téléphone, en bas).
+    const act = (label, ic, run, cls = '') =>
+      h('button.msel-act', { type: 'button', class: cls, disabled: !n, title: label, attrs: { 'aria-label': label }, on: { click: run } }, icon(ic, 'ic ic--sm'), h('span.msel-l', { text: label, attrs: { 'aria-hidden': 'true' } }));
+    const acts =
+      box === 'trash'
+        ? [act('Restaurer', 'restore', () => bulk('restore')), act('Supprimer', 'trash', () => bulk('destroy'), 'is-danger')]
         : box === 'drafts'
-        ? [act('Supprimer', 'trash', () => bulk('destroy'), 'btn--danger-soft')]
+        ? [act('Supprimer', 'trash', () => bulk('destroy'), 'is-danger')]
         : [
-            act('Lu', 'eye', () => bulk('read')),
-            act('Non lu', 'eyeOff', () => bulk('unread')),
-            n && pickedMails().every((m) => m.flagged) ? act('Sans drapeau', 'flag', () => bulk('unflag')) : act('Drapeau', 'flag', () => bulk('flag')),
-            act('Étiquettes', 'tag', () => openTags(pickedMails())),
-            act('Corbeille', 'trash', () => bulk('trash'), 'btn--danger-soft'),
-          ]),
-      h('button.icon-btn.icon-btn--sm', { type: 'button', attrs: { 'aria-label': 'Quitter la sélection' }, title: 'Quitter la sélection', on: { click: () => setSelecting(false) } }, icon('x', 'ic ic--sm')),
+            // Lu ou non lu : une seule action, celle qui change quelque chose.
+            n && !list.some((m) => m.unread) ? act('Non lu', 'eyeOff', () => bulk('unread')) : act('Lu', 'eye', () => bulk('read')),
+            n && list.every((m) => m.flagged) ? act('Sans drapeau', 'flag', () => bulk('unflag')) : act('Drapeau', 'flag', () => bulk('flag')),
+            act('Étiquettes', 'tag', () => openTags(list)),
+            act('Corbeille', 'trash', () => bulk('trash'), 'is-danger'),
+          ];
+    const all = n > 0 && n === visibleIdx().length;
+    tools.replaceChildren(
+      h('button.icon-btn.icon-btn--sm.msel-x', { type: 'button', title: 'Quitter la sélection', attrs: { 'aria-label': 'Quitter la sélection' }, on: { click: () => setSelecting(false) } }, icon('x', 'ic ic--sm')),
+      h('span.mail-tools-n', { text: n ? `${n} sélectionné${n > 1 ? 's' : ''}` : 'Choisis des mails' }),
+      // « Tout sélectionner », ou « Tout » quand la barre est étroite (liste à côté du mail ouvert).
+      h('button.btn.btn--sm.btn--ghost.msel-all', { type: 'button', title: all ? 'Tout désélectionner' : 'Tout sélectionner', on: { click: toggleAll } }, h('span.msel-all-l', { text: all ? 'Tout désélectionner' : 'Tout sélectionner' }), h('span.msel-all-s', { text: all ? 'Aucun' : 'Tout', attrs: { 'aria-hidden': 'true' } })),
+      h('div.msel-acts', { attrs: { role: 'group', 'aria-label': 'Actions sur les mails sélectionnés' } }, ...acts),
     );
   }
   const visibleIdx = () => $$('[data-mail]', tile).filter((r) => !r.parentElement.hidden).map((r) => Number(r.dataset.mail));
@@ -1415,6 +1535,8 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     renderTools();
   }
   function setSelecting(on) {
+    if (on) pushLayer('select', () => setSelecting(false));
+    else dropLayer('select');
     tile.classList.toggle('is-selecting', on);
     picked.clear();
     anchor = -1;
@@ -1430,8 +1552,19 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       const vis = visibleIdx();
       const [a, b] = [vis.indexOf(anchor), vis.indexOf(i)].sort((x, y) => x - y);
       vis.slice(a, b + 1).forEach((k) => picked.add(k));
-    } else if (picked.has(i)) picked.delete(i);
-    else picked.add(i);
+    } else if (picked.has(i)) {
+      picked.delete(i);
+      if (!picked.size) return setSelecting(false); // plus rien de coché : la sélection se termine
+    } else picked.add(i);
+    anchor = i;
+    paintPicks();
+  }
+  /** Appui long ou avatar : la sélection commence, ce mail coché (en plein écran). */
+  function startPick(i) {
+    if (!mails[i]) return;
+    if (!expanded()) expandMail();
+    if (!selecting()) setSelecting(true);
+    picked.add(i);
     anchor = i;
     paintPicks();
   }

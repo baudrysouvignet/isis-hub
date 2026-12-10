@@ -92,7 +92,15 @@ func TestMigrationTwoServers(t *testing.T) {
 		{name: "connexion de l'administrateur", method: "POST", path: "/api/admin/cas", body: map[string]string{"ticket": "ST-pbernard-123456789"}, headers: admin, want: 200},
 		{name: "un raccourci", method: "POST", path: "/api/admin/links", body: map[string]any{"links": []map[string]string{{"id": "moodle", "title": "Moodle déménagé", "subtitle": "Cours", "url": "https://moodle.example.fr/"}}}, headers: admin, want: 200},
 		{name: "un retour", method: "POST", path: "/api/feedback", body: map[string]string{"type": "idea", "zone": "Mails", "title": "Garder mes données", "desc": "Après le déménagement"}, want: http.StatusCreated},
+		{name: "un compte du BDE", method: "POST", path: "/api/bde/admin/members", body: map[string]string{"user": "lmartin", "role": "Pôle soirées"}, headers: admin, want: 200},
 		{name: "état", method: "GET", path: "/api/migration/status", headers: admin, want: 200, contains: `"hasData":true`},
+	})
+	// 4.3 : un événement publié depuis l'Espace BDE, par ce compte.
+	paris, _ := time.LoadLocation("Europe/Paris")
+	tomorrow := time.Now().In(paris).AddDate(0, 0, 1).Format("2006-01-02")
+	newClient(t, old).run([]step{
+		{name: "Espace BDE : connexion", method: "POST", path: "/api/bde/join", body: map[string]string{"ticket": "ST-lmartin-444444444"}, headers: bdeH, want: 200, contains: "Pôle soirées"},
+		{name: "Espace BDE : publication", method: "POST", path: "/api/bde/events", body: map[string]string{"day": tomorrow, "start": "20:30", "end": "23:00", "title": "Soirée déménagée", "place": "Foyer"}, headers: bdeH, want: 200},
 	})
 	// Export : réponse binaire, lue à la main.
 	r := httptest.NewRequest("POST", testOrigin+"/api/migration/export", nil)
@@ -139,19 +147,29 @@ func TestMigrationTwoServers(t *testing.T) {
 		t.Fatal(err)
 	}
 	ac := newClient(t, again)
-	ac.run([]step{
-		{name: "raccourci retrouvé", method: "GET", path: "/api/content", want: 200, contains: "Moodle déménagé"},
-		{name: "connexion de l'administrateur", method: "POST", path: "/api/admin/cas", body: map[string]string{"ticket": "ST-pbernard-123456789"}, headers: admin, want: 200},
-		{name: "retour retrouvé", method: "GET", path: "/api/admin/feedback", headers: admin, want: 200, contains: "Garder mes données"},
-	})
-	if _, body := ac.call("GET", "/api/content", nil); strings.Contains(body, "nouveau serveur") {
-		t.Error("les données du nouveau serveur devaient être remplacées")
-	}
-	for _, f := range []string{"content.json", "feedback.json"} {
+	// Comparés avant toute connexion (une connexion au BDE ajoute sa session à bde.json).
+	for _, f := range []string{"content.json", "feedback.json", "bde.json"} {
 		a, _ := os.ReadFile(filepath.Join(oldDir, f))
 		b, _ := os.ReadFile(filepath.Join(newDir, f))
 		if len(a) == 0 || !bytes.Equal(a, b) {
 			t.Errorf("%s : différent après le déménagement", f)
 		}
+	}
+	ac.run([]step{
+		{name: "raccourci retrouvé", method: "GET", path: "/api/content", want: 200, contains: "Moodle déménagé"},
+		{name: "événement du BDE retrouvé", method: "GET", path: "/api/bde/events", want: 200, contains: "Soirée déménagée"},
+		{name: "connexion de l'administrateur", method: "POST", path: "/api/admin/cas", body: map[string]string{"ticket": "ST-pbernard-123456789"}, headers: admin, want: 200},
+		{name: "retour retrouvé", method: "GET", path: "/api/admin/feedback", headers: admin, want: 200, contains: "Garder mes données"},
+		{name: "compte du BDE retrouvé", method: "GET", path: "/api/bde/admin", headers: admin, want: 200, contains: "Pôle soirées"},
+	})
+	// Même poivre : l'empreinte de l'identifiant est la même, le compte du BDE est toujours reconnu
+	// (menu Espace BDE à la connexion, et connexion à l'Espace BDE).
+	lea := newClient(t, again)
+	if code, roles := lea.call("POST", "/api/account/roles", map[string]string{"ticket": "ST-lmartin-555555555"}); code != 200 || !strings.Contains(roles, `"bde":true`) {
+		t.Fatalf("rôles après le déménagement : %d %s", code, roles)
+	}
+	lea.run([]step{{name: "Espace BDE après le déménagement", method: "POST", path: "/api/bde/join", body: map[string]string{"ticket": "ST-lmartin-666666666"}, headers: bdeH, want: 200, contains: "Pôle soirées"}})
+	if _, body := ac.call("GET", "/api/content", nil); strings.Contains(body, "nouveau serveur") {
+		t.Error("les données du nouveau serveur devaient être remplacées")
 	}
 }

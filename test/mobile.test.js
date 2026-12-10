@@ -31,7 +31,7 @@ test('téléphone, emploi du temps épuré : en-tête sur une ligne, glisser pou
   const js = read('js/ui/schedule.js');
   assert.match(phoneRules, /\.tile--edt \.chip\.sync, \.tile--edt \.edt-tools \{ display: none; \}/, 'ni état, ni flèches, ni iCal');
   assert.match(phoneRules, /\.tile--edt > \.edt-date \{[^}]*grid-column: 2/, 'la date à droite du titre');
-  assert.match(phoneRules, /\.tile--edt \.sem-s, \.tile--edt \.d-s \{ display: inline; \}/, '« Mer. 30 sept. » et « S50 » sur téléphone');
+  assert.match(phoneRules, /\.tile--edt \.sem-s, \.tile--edt \.d-s \{ display: inline; \}/, 'le mois (« Décembre ») et « S50 » sur téléphone');
   assert.match(css, /\.sem-s, \.d-s \{ display: none; \}/, 'forme longue ailleurs');
   assert.match(js, /swipe\(body, \{[^\n]*go: \(n\) => setDay\(active \+ n, n\)/, 'journée : jour voisin');
   assert.match(js, /swipe\(strip, \{[^\n]*go: \(n\) => setWeek\(D\.addDays\(monday, 7 \* n\), n\)/, 'rangée des jours : semaine voisine');
@@ -67,4 +67,70 @@ test('emploi du temps : le jour en grand comme la semaine, la semaine dite une s
   assert.doesNotMatch(hub, /\.edt-date span \{/, 'aucune règle qui rapetisse les morceaux du titre');
   assert.doesNotMatch(read('index.html'), /data-week-chip/, 'plus de « S50 » à côté de « Emploi du temps » : la date le dit déjà');
   assert.match(read('js/ui/schedule.js'), /h\('span\.sem-l', \{ text: 'semaine ' \}\)/, '« demain · semaine 50 » sous le jour');
+});
+
+test('emploi du temps, téléphone : rien ne déborde, rien n’est dit deux fois', () => {
+  const app = read('assets/app.css');
+  // La grille des bandeaux « Ce soir » ne s'élargit jamais à leur contenu (elle poussait toute la
+  // page au-delà de l'écran, que l'iPhone réduisait).
+  assert.match(app, /\.bde-tonight \{ display: grid; grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(app, /\.bde-tn \{[^}]*max-width: 100%; min-width: 0;/);
+  const bde = read('js/ui/bde.js');
+  assert.match(bde, /const list = relevant && !\(freeMode && shownDay === key\) \? B\.tonight/, 'sans cours (aujourd’hui affiché), la liste « Au BDE » suffit : pas de bandeau en plus');
+  assert.match(bde, /const e = list\[0\];[\s\S]{0,80}const more = list\.length - 1;/, 'un seul bandeau, les autres comptés (« +1 »)');
+  const js = read('js/ui/schedule.js');
+  assert.match(js, /bde\?\.setFree\(free\);/, 'sans cours : pas de bandeau en double');
+  assert.match(js, /noteNext = mon && mon !== D\.addDays\(monday, 7\) \? mon : null;/, '« Aller au 11 janvier » quand le retour est loin');
+  assert.match(js, /kind: B\.crossesCourse\(x\.part, classes\) \? 'lane' : B\.crossesCourse\(x\.part, meals\) \? 'share' : 'full'/, 'trois cas : couloir, à côté du repas, créneau libre');
+  assert.match(js, /shareParts\.length \? 'minmax\(50px, 24%\)' : 'minmax\(0, 1fr\)'/, 'repas réduit à son badge, l’événement prend le reste');
+  assert.match(phoneRules, /\.tile--edt\.is-free \.week-note \{[^}]*grid-template-columns: 40px minmax\(0, 1fr\)/, 'carte « Pas de cours » compacte');
+});
+
+test('téléphone : la journée reste heure par heure (plus de version en liste)', () => {
+  assert.doesNotMatch(read('js/ui/schedule.js'), /listMode|layoutList|ev-gap/, 'la grille de 8 h à 19 h : les trous se voient');
+  assert.doesNotMatch(read('index.html'), /data-edt-list/, 'plus d’interrupteur « Journée en liste »');
+  assert.doesNotMatch(css, /\.is-list/);
+});
+
+test('emploi du temps : corrections de l’audit (soirée après 19 h, retour à l’école, examens, cibles)', () => {
+  const bde = read('js/ui/bde.js');
+  assert.match(bde, /const list = relevant && !\(freeMode && shownDay === key\) \? B\.tonight/, 'après 19 h (tuile au lendemain), la soirée du jour reste visible');
+  const js = read('js/ui/schedule.js');
+  assert.match(js, /setWeek\(noteNext, 1\)\.then\(\(\) => setDay\(0\)\)/, '« Aller au lundi 11 janvier » ouvre le lundi');
+  assert.match(js, /nextBtn\.hidden = !mon;/, 'aucun cours prévu : pas de bouton');
+  assert.match(js, /\(dans \$\{weeks\} semaines\)/);
+  assert.match(js, /\$\{exam \? ' \(examen\)' : signal \? ' \(examen signalé par la classe\)' : ''\}/, 'examen dit aux lecteurs d’écran');
+  assert.match(read('assets/hub.css'), /\.ev-top > :not\(\.exam\), \.ev-meta \{ display: none; \}/, 'un examen d’une heure garde son badge');
+  assert.match(phoneRules, /\.bde-tn-x \{ display: none; \}/, 'pas de × collé au titre sur téléphone');
+  assert.match(phoneRules, /\.tile--edt \.ev--bde-eve \{ min-height: 44px; \}/);
+  assert.match(phoneRules, /\.tile--edt \.day-rendus \{ display: none; \}/, 'rendus : sur le bouton du jour');
+});
+
+test('emploi du temps, itérations 2 et 3 : cibles', () => {
+  assert.match(read('assets/app.css'), /\.tile--edt \.ev-mdl::after \{ content: ""; position: absolute; inset: -10px -8px; \}/, 'Moodle : 44 px au doigt');
+});
+
+test('emploi du temps (4.3.3) : la vue suit la place, le BDE au second plan et pour les connectés', () => {
+  const js = read('js/ui/schedule.js');
+  assert.match(js, /return w >= WEEK_MIN \? 'week' : 'day';/, 'la semaine dès que ses cinq jours tiennent');
+  assert.match(js, /new ResizeObserver\(\(\) => \{[\s\S]{0,200}setView\(fitView\(\), false\);/, 'la largeur change : la vue suit');
+  assert.doesNotMatch(read('index.html'), /data-view-btn/, 'plus de bouton Jours / Semaine');
+  assert.match(read('js/ui/bde.js'), /const shown = \(\) => \(isSignedIn\(\) \? B\.visible\(events, prefsOf\(\)\) : \[\]\);/, 'sans compte : pas d’événements du BDE');
+  assert.match(read('js/main.js'), /isSignedIn: \(\) => state\.signedIn,/);
+  assert.match(read('assets/hub.css'), /\.ev:not\(\.ev--crous\) \.ev-top > :not\(\.exam\), \.ev-meta \{ display: none; \}/, 'le Resto U’ garde « crous 12:30 » sur une heure');
+  assert.match(css, /\.bde-tag \{/, 'un tag « BDE » visible');
+  assert.match(css, /box-shadow: inset 0 0 0 1px var\(--line\), inset 3px 0 0 var\(--bde\);/, 'fond neutre, liseré rose');
+  assert.match(read('assets/hub.css'), /scrollbar-gutter: stable;/, 'plein écran : la page ne saute plus de la largeur de la barre de défilement');
+  assert.match(read('assets/hub.css'), /\.moodle-list \.course-list \{ overflow-x: hidden; overflow-y: auto;/, 'Moodle : jamais de défilement horizontal');
+});
+
+test('emploi du temps : BDE et Resto U’ à la même heure, chaque cas lisible', () => {
+  const js = read('js/ui/schedule.js');
+  assert.match(js, /if \(ev\.lunch && \(crossed\(shareParts, ev\) \|\| crossed\(lanePs, ev\)\)\) el\.classList\.add\('is-shared'\);/, 'même heure que le BDE : le repas sans son heure');
+  assert.match(js, /if \(kind === 'share'\) el\.style\.setProperty\('grid-column', `\$\{n \+ 1\} \/ -1`\);/, 'tout le reste, couloir compris, même s’il sert ailleurs dans la journée');
+  assert.match(css, /\.ev--crous\.is-shared \.crous-when, \.ev--crous\.is-shared \.ev-title \{ display: none; \}/);
+  assert.match(css, /\.crous-when \{ white-space: nowrap; \}/, 'jamais l’heure du repas sur trois lignes');
+  assert.match(css, /\.ev--crous \.ev-top \{ display: flex; flex-wrap: wrap;/, 'dessous, d’un bloc, quand la colonne est étroite');
+  assert.match(css, /\.ev--bde \{ container: bde \/ size;/, 'le bloc du BDE s’adapte à sa place');
+  assert.match(css, /@container bde \(max-width: 39\.98px\) \{[\s\S]{0,300}\.bde-v \{ display: block; writing-mode: vertical-rl;/, 'couloir fin : « BDE » à la verticale, pas une case vide');
 });

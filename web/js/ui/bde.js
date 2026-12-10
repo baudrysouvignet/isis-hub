@@ -16,7 +16,7 @@ import { modal, closeMenus } from './layout.js';
 
 const DAY_TITLE = (day) => D.dayTitle(day);
 
-export function createBde({ getTicket, mark, onChange }) {
+export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }) {
   let events = [];
   const notify = () => {
     paintBanner();
@@ -40,7 +40,9 @@ export function createBde({ getTicket, mark, onChange }) {
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && load());
 
   const prefsOf = () => UD.get('bde') ?? {};
-  const shown = () => B.visible(events, prefsOf());
+  // Événements du BDE : pour les étudiants connectés seulement ; sans compte, l'emploi du temps reste
+  // celui des cours, sans rien d'autre.
+  const shown = () => (isSignedIn() ? B.visible(events, prefsOf()) : []);
   const on = (day) => shown().filter((e) => e.day === day);
   UD.onUserData((touched) => touched.includes('bde') && notify());
 
@@ -136,8 +138,14 @@ export function createBde({ getTicket, mark, onChange }) {
   const banner = h('div.bde-tonight', { hidden: true });
   let shownDay = null; // jour montré par la tuile (null : vue semaine)
   let shownIsHome = false; // ce jour est celui où la tuile s'ouvre d'elle-même (le lendemain après 19 h, lundi le week-end)
+  let freeMode = false; // la tuile liste déjà les événements du jour montré (journée sans cours)
   function mountBanner(before) {
     before?.before(banner);
+    paintBanner();
+  }
+  function setFree(free) {
+    if (free === freeMode) return;
+    freeMode = free;
     paintBanner();
   }
   function setShownDay(day, isHome = false) {
@@ -152,25 +160,30 @@ export function createBde({ getTicket, mark, onChange }) {
     // Vue jour seulement : aujourd'hui, ou demain quand la tuile y est passée d'elle-même à 19 h. Ailleurs
     // (autre jour, autre semaine, vue semaine où la ligne du soir suffit), il n'a pas de sens.
     const relevant = shownDay === key || (shownIsHome && shownDay > key); // vendredi soir, week-end : lundi
-    const list = relevant ? B.tonight(shown(), key, minutes) : [];
+    // Déjà dans la liste de la tuile quand elle montre aujourd'hui ; après 19 h (tuile passée au
+    // lendemain), le bandeau reste le seul endroit où voir la soirée du jour.
+    const list = relevant && !(freeMode && shownDay === key) ? B.tonight(shown(), key, minutes) : [];
     banner.hidden = !list.length;
     if (!list.length) return banner.replaceChildren();
     banner.classList.toggle('is-evening', minutes >= B.GRID_END);
     const label = shownDay === key ? 'Ce soir' : `${DAY_TITLE(key).split(' ')[0]} soir`;
+    // Un seul bandeau, le prochain événement de la soirée ; les autres sont comptés (« +1 ») et sont
+    // tous dans les lignes du soir, sous la grille.
+    const e = list[0];
+    const more = list.length - 1;
+    const toStart = B.toMin(e.start) - minutes;
+    const status = toStart <= 0 ? `En cours · jusqu’à ${B.timeLabel(e.end)}` : toStart <= 180 ? `Dans ${delay(toStart)} · ${B.rangeLabel(e)}` : B.rangeLabel(e);
     banner.replaceChildren(
-      ...list.slice(0, 2).map((e) => {
-        const toStart = B.toMin(e.start) - minutes;
-        const status = toStart <= 0 ? `En cours · jusqu’à ${B.timeLabel(e.end)}` : toStart <= 180 ? `Dans ${delay(toStart)} · ${B.rangeLabel(e)}` : B.rangeLabel(e);
-        return h('div.bde-tn',
-          {},
-          h('span.bde-tn-k', { text: label }),
-          h('button.bde-tn-go', { type: 'button', on: { click: () => open(e) } },
-            h('b', { text: e.title }),
-            h('small', { text: [status, e.place].filter(Boolean).join(' · ') }),
-          ),
-          h('button.icon-btn.icon-btn--sm.bde-tn-x', { type: 'button', title: 'Masquer cet événement', attrs: { 'aria-label': `Masquer « ${e.title} »` }, on: { click: () => hide(e) } }, icon('x', 'ic ic--sm')),
-        );
-      }),
+      h('div.bde-tn',
+        {},
+        h('span.bde-tn-k', { text: label }),
+        h('button.bde-tn-go', { type: 'button', on: { click: () => open(e) } },
+          h('b', {}, h('span.bde-tag', { text: 'BDE', attrs: { 'aria-hidden': 'true' } }), e.title),
+          h('small', { text: [status, e.place].filter(Boolean).join(' · ') }),
+        ),
+        more ? h('span.bde-tn-more', { text: `+${more}`, title: `Et ${more} autre${more > 1 ? 's' : ''} ce soir, sous la journée`, attrs: { 'aria-label': `et ${more} autre${more > 1 ? 's' : ''} ce soir` } }) : null,
+        h('button.icon-btn.icon-btn--sm.bde-tn-x', { type: 'button', title: 'Masquer cet événement', attrs: { 'aria-label': `Masquer « ${e.title} »` }, on: { click: () => hide(e) } }, icon('x', 'ic ic--sm')),
+      ),
     );
   }
   setInterval(paintBanner, 60_000);
@@ -399,5 +412,5 @@ export function createBde({ getTicket, mark, onChange }) {
     toast('Déconnecté de l’Espace BDE sur cet appareil.', 'check');
   });
 
-  return { load, on, open, hide, mountBanner, setShownDay, openSpace, syncMenu };
+  return { load, on, open, hide, mountBanner, setShownDay, setFree, openSpace, syncMenu, refresh: notify };
 }

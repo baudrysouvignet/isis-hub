@@ -18,7 +18,10 @@
 
 /* ---------- Reset ---------- */
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* La place de la barre de défilement reste réservée : quand un plein écran bloque le défilement, la
+   page ne s'élargit plus de 15 à 20 px (barres classiques de Windows, Chrome, Firefox), puis ne revient
+   plus en arrière à la fermeture. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
 body { margin: 0; }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
@@ -453,7 +456,7 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
 .tile--edt .cal-head { position: sticky; top: 0; z-index: 6; background: var(--surface); padding-bottom: 4px; margin-bottom: 2px; }
 .tile--moodle .moodle-layout { flex: 1; min-height: 0; }
 .moodle-list { display: flex; flex-direction: column; min-height: 0; max-height: 100%; }
-.moodle-list .course-list { overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
+.moodle-list .course-list { overflow-x: hidden; overflow-y: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; } /* jamais de défilement horizontal */
 .class-chip { height: 26px; padding: 0 10px; font-size: 12.5px; color: var(--text); }
 
 .tile {
@@ -734,7 +737,7 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
   .ev-meta, .ev-foot { grid-column: 1 / -1; contain: inline-size; }
 }
 @container ev (max-width: 329.98px) and (max-height: 70px) {
-  .ev-top, .ev-meta { display: none; }
+  .ev:not(.ev--crous) .ev-top > :not(.exam), .ev-meta { display: none; } /* un examen d'une heure garde son badge ; le Resto U' garde « crous 12:30 » */
   .ev-title { -webkit-line-clamp: 1; }
 }
 @container ev (max-width: 329.98px) and (max-height: 140px) {
@@ -776,7 +779,7 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
 /* ==========================================================================
    Mails
    ========================================================================== */
-.mail-list { margin: 0 -10px; overflow: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
+.mail-list { margin: 0 -10px; overflow-x: hidden; overflow-y: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: thin; }
 .mail-row {
   position: relative; width: 100%;
   display: grid; grid-template-columns: 34px minmax(0, 1fr) auto;
@@ -1219,10 +1222,12 @@ html.is-modal { overflow: hidden; }
 /* ==========================================================================
    États : squelettes, vides, erreurs
    ========================================================================== */
-.skel {
-  display: block; border-radius: 8px;
-  background: linear-gradient(90deg, var(--skel) 0%, var(--skel-hi) 50%, var(--skel) 100%);
-  background-size: 200% 100%; animation: shimmer 1.6s linear infinite;
+/* Reflet qui passe : un pseudo-élément déplacé (transform), jamais le fond animé en boucle (coûteux). */
+.skel { position: relative; overflow: hidden; display: block; border-radius: 8px; background: var(--skel); }
+.skel::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent 0%, var(--skel-hi) 50%, transparent 100%);
+  transform: translateX(-100%); animation: shimmer 1.6s linear infinite;
 }
 .skel--title { width: 140px; height: 18px; }
 .skel--line { height: 12px; }
@@ -1740,12 +1745,33 @@ html.is-modal { overflow: hidden; }
   .tile--mail.is-more .mail-list { max-height: 560px; overflow: auto; border-radius: 12px; }
   .tile--mail.is-searching .mail-showmore { display: none; }
 }
+/* Tuile Mails en aperçu (téléphone, version de test : mails.js, previewMode) : la recherche, les
+   dossiers et 4 mails, sans séparateurs de mois ; toucher la recherche, un dossier ou « Ouvrir la
+   messagerie » mène au plein écran. */
+@media (max-width: 759.98px) {
+  .tile--mail.is-preview:not(.is-expanded) .mail-sep,
+  .tile--mail.is-preview:not(.is-expanded) .mail-more { display: none !important; }
+  .tile--mail.is-preview:not(.is-expanded) .mail-list > li:nth-child(n+5 of :not(.mail-sep)) { display: none; }
+  .tile--mail.is-preview:not(.is-expanded) .mail-list { max-height: none; overflow: visible; }
+  .tile--mail.is-preview:not(.is-expanded) .mail-showmore { display: inline-flex; min-height: 44px; width: calc(100% - 64px); gap: 8px; }
+  /* Une seule façon d'ouvrir la messagerie (le bouton du bas) ; « Écrire » aligné à côté, plus de
+     bouton rond qui flotte dans un vide. */
+  .tile--mail.is-preview:not(.is-expanded) .mail-expand { display: none; }
+  .tile--mail.is-preview:not(.is-expanded) { padding-bottom: 16px; }
+  .tile--mail.is-preview:not(.is-expanded) .mail-fab { bottom: 12px; }
+  /* La liste se met à jour toute seule : pas d'indicateur « À jour », qui était coupé. */
+  .tile--mail .chip.sync { display: none; }
+}
 
 /* Actions du mail ouvert (4.3.2) : une seule ligne. Répondre, Répondre à tous, Transférer avec leur
    nom ; Étiquettes, Drapeau, Supprimer en icônes, à droite (nom en infobulle et pour les lecteurs
    d'écran). Téléphone : barre fixe en bas du mail, sous le pouce (mails.js la place dans .reader-dock). */
 .reader-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -10px 0 26px; }
 .reader-actions .ic { color: var(--brand); }
+/* Tablette, ordinateur : les actions restent en haut pendant qu'on lit un long mail. */
+@media (min-width: 760px) {
+  .reader-scroll > .reader-body > .reader-actions { position: sticky; top: 0; z-index: 3; margin: -10px -8px 26px; padding: 8px; background: var(--surface); border-radius: 0 0 14px 14px; }
+}
 .ra-group { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .ra-group--more { margin-left: auto; }
 .ra-short { display: none; }
@@ -1786,11 +1812,23 @@ html.is-modal { overflow: hidden; }
 .recips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .recip-input, .cmp-subject { flex: 1; min-width: 140px; height: 34px; border: 0; background: transparent; outline: none; font: 450 15px/1 var(--font); color: var(--text); }
 .cmp-subject { font-weight: 600; }
-.rchip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px 0 3px; border-radius: 999px; background: var(--sunken); font: 600 13px/1 var(--font); animation: pop .25s var(--spring) both; }
+.rchip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 30px; padding: 0 4px 0 3px; border-radius: 999px; background: var(--sunken); font: 600 13px/1 var(--font); animation: pop .25s var(--spring) both; }
+.rchip-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rchip .avatar, .rchip button { flex: none; }
 .rchip .avatar { width: 24px; height: 24px; font-size: 10px; }
-.rchip button { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); font: 600 15px/1 var(--font); }
+.rchip button { position: relative; display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); font: 600 15px/1 var(--font); }
+.rchip button::after { content: ""; position: absolute; inset: -8px -2px; } /* plus facile à toucher, sans dépasser la ligne */
 .rchip button:hover { background: var(--hover); color: var(--text); }
 .cmp-cc-toggle[aria-pressed="true"] { background: var(--sunken); color: var(--text); }
+/* Destinataires repliés (composer.js, foldBox) : une ligne de résumé à la place des puces. */
+.recips-sum { display: none; }
+.recips.is-folded > .rchip, .recips.is-folded > .recip-input { display: none; }
+.recips.is-folded > .recips-sum {
+  display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; height: 34px; padding: 0 2px;
+  border: 0; background: none; text-align: left; color: var(--text); font: 600 14px/1 var(--font); cursor: text;
+}
+.rs-names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-more { flex: none; padding: 4px 8px; border-radius: 999px; background: var(--sunken); color: var(--text-2); font: 600 12.5px/1 var(--font); }
 .ac {
   position: absolute; z-index: 5; left: 86px; right: 28px; top: 62px; max-height: 320px; overflow: auto;
   padding: 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-2);
@@ -1802,6 +1840,11 @@ html.is-modal { overflow: hidden; }
 .cmp-text { min-height: 280px; margin-top: 16px; padding: 0; border: 0; outline: none; resize: vertical; background: transparent; font: 400 15.5px/1.65 var(--font); color: var(--text); }
 .cmp-quote { margin-top: 10px; padding: 12px 16px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); font: 400 14px/1.6 var(--font); color: var(--text-2); }
 .cmp-quote-head { font-weight: 600; color: var(--text-3); margin-bottom: 4px; }
+.cmp-quote-d > summary { margin: 0; cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.cmp-quote-d > summary::-webkit-details-marker { display: none; }
+.cmp-quote-d > summary::before { content: "›"; display: inline-block; transition: transform var(--d-fast) var(--ease); font-weight: 700; }
+.cmp-quote-d[open] > summary::before { transform: rotate(90deg); }
+.cmp-quote-d[open] > summary { margin-bottom: 4px; }
 .cmp-foot { display: flex; align-items: center; gap: 6px; margin-top: 18px; font: 450 12.5px/1.4 var(--font); color: var(--text-3); }
 .toast {
   position: fixed; left: 50%; bottom: 24px; z-index: 95; transform: translateX(-50%);
@@ -1962,7 +2005,7 @@ button.link { width: 100%; border: 0; background: transparent; text-align: left;
 @keyframes slideFromLeft { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
 @keyframes ping { 0% { transform: scale(1); opacity: .55; } 80%, 100% { transform: scale(2.6); opacity: 0; } }
 @keyframes grow { from { width: 0; } }
-@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes shimmer { to { transform: translateX(100%); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @keyframes shake { 15%, 85% { transform: translateX(-1px); } 30%, 70% { transform: translateX(3px); } 45%, 55% { transform: translateX(-4px); } }
@@ -1991,6 +2034,7 @@ button.link { width: 100%; border: 0; background: transparent; text-align: left;
   
   
   .skel { animation: skelPulse 1.6s ease-in-out infinite; background: var(--skel); }
+  .skel::after { display: none; } /* mouvement réduit : une pulsation (opacité), pas de reflet */
   .seg-thumb, .tile, .ev, .promo-card, .promo-num, .spotlight, .btn, .icon-btn, .mail-row, .nowline, .bar-fill { transition-property: opacity, background-color, color, border-color, box-shadow; }
   .has-expanded .bento > .tile:not(.is-expanded), .has-overlay .bento > .tile { transform: none; filter: none; }
   .promo-opt:hover .promo-card, .spotlight:hover, .ev:hover { transform: none; }

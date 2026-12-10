@@ -68,6 +68,7 @@ button.class-chip:hover { background: var(--hover); }
   .tile--edt .tile-head h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* jamais sur deux lignes */
   /* Très petit téléphone (moins de 360 px) : sans la flèche, pour que « Emploi du temps » tienne. */
   @media (max-width: 359.98px) {
+    .tile--edt .tile-head .tile-icon { display: none; } /* « Emploi du temps » en entier à 320 px */
     .tile--edt .edt-home .ic { display: none; }
     .tile--edt.is-away .edt-home { padding: 0 8px; }
     .tile--edt { column-gap: 6px; }
@@ -87,7 +88,8 @@ button.class-chip:hover { background: var(--hover); }
   }
   .tile--edt .edt-date h3 { font-size: 14.5px; font-weight: 650; line-height: 1.1; letter-spacing: -.01em; color: var(--text); }
   .tile--edt .edt-date > span { font-size: 11.5px; line-height: 1; color: var(--text-3); }
-  .tile--edt .sem-l, .tile--edt .d-l { display: none; }
+  .tile--edt .sem-l { display: none; }
+  .tile--edt .d-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* lue, pas vue */
   .tile--edt .sem-s, .tile--edt .d-s { display: inline; }
   /* Jours : plus bas et sans fond ; le jour affiché en plein, aujourd'hui en couleur, un point sous
      les jours qui ont cours. */
@@ -172,13 +174,21 @@ button.chip.sync.is-busy { pointer-events: none; opacity: .7; }
 /* Pièces jointes d'un message en cours d'écriture */
 .cmp-files { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 0; }
 .cmp-file {
-  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 4px 0 10px; border-radius: 10px;
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 34px; padding: 0 4px 0 10px; border-radius: 10px;
   background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); font: 550 13px/1 var(--font);
 }
-.cmp-file > span { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-file > span { min-width: 0; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-file small, .cmp-file button { flex: none; }
 .cmp-file small { color: var(--text-3); font-weight: 500; }
-.cmp-file button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); font: 600 15px/1 var(--font); }
+.cmp-file button { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 50%; background: transparent; color: var(--text-3); font: 600 15px/1 var(--font); }
 .cmp-file button:hover { background: var(--hover); color: var(--text); }
+.cmp-file button::after { content: ""; position: absolute; inset: -10px -8px; } /* plus facile à toucher */
+@media (max-width: 759.98px) { .recip-input { min-width: 90px; } } /* « À » ne passe plus sous Annuaire et Cc à 320 px */
+.cc-s { display: none; }
+@media (max-width: 759.98px) {
+  [data-cc-toggle] .cc-l, [data-bcc-toggle] { display: none; } /* téléphone : un seul « Cc/Cci » */
+  [data-cc-toggle] .cc-s { display: inline; }
+}
 .composer .alert { margin-top: 12px; }
 .cs-none .spinner { display: inline-block; vertical-align: -3px; color: var(--brand); width: 14px; height: 14px; }
 
@@ -277,6 +287,19 @@ button.chip.sync.is-busy { pointer-events: none; opacity: .7; }
   .input, .textarea, .search input, .recip-input, .cmp-subject { font-size: 16px !important; }
 }
 
+/* Écran tactile sans souris, quelle que soit sa largeur (iPad, téléphone en paysage) : les boutons
+   de l'emploi du temps et des mails gardent 44 px au doigt (ils en faisaient 32 au-delà de 760 px). */
+@media (pointer: coarse) and (min-width: 760px) {
+  .tile--edt .edt-tools .icon-btn, .tile--edt .edt-tools .btn, .tile--edt [data-expand],
+  .tile--mail .tile-head .icon-btn, .tile--mail .tile-head .btn, .reader-bar .icon-btn, .reader-bar .btn {
+    min-width: 44px; min-height: 44px;
+  }
+  .tile--edt .seg-btn { min-height: 40px; }
+  .reader-actions .btn { min-height: 44px; }
+  .reader-actions .ra--icon { width: 44px; }
+  .mfilter { height: 38px; }
+}
+
 /* Formulaires : même rendu partout (Firefox et Chrome ajoutent leurs propres styles). */
 textarea, select { font: inherit; color: inherit; }
 input[type="search"] { -webkit-appearance: none; appearance: none; }
@@ -331,10 +354,14 @@ button { -webkit-tap-highlight-color: transparent; }
 /* Créneau court (1 h) : le badge et l'heure restent visibles, le titre passe s'il y a la place. */
 .ev--crous .ev-in { justify-content: center; }
 @container ev (max-height: 70px) {
-  .ev--crous .ev-top { display: flex; flex-wrap: nowrap; }
+  .ev--crous .ev-top { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; } /* l'heure passe dessous, d'un bloc */
   .ev--crous .ev-title { display: none; }
 }
 @container ev (min-height: 70.01px) { .ev--crous .ev-title { display: -webkit-box; } }
+/* L'heure d'un bloc : à côté du badge, ou dessous quand la colonne est étroite (vue semaine), jamais
+   « 12:30 / – / 13:30 » sur trois lignes ; trop étroit même pour ça : le badge seul. */
+.crous-when { white-space: nowrap; }
+@container ev (max-width: 84.98px) { .ev--crous .crous-when { display: none; } }
 
 .crous-sheet .cs-kicker { display: flex; align-items: center; gap: 8px; }
 .crous-cat + .crous-cat { margin-top: 18px; }
@@ -415,12 +442,12 @@ button { -webkit-tap-highlight-color: transparent; }
 
 /* Pièces jointes du lecteur : voir et télécharger sans quitter le Hub */
 .reader-files { list-style: none; }
-.rfile { display: inline-flex; align-items: stretch; border-radius: 10px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.rfile { display: inline-flex; align-items: stretch; max-width: 100%; min-width: 0; border-radius: 10px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
 .rfile-main {
-  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 12px; border: 0; background: transparent;
-  font: 550 13px/1 var(--font); color: var(--text); max-width: 300px;
+  display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 10px 0 12px; border: 0; background: transparent;
+  font: 550 13px/1 var(--font); color: var(--text); min-width: 0; max-width: 300px;
 }
-.rfile-main > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rfile-main > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rfile-main small { color: var(--text-3); font-weight: 500; flex: none; }
 button.rfile-main:hover, .rfile-dl:hover { background: var(--hover); }
 .rfile-dl { display: grid; place-items: center; width: 38px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--brand); }
@@ -1009,8 +1036,13 @@ button.ng:active { transform: scale(.97); }
 .reader.is-docked .reader-body { padding: 30px 40px 56px; }
 @media (max-width: 759.98px) {
   .tile--mail.is-expanded { top: 58px; left: 0; right: 0; bottom: 0; border-radius: 22px 22px 0 0; padding: 14px 12px 0; overflow: hidden; }
-  .tile--mail.is-expanded .mail-list { overflow: auto; margin: 0 -6px; padding-bottom: 24px; }
+  .tile--mail.is-expanded .mail-list { overflow-x: hidden; overflow-y: auto; margin: 0 -6px; padding-bottom: calc(88px + env(safe-area-inset-bottom)); } /* la dernière ligne au-dessus d'« Écrire » */
+  .tile--mail.is-expanded .mail-fab { bottom: calc(16px + env(safe-area-inset-bottom)); }
   .mail-expanded .dock { opacity: 0; pointer-events: none; }
+  /* Lecteur : « Fermer » à gauche comme dans l'éditeur ; précédent et suivant à droite. */
+  .reader:not(.composer) .reader-bar > [data-reader-close] { order: -1; min-width: 44px; padding: 0 10px; }
+  .reader:not(.composer) .reader-bar > [data-reader-close] .fs-x-l { display: none; }
+  .reader:not(.composer) .reader-bar > .spacer:last-of-type { display: none; }
   .tile--mail.is-expanded .mail-write span { display: none; }
 }
 /* le lecteur au-dessus de la messagerie plein écran (tablette, téléphone) */
@@ -1440,8 +1472,48 @@ details[open] > .gr-sum .gr-chev { transform: rotate(90deg); }
 .mail-tools .btn { height: 32px; }
 .mail-tools-n { font: 650 13px/1 var(--font); color: var(--text); padding: 0 6px; }
 .mail-tools .spacer { flex: 1; }
-.tile--mail.is-selecting .mail-tools { padding: 6px; border-radius: 12px; background: var(--brand-soft); }
-.mail-split .tile--mail.is-expanded.is-selecting .mail-tools .btn { padding: 0 8px; font-size: 12.5px; }
+.tile--mail.is-selecting .mail-tools { flex-wrap: nowrap; gap: 4px; min-height: 44px; padding: 4px 6px; border-radius: 12px; background: var(--brand-soft); }
+/* Sélection (4.3.3, mails.js) : la barre remplace les filtres ; « Écrire » s'efface le temps de la
+   sélection. Les actions à droite : des icônes, et leur nom dès qu'il y a la place. */
+.tile--mail.is-selecting .mail-filters { display: none !important; }
+.tile--mail.is-selecting .mail-fab { display: none; }
+.msel-x, .mail-tools .msel-all { flex: none; }
+.mail-tools-n { flex: 0 1 auto; min-width: 0; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* en entier dans la barre étroite ; coupé seulement à l'extrême */
+.mail-tools .msel-all { padding: 0 8px; }
+.msel-acts { display: flex; gap: 0; margin-left: auto; }
+.msel-act {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 34px; height: 36px; padding: 0 8px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--text); font: 600 13px/1 var(--font); cursor: pointer;
+}
+.msel-act:hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 14%, transparent); }
+.msel-act:disabled { opacity: .4; cursor: default; }
+.msel-act.is-danger { color: var(--err); }
+.msel-l, .msel-all-s { display: none; }
+@media (min-width: 760px) {
+  .tile--mail.is-selecting .mail-tools { container: mtools / inline-size; }
+  @container mtools (min-width: 700px) { .msel-l { display: inline; } }
+  @container mtools (max-width: 699.98px) { .msel-all-l { display: none; } .msel-all-s { display: inline; } .msel-act { min-width: 32px; padding: 0 7px; } }
+}
+/* Téléphone : les actions en bas de l'écran, sous le pouce (icône et nom), comme dans Mail d'Apple. */
+@media (max-width: 759.98px) {
+  .tile--mail.is-expanded.is-selecting .msel-acts {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; margin: 0;
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: var(--surface); border-top: 1px solid var(--line);
+  }
+  .tile--mail.is-expanded.is-selecting .msel-act { flex-direction: column; gap: 4px; height: auto; min-height: 54px; padding: 4px 2px; font-size: 11.5px; }
+  .tile--mail.is-expanded.is-selecting .msel-l { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mail-row { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; } /* appui long : pas de menu ni de sélection de texte */
+}
+/* Souris, plein écran : l'avatar survolé montre qu'un clic coche le mail. */
+@media (hover: hover) {
+  .tile--mail.is-expanded:not(.is-selecting) .mail-row .avatar:hover { position: relative; background: var(--surface); color: transparent; box-shadow: inset 0 0 0 1.5px var(--brand); }
+  .tile--mail.is-expanded:not(.is-selecting) .mail-row .avatar:hover::after {
+    content: ""; position: absolute; left: 50%; top: 45%; width: 6px; height: 11px; margin: -6px 0 0 -3px;
+    border: solid var(--brand); border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+}
 .tile--mail.is-selecting .mail-row .avatar { position: relative; background: var(--surface); color: transparent; box-shadow: inset 0 0 0 1.5px var(--line-2); }
 .tile--mail.is-selecting .mail-row.is-picked { background: var(--brand-soft); }
 .tile--mail.is-selecting .mail-row.is-picked .avatar { background: var(--brand); box-shadow: none; }
@@ -2070,34 +2142,72 @@ dialog.launch:not([open]) { display: none; }
    sous la grille, « Ce soir » au-dessus. Aucune animation.
    ========================================================================== */
 .app { --bde: #B4236E; --bde-soft: #FCE8F2; --bde-line: rgba(180, 35, 110, .42); --bde-ink: #FFFFFF; }
-/* Couloir du BDE : un tiers de la colonne en vue jour (titre et heure lisibles), un fil en vue semaine. */
+/* Couloir du BDE (il croise un cours) : un tiers de la colonne en vue jour (titre et heure lisibles),
+   un fil marqué « BDE » à la verticale en vue semaine. */
 .tile--edt[data-view="day"] { --bde-lane: clamp(96px, 32%, 260px); }
 .app[data-theme="dark"] { --bde: #FF7DBE; --bde-soft: rgba(255, 125, 190, .14); --bde-line: rgba(255, 125, 190, .5); --bde-ink: #2A0716; }
 @media (prefers-color-scheme: dark) { .app[data-theme="auto"] { --bde: #FF7DBE; --bde-soft: rgba(255, 125, 190, .14); --bde-line: rgba(255, 125, 190, .5); --bde-ink: #2A0716; } }
-.tile--edt[data-view="week"] { --bde-lane: 10px; }
+.tile--edt[data-view="week"] { --bde-lane: 16px; }
+/* Le BDE au second plan (4.3.3) : fond neutre, un liseré rose à gauche et un tag « BDE », texte gris.
+   Les cours restent ce qui se voit d'abord ; un événement du BDE se reconnaît sans attirer l'œil. */
 .ev--bde, .ev--bde-eve {
   container: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer;
-  background: var(--bde-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--bde-line);
+  background: color-mix(in srgb, var(--surface-2) 80%, transparent); color: var(--text-2);
+  box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--bde);
 }
-.ev--bde.is-full { display: grid; align-content: start; gap: 1px; padding: 6px 9px; border: 1.5px dashed var(--bde-line); box-shadow: none; }
-.ev--bde .bde-t { font: 650 12.5px/1.25 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ev--bde .bde-m { font: 500 11.5px/1.3 var(--font); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ev--bde.is-lane { display: grid; align-content: start; gap: 1px; padding: 6px 8px; border-radius: 10px; overflow: hidden; }
-.bde-dot { display: none; width: 5px; height: 5px; border-radius: 50%; background: var(--bde); }
-.tile--edt[data-view="week"] .ev--bde.is-lane { justify-items: center; padding: 5px 0 0; border-radius: 6px; }
-.tile--edt[data-view="week"] .ev--bde.is-lane .bde-dot { display: block; }
-.tile--edt[data-view="week"] .ev--bde.is-lane .bde-t, .tile--edt[data-view="week"] .ev--bde.is-lane .bde-m { display: none; }
-.ev--bde-eve { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 6px 0 0; padding: 5px 9px; border-radius: 10px; }
-.bde-eve-h { flex: none; font: 750 11.5px/1 var(--font); color: var(--bde); font-variant-numeric: tabular-nums; }
-.bde-eve-t { min-width: 0; font: 650 12.5px/1.2 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bde-tag {
+  display: inline-block; margin-right: 5px; padding: 1px 5px; border-radius: 4px; vertical-align: 1px;
+  background: var(--bde-soft); color: var(--bde); font: 800 9.5px/1.35 var(--font); letter-spacing: .04em;
+}
+/* Dans la grille, chaque bloc s'adapte à sa propre place (largeur et hauteur), quelle que soit la vue :
+     - toujours le tag et le titre ; sur deux ou trois lignes quand le bloc est étroit (moins de 125 px) ;
+     - l'heure et le lieu dès qu'il reste une ligne de hauteur ;
+     - couloir trop fin pour du texte (vue semaine) : « BDE » écrit à la verticale, jamais une case vide. */
+.ev--bde { container: bde / size; display: grid; align-content: start; gap: 2px; padding: 5px 8px 5px 10px; border-radius: 10px; }
+.ev--bde .bde-t { font: 600 12.5px/1.3 var(--font); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev--bde .bde-m { font: 500 11.5px/1.3 var(--font); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.bde-v { display: none; }
+/* Étroit (la semaine d'un écran de 1280 px : ~80 px à côté du repas) : texte plus serré, deux lignes,
+   trois si le bloc est assez haut (une heure). */
+@container bde (max-width: 124.98px) {
+  .ev--bde { padding: 4px 5px 4px 8px; }
+  .ev--bde .bde-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: break-word; font-size: 11.5px; line-height: 1.25; }
+  .ev--bde .bde-tag { margin-right: 3px; padding: 1px 4px; }
+}
+@container bde (max-width: 124.98px) and (min-height: 43px) { .ev--bde .bde-t { -webkit-line-clamp: 3; } }
+@container bde (max-height: 37.98px) {
+  .ev--bde { align-content: center; padding-block: 2px; }
+  .ev--bde .bde-t { display: block; -webkit-line-clamp: none; white-space: nowrap; }
+  .ev--bde .bde-m { display: none; }
+}
+@container bde (max-width: 124.98px) and (max-height: 69.98px) { .ev--bde .bde-m { display: none; } }
+@container bde (max-width: 39.98px) {
+  .ev--bde { padding: 6px 0 0 3px; justify-items: center; background: var(--bde-soft); }
+  .ev--bde .bde-t, .ev--bde .bde-m { display: none; }
+  .ev--bde .bde-v { display: block; writing-mode: vertical-rl; transform: rotate(180deg); color: var(--bde); font: 800 9px/1 var(--font); letter-spacing: .12em; }
+}
+/* Couloir en vue semaine : plus étroit, sans coins arrondis qui le rongent. */
+.tile--edt[data-view="week"] .ev--bde.is-lane { border-radius: 5px; }
+@media (hover: hover) { .ev--bde:hover { box-shadow: inset 0 0 0 1px var(--bde-line), inset 3px 0 0 var(--bde); } } /* pas de bordure collée après un toucher */
+/* Resto U' à la même heure qu'un événement du BDE (schedule.js, is-shared) : son badge seul, centré ;
+   l'heure se lit à sa place dans la grille, et l'événement a la place pour son titre. */
+.ev--crous.is-shared .crous-when, .ev--crous.is-shared .ev-title { display: none; }
+.ev--crous.is-shared .ev-in { justify-content: center; align-items: center; padding: 4px; }
+.ev--crous.is-shared .ev-top { justify-content: center; }
+.ev--crous.is-shared .crous-badge { height: 17px; padding: 0 5px; font-size: 10px; } /* piste de 50 px (schedule.js) */
+.ev--bde-eve { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; min-height: 30px; margin: 6px 0 0; padding: 5px 9px 5px 11px; border-radius: 10px; }
+.ev--bde-eve .bde-tag { margin: 0; flex: none; }
+.bde-eve-h { flex: none; font: 700 11.5px/1 var(--font); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.bde-eve-t { min-width: 0; font: 600 12.5px/1.2 var(--font); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile--edt[data-view="week"] .ev--bde-eve { flex-direction: column; align-items: flex-start; gap: 2px; padding: 5px 7px; }
 .tile--edt[data-view="week"] .bde-eve-t { width: 100%; font-size: 11.5px; }
 .ev--bde:focus-visible, .ev--bde-eve:focus-visible { outline: 2px solid var(--bde); outline-offset: 1px; }
 
-.bde-tonight { display: grid; gap: 6px; margin: 0 0 8px; }
-.bde-tn { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; padding: 3px 3px 3px 10px; border-radius: 999px; background: var(--bde-soft); box-shadow: inset 0 0 0 1px var(--bde-line); }
+.bde-tonight { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 8px; } /* une colonne qui ne s'élargit jamais au contenu */
+.bde-tn { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; min-width: 0; padding: 3px 3px 3px 12px; border-radius: 12px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--bde); }
+.bde-tn-more { flex: none; padding: 3px 7px; border-radius: 999px; background: var(--bde); color: var(--bde-ink); font: 750 11px/1 var(--font); font-variant-numeric: tabular-nums; }
 .bde-tonight.is-evening .bde-tn { width: auto; padding: 7px 5px 7px 12px; border-radius: 14px; }
-.bde-tn-k { flex: none; font: 750 11px/1 var(--font); color: var(--bde); text-transform: uppercase; letter-spacing: .05em; }
+.bde-tn-k { flex: none; font: 750 11px/1 var(--font); color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; } /* gris : le tag « BDE » est le seul repère rose */
 .bde-tn-go { min-width: 0; display: flex; align-items: baseline; gap: 6px; border: 0; padding: 0; background: none; text-align: left; color: var(--text); cursor: pointer; }
 .bde-tn-go b, .bde-tn-go small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bde-tn-go b { font: 650 13px/1.25 var(--font); }
@@ -2128,10 +2238,16 @@ dialog.launch:not([open]) { display: none; }
 .tile--edt.is-free .ev--bde, .tile--edt.is-free .ev--bde-eve { display: none; }
 .bde-free { display: grid; gap: 6px; width: 100%; max-width: 420px; margin: 14px auto 0; }
 .bde-free-h { margin: 0 0 2px; font: 750 11px/1 var(--font); color: var(--bde); text-transform: uppercase; letter-spacing: .05em; }
-.bde-free-row { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 9px 12px; border: 0; border-radius: 12px; background: var(--bde-soft); box-shadow: inset 0 0 0 1px var(--bde-line); text-align: left; color: var(--text); cursor: pointer; }
-.bde-free-d { grid-row: span 2; font: 700 12px/1.3 var(--font); color: var(--bde); white-space: nowrap; }
-.bde-free-row b { font: 650 13.5px/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bde-free-row small { color: var(--text-2); font-size: 12.5px; }
+/* Une ligne par événement : pastille de date, titre en entier, puis heure et lieu. */
+.bde-free-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px 8px 10px; border: 0; border-radius: 14px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line), inset 3px 0 0 var(--bde); text-align: left; color: var(--text); cursor: pointer; }
+.bde-free-row:active { transform: scale(.99); }
+.bde-free-date { flex: none; display: grid; place-items: center; align-content: center; width: 40px; height: 40px; border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.bde-free-date small { color: var(--bde); }
+.bde-free-date b { font: 800 15px/1 var(--font); }
+.bde-free-date small { font: 700 9.5px/1.1 var(--font); text-transform: uppercase; letter-spacing: .04em; }
+.bde-free-txt { display: grid; gap: 2px; min-width: 0; }
+.bde-free-txt b { font: 650 14px/1.3 var(--font); overflow-wrap: anywhere; }
+.bde-free-txt small { font: 500 12.5px/1.35 var(--font); color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 759.98px) { .bde-free { max-width: none; } }
 
 /* Espace BDE : d'abord pour téléphone (une colonne, champs à 16 px pour qu'iOS ne zoome pas, cibles
@@ -2227,6 +2343,7 @@ dialog.launch:not([open]) { display: none; }
   .composer .reader-bar .spacer { flex: 1 1 0; min-width: 4px; }
   .cmp-more-menu .menu-item--rich { min-height: 56px; }
   .cmp-draft-bar { padding-bottom: env(safe-area-inset-bottom); }
+  .cmp-text { min-height: 160px; } /* clavier ouvert : le message garde sa place sans tout pousser */
   .cmp-draft-bar .hint { order: 3; flex-basis: 100%; } /* Enregistrer, Supprimer côte à côte ; l'explication dessous */
 }
 /* Espace BDE : le récapitulatif d'abord, le formulaire sur demande. */
@@ -2238,4 +2355,38 @@ dialog.launch:not([open]) { display: none; }
 @media (hover: none) {
   .bde-tn-x { width: 40px; height: 40px; }
   .mail-list > li.is-flagged .mail-flag { width: 36px; height: 36px; right: 4px; bottom: 3px; }
+}
+@media (min-width: 760px) { .menu-switch--phone { display: none; } }
+@media (max-width: 759.98px) {
+  .tile--edt .ev-mdl::after { content: ""; position: absolute; inset: -10px -8px; } /* Moodle : plus facile à toucher */
+  /* Rendus Moodle du jour : un compteur sur le bouton du jour ; la pastille de l'en-tête (36 px de
+     haut) n'y tenait pas. */
+  .tile--edt .day-rendus { display: none; }
+  .ds-btn { position: relative; }
+  .ds-rendus {
+    position: absolute; top: 2px; right: calc(50% - 22px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+    background: var(--td-soft); color: var(--td); box-shadow: 0 0 0 2px var(--surface); font: 750 10px/16px var(--font); text-align: center; /* comme sur ordinateur (.dh-rendus) */
+  }
+  /* Bandeau « Ce soir » : toute la carte s'ouvre ; « Masquer » est dans la fiche (pas de × collé au
+     titre, qu'un doigt toucherait par erreur). */
+  .bde-tn-x { display: none; }
+  .tile--edt .ev--bde-eve { min-height: 44px; }
+}
+@media (min-width: 760px) { .ds-rendus { display: none; } }
+@media (max-width: 759.98px) {
+  /* Téléphone : le bandeau en carte sur deux lignes (titre, puis heure et lieu), jamais plus large
+     que la tuile. */
+  .bde-tn { width: auto; padding: 6px 4px 6px 12px; border-radius: 14px; }
+  .bde-tn-go { flex: 1; flex-direction: column; align-items: stretch; gap: 1px; }
+  .bde-tn-go b, .bde-tn-go small { display: block; }
+  /* Semaine sans cours : une carte compacte, l'icône à gauche, le bouton dessous (plus de grand vide). */
+  .tile--edt.is-free .week-note {
+    display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 12px; row-gap: 4px; align-items: start;
+    margin-top: 0; padding: 14px 14px 14px 12px; text-align: left; border-radius: 16px; box-shadow: none;
+  }
+  .tile--edt.is-free .week-note .empty-ic { grid-row: 1 / span 3; width: 40px; height: 40px; border-radius: 12px; margin: 0; }
+  .tile--edt.is-free .week-note > :not(.empty-ic) { grid-column: 2; }
+  .tile--edt.is-free .week-note h3 { font-size: 15.5px; }
+  .tile--edt.is-free .week-note p { font-size: 13px; }
+  .tile--edt.is-free .week-note .btn { justify-self: start; margin-top: 4px; }
 }

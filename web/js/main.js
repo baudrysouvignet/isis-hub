@@ -63,6 +63,12 @@ for (const b of $$('[data-theme-set]')) b.addEventListener('click', () => setThe
 if (window.top !== window.self) throw new Error('ISIS Hub refuse de s’afficher dans un cadre.');
 
 const app = $('.app');
+// Calque ouvert (mail, éditeur, notes…) ou messagerie en plein écran : la barre d'onglets et le crédit,
+// effacés à l'écran (opacité 0), ne sont plus atteignables au clavier ni par un lecteur d'écran.
+new MutationObserver(() => {
+  const covered = app.classList.contains('has-overlay') || app.classList.contains('mail-expanded');
+  for (const el of $$('.dock, .credit')) el.inert = covered;
+}).observe(app, { attributes: true, attributeFilter: ['class'] });
 useTransport(http);
 dropObsolete(); // restes du TCG sur cet appareil (core/store.js)
 
@@ -126,6 +132,8 @@ const myMark = () => (state.signedIn ? prefs.get('account-mark', null) ?? (state
  * Rôles du compte (administration, BDE), dits par le serveur avec la clé de compte à la connexion,
  * puis redemandés à l'ouverture de la page : les entrées du menu apparaissent d'elles-mêmes.
  */
+// Déclaré tôt : une session perdue ou des rôles appris pendant le chargement le touchent déjà.
+let bde; // événements du BDE (emploi du temps) et Espace BDE
 let rolesAt = 0; // dernière fois que les rôles ont été appris (ms)
 // Page prête (fin de ce module) : avant, les menus n'existent pas encore ; enterDashboard les montre
 // d'après les rôles déjà gardés.
@@ -344,7 +352,6 @@ let stages;
 let salaires;
 let insertion; // onglet Insertion pro : volets Offres, Stages faits, Salaires
 let modes;
-let bde; // événements du BDE (emploi du temps) et Espace BDE
 
 // « #bde » : lien que l'administration donne à un compte du BDE. Comme « #admin », seul l'étudiant
 // connecté qui l'ouvre envoie un ticket CAS ; l'Espace BDE ne s'ouvre qu'aux comptes du BDE.
@@ -358,6 +365,7 @@ function setupDashboard() {
     getTicket: adminTicket,
     mark: () => myMark(),
     onChange: () => schedule?.relayout(),
+    isSignedIn: () => state.signedIn, // sans compte : pas d'événements du BDE
   });
   schedule = createSchedule({
     app,
@@ -670,6 +678,7 @@ async function enterDashboard(promoChanged = true) {
   salaires.handleHash();
   syncAdminMenu();
   bde.syncMenu();
+  bde.refresh(); // connecté : les événements du BDE apparaissent dans l'emploi du temps
   refreshRoles();
   if (wantsBde && state.signedIn) {
     wantsBde = false;
@@ -701,6 +710,7 @@ function sessionLost() {
   lostOnce = true;
   state.signedIn = false;
   state.user = null;
+  bde?.refresh(); // plus connecté : plus d'événements du BDE
   endServerSessions(); // pas connecté : ni administration, ni stages, ni simulateur
   jar.clear();
   vault.clear();
@@ -755,6 +765,7 @@ async function logout() {
   state.username = '';
   prefs.set('account-mark', null);
   rolesAt = 0;
+  bde?.refresh(); // déconnecté : l'emploi du temps sans les événements du BDE
   renderHeader();
   mails.showSignedOut(false);
   courses.showSignedOut(false);

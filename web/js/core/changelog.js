@@ -18,6 +18,28 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.3',
+    date: '2026-12-10',
+    title: 'Emploi du temps plus clair, mails plus simples sur téléphone',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      'Emploi du temps : la semaine dès qu’elle tient à l’écran, le BDE plus discret, le Resto U’ toujours lisible.',
+      'Mails sur téléphone : la recherche et les dossiers dans la tuile, une sélection au doigt (appui long).',
+      'En écrivant : une adresse dans un seul champ (À, Cc ou Cci), et les destinataires repliés pendant que tu écris.',
+    ],
+    details: [
+      'Emploi du temps : la vue suit la place. La semaine s’affiche dès que ses cinq jours tiennent, sinon les jours ; plus de bouton Jours / Semaine. Sur téléphone, la journée reste heure par heure.',
+      'Événements du BDE : seulement quand tu es connecté. Ils passent au second plan : fond neutre, liseré rose et tag « BDE », jamais une case vide. Pendant un cours, un couloir marqué « BDE » ; à l’heure du repas, le Resto U’ se réduit à son badge et l’événement prend la place pour son titre.',
+      'Resto U’ : « crous » et l’heure toujours lisibles, l’heure dessous quand la colonne est étroite. Les heures du BDE s’écrivent comme celles des cours (« 09:00 – 10:00 »).',
+      'Téléphone : une semaine sans cours tient dans une carte, avec « Aller au lundi … » ; les rendus Moodle du jour en compteur sur le jour ; un seul bandeau « Ce soir » ; le badge « Examen » reste sur les cours d’une heure. Plus rien ne dépasse de l’écran.',
+      'Plein écran, sur Windows : la page ne saute plus de la largeur de la barre de défilement en entrant et en sortant. La tuile Moodle n’a plus de défilement de côté.',
+      'Mails sur téléphone : la tuile montre la recherche, les dossiers et les 4 derniers mails ; les toucher ouvre la messagerie en plein écran, au bon endroit. Le bouton « Retour » du téléphone ferme le mail, l’éditeur ou la messagerie, au lieu de quitter le Hub.',
+      'Sélection des mails : appui long sur un mail (ou clic sur son avatar à l’ordinateur). Les actions (lu, drapeau, étiquettes, corbeille) passent en bas de l’écran sur téléphone ; décocher le dernier mail termine la sélection.',
+      'Écrire : une adresse n’est que dans un champ ; la mettre en À la retire de Cc ou Cci, et inversement. Beaucoup de destinataires : ils se replient sur une ligne (« Paul Durand +4 ») pendant que tu écris, et se déplient au toucher.',
+      'Mail ouvert : « Aujourd’hui à 08:16 », « Hier à … » ; « Répondre » ramène au mail ; précédent et suivant restent dans les résultats d’une recherche. Sur tablette, la liste et le mail côte à côte dès 960 px, et des boutons à la taille du doigt.',
+    ],
+  },
+  {
     version: '4.3.2',
     date: '2026-12-09',
     title: 'Réunion en visio dans un mail, images des mails, mails plus nets sur téléphone',
