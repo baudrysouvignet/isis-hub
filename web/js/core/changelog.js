@@ -18,6 +18,19 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.8',
+    date: '2026-12-11',
+    title: 'Sécurité : un écran plus clair',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      'Sécurité : l’essentiel en trois phrases, puis le détail rangé en quatre groupes à déplier.',
+    ],
+    details: [
+      'Sécurité : en haut, « En bref » dit l’essentiel (ton mot de passe et tes mails ne passent jamais par nous ; tes réglages sont sauvegardés, chiffrés et anonymes ; quelques compteurs, sans savoir qui).',
+      'Le détail est rangé en quatre groupes à déplier : « Jamais gardé », « Sauvegardé, chiffré et anonyme » (avec « Comment c’est protégé » en trois points), « Compté, sans savoir qui » et « Relié à un compte ». Les détails techniques de la connexion sont repliés. Rien n’a changé dans ce que le Hub garde.',
+    ],
+  },
+  {
     version: '4.3.7',
     date: '2026-12-11',
     title: 'Moodle : actualiser un cours tout de suite',
