@@ -16,7 +16,8 @@ import { createAttachmentViewer } from './attachments.js';
 import { PREVIEW_EXT } from '../portals/files.js';
 import { rendusList, onRendus } from '../core/rendus.js';
 import * as UD from '../core/userdata.js';
-import { cachedAt } from '../net/cache.js';
+import { cachedAt, forget } from '../net/cache.js';
+import { ago } from '../core/dates.js';
 import { pushStep, popStep, closeLayer, replaceStep } from '../core/nav.js';
 
 const DAY = 864e5;
@@ -141,6 +142,10 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   const pop = h('div.mc-pop', { hidden: true });
   const title = h('h1.nv-title.mc-title', { id: 'mc-title', text: 'Moodle' });
   const moodleLink = h('a.btn.btn--sm.mc-moodle', { href: `${HOSTS.moodle}/my/courses.php`, target: '_blank', rel: 'noopener', attrs: { 'aria-label': 'Ouvrir Moodle (nouvel onglet)' } }, icon('ext', 'ic ic--sm'), h('span.label-md', { text: 'Ouvrir dans Moodle' }));
+  // Cours ouvert : relire tout de suite sa page sur Moodle (l'enseignant vient de déposer ou de
+  // modifier quelque chose), à côté de « Ouvrir dans Moodle ». L'heure de la dernière lecture est
+  // dans l'en-tête du cours (« Lu sur Moodle il y a 3 min »).
+  const refreshBtn = h('button.btn.btn--sm.mc-refresh', { type: 'button', hidden: true, attrs: { 'aria-label': 'Actualiser ce cours depuis Moodle' } }, icon('retry', 'ic ic--sm'), h('span.label-md', { text: 'Actualiser depuis Moodle' }));
   const closeBtn = h('button.btn.btn--sm.fs-x', { type: 'button', attrs: { 'aria-label': 'Fermer Moodle et revenir au tableau de bord' } }, icon('x', 'ic ic--sm'), h('span.fs-x-l', { text: 'Fermer' }));
   const backBtn = h('button.icon-btn.mc-back', { type: 'button', attrs: { 'aria-label': 'Revenir à mes cours' } }, icon('back', 'ic ic--sm'));
   const chips = h('nav.mc-chips', { attrs: { 'aria-label': 'Sections du cours' } });
@@ -151,7 +156,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   const view = h(
     'section.mcourse',
     { hidden: true, attrs: { 'aria-labelledby': 'mc-title' } },
-    h('header.nv-bar.mc-bar', {}, backBtn, h('span.tile-icon.mc-bar-ic', {}, icon('book', 'ic ic--sm')), h('div.mc-titlewrap', {}, title, pop), h('span.spacer'), moodleLink, closeBtn),
+    h('header.nv-bar.mc-bar', {}, backBtn, h('span.tile-icon.mc-bar-ic', {}, icon('book', 'ic ic--sm')), h('div.mc-titlewrap', {}, title, pop), h('span.spacer'), refreshBtn, moodleLink, closeBtn),
     chips,
     scroll,
   );
@@ -622,9 +627,66 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     if (mine && Number.isFinite(mine.avg)) {
       facts.append(h('button.mc-fact.mc-fact--btn', { type: 'button', data: { mcNotes: '' } }, icon('chart', 'ic ic--xs'), `Ma moyenne ${String(Math.round(mine.avg * 100) / 100).replace('.', ',')}`, icon('chevRight', 'ic ic--xs')));
     }
-    if (facts.childNodes.length) hero.append(facts);
+    readFact = h('span.mc-fact.mc-fact--read', {}, icon('retry', 'ic ic--xs'), h('span'));
+    facts.append(readFact);
+    paintRead();
+    hero.append(facts);
     return hero;
   }
+
+  // ---- « Actualiser depuis Moodle » et heure de la dernière lecture du cours ouvert
+  let readFact = null;
+  let refreshing = false;
+
+  function paintRead() {
+    const label = readFact?.lastChild;
+    if (!label || !curId) return;
+    const t = cachedAt(`moodle:course:${curId}`);
+    label.textContent = refreshing ? 'Lecture sur Moodle…' : t ? `Lu sur Moodle ${ago(t, true)}` : 'Lu sur Moodle à l’instant';
+    readFact.title = t ? `Dernière lecture de ce cours sur Moodle : ${new Date(t).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}` : '';
+  }
+  setInterval(() => isOpen && mode === 'course' && !document.hidden && paintRead(), 30_000);
+
+  async function refreshCourse() {
+    if (refreshing || mode !== 'course' || !curId || !isEnrolled(curId)) return;
+    const id = curId;
+    const my = token;
+    const before = new Set((contents.get(id)?.sections ?? []).flatMap((S) => S.items.map((it) => it.id)));
+    const top = scroll.scrollTop;
+    refreshing = true;
+    refreshBtn.classList.add('is-busy');
+    refreshBtn.setAttribute('aria-busy', 'true');
+    paintRead();
+    try {
+      const d = await loadContent(id, true);
+      // Devoirs, QCM et dossiers du cours : relus eux aussi (dates, consignes, fichiers ajoutés).
+      for (const S of d.sections) {
+        for (const it of S.items) {
+          if (!['assign', 'quiz', 'folder'].includes(it.type)) continue;
+          details.delete(it.id);
+          details.delete(`p${it.id}`);
+          forget(`moodle:${it.type}:${it.id}`);
+        }
+      }
+      if (my !== token || curId !== id || mode !== 'course') return;
+      renderCourse(id, d);
+      scroll.scrollTop = top;
+      const added = d.sections.flatMap((S) => S.items).filter((it) => !before.has(it.id)).length;
+      toast(added ? `Cours actualisé : ${added} ${added > 1 ? 'nouveaux éléments' : 'nouvel élément'} sur Moodle.` : 'Cours actualisé : rien de nouveau sur Moodle.');
+    } catch (err) {
+      if (my !== token) return;
+      if (err instanceof NotSignedIn) return onSessionLost('moodle');
+      if (err instanceof MC.NotEnrolled) return openCourse(id, { hist: false, animate: false });
+      const t = cachedAt(`moodle:course:${id}`);
+      toast(`Moodle ne répond pas${t ? ` : le cours affiché est celui lu ${ago(t, true)}` : ''}. Réessaie plus tard.`, 'alert');
+    } finally {
+      refreshing = false;
+      refreshBtn.classList.remove('is-busy');
+      refreshBtn.removeAttribute('aria-busy');
+      paintRead();
+    }
+  }
+  refreshBtn.addEventListener('click', refreshCourse);
 
   function todoBox(id) {
     const todo = todosOf(id).slice(0, 3);
@@ -1253,6 +1315,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     courseBody.hidden = m !== 'course';
     homeBody.hidden = m !== 'home';
     pop.hidden = true;
+    refreshBtn.hidden = m !== 'course';
     if (m === 'home') {
       title.replaceChildren('Moodle');
       moodleLink.href = `${HOSTS.moodle}/my/courses.php`;
@@ -1336,6 +1399,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     if (hist && !same) push({ mc: 'course', id });
     $('.mc-switch', title)?.focus({ preventScroll: true });
     if (!known) {
+      refreshBtn.hidden = true; // cours non suivi : l'aperçu d'inscription n'a rien à actualiser
       loadCatalog().catch(() => {});
       renderPreview(id, { guest });
       return true;

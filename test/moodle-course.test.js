@@ -60,3 +60,14 @@ test('semestres de la classe : celui en cours d’après les dates de l’admini
   assert.equal(semestersOf('FIE4', new Date(2027, 1, 10)).current, 7, 'S7 prolongé en février : les dates l’emportent sur le mois');
   setClasses(null);
 });
+
+test('cours ouvert : « Actualiser depuis Moodle » relit la page et dit quand elle a été lue', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../web/js/ui/moodle-view.js', import.meta.url), 'utf8');
+  assert.match(src, /refreshBtn, moodleLink, closeBtn/, 'à côté de « Ouvrir dans Moodle »');
+  assert.match(src, /'Actualiser depuis Moodle'/);
+  assert.match(src, /await loadContent\(id, true\)/, 'relecture forcée, sans le cache de 10 min');
+  assert.match(src, /forget\(`moodle:\$\{it\.type\}:\$\{it\.id\}`\)/, 'devoirs, QCM et dossiers relus aussi');
+  assert.match(src, /`Lu sur Moodle \$\{ago\(t, true\)\}`/, 'heure de la dernière lecture du cours');
+  assert.match(src, /refreshBtn\.hidden = m !== 'course'/, 'seulement dans un cours');
+});

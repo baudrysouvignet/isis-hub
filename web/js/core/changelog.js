@@ -18,6 +18,20 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.7',
+    date: '2026-12-11',
+    title: 'Moodle : actualiser un cours tout de suite',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      'Moodle : « Actualiser depuis Moodle » relit un cours tout de suite, quand l’enseignant vient d’y déposer quelque chose.',
+      'L’en-tête du cours dit quand sa page a été lue (« Lu sur Moodle il y a 12 min »).',
+    ],
+    details: [
+      'Moodle : dans un cours ouvert, le bouton « Actualiser depuis Moodle », à côté de « Ouvrir dans Moodle », relit la page du cours sans attendre, avec ses devoirs, QCM et dossiers. Un message dit ce qui est nouveau (« 1 nouvel élément »), et les nouveautés portent l’étiquette « Nouveau ».',
+      'L’en-tête du cours affiche l’heure de la dernière lecture (« Lu sur Moodle il y a 12 min »), mise à jour toute seule. Si Moodle ne répond pas, le cours déjà lu reste affiché et le message dit de quand il date.',
+    ],
+  },
+  {
     version: '4.3.6',
     date: '2026-12-11',
     title: 'Tout le Hub revu, des centaines de petits défauts corrigés',

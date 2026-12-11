@@ -27,6 +27,11 @@
 .mc-search { height: 38px; }
 .view-close { flex: none; }
 .mc-moodle { flex: none; }
+/* « Actualiser depuis Moodle » (cours ouvert) : l'icône tourne pendant la lecture. */
+.mc-refresh { flex: none; }
+.mc-refresh.is-busy { pointer-events: none; opacity: .75; }
+.mc-refresh.is-busy .ic { animation: spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .mc-refresh.is-busy .ic { animation: none; } }
 .mc-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; scroll-padding-top: 16px; }
 .mc-chips { display: none; }
 .mc-anim .mc-home > *, .mc-anim .mc-main > * { animation: rise .45s var(--ease) both; }
@@ -324,7 +329,7 @@ ol.mc-list { padding-left: 24px; }
   .mc-title { font-size: 18px; }
   .mc-switch { margin: 0; padding: 6px 8px; font-size: 17px; }
   .mc-pop { left: 8px; right: 8px; width: auto; top: calc(100% + 6px); }
-  .mc-moodle { padding: 0 10px; }
+  .mc-moodle, .mc-refresh { padding: 0 10px; }
   .view-close { padding: 0 10px; }
   .view-close-l { display: none; }
   .mc-home { padding: 16px 12px 40px; gap: 18px; }
@@ -417,7 +422,7 @@ ol.mc-list { padding-left: 24px; }
    sans auto-inscription) l'ouvre par-dessus, et la vue Moodle revient quand on le ferme. */
 .has-overlay.course-open .reader:not(.composer) { display: none; }
 .mc-bar .fs-x { flex: none; }
-@container mc (max-width: 640px) { .mc-bar .fs-x { padding: 0 10px; } .mc-bar .fs-x-l { display: none; } .mc-moodle .label-md { display: none; } }
+@container mc (max-width: 640px) { .mc-bar .fs-x { padding: 0 10px; } .mc-bar .fs-x-l { display: none; } .mc-moodle .label-md, .mc-refresh .label-md { display: none; } }
 
 /* Tuile Moodle : bouton plein écran, pastille « nouveau » */
 /* Raccourci « / » : rien à taper sur un écran tactile (comme dans la vue Moodle au téléphone). */

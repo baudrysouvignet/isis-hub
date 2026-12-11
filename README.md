@@ -223,7 +223,9 @@ villes introuvables (un jour).
 - **Retours** (« Une idée ? ») et page d'**administration** `/admin` (voir plus bas).
 - **Moodle** : cours suivis, recherche (`/`), et le bon cours mis en avant selon l'heure (en cours,
   sinon le prochain). La tuile ne montre que les cours du semestre en cours (code `FIE4-1-…` : S7)
-  et ceux sans semestre ; les autres sont comptés, à un clic, et trouvés par la recherche.
+  et ceux sans semestre ; les autres sont comptés, à un clic, et trouvés par la recherche. Dans un
+  cours ouvert, « Lu sur Moodle il y a 12 min » dit quand sa page a été lue, et « Actualiser depuis
+  Moodle » la relit tout de suite (devoirs, QCM et dossiers compris), sans attendre le cache.
 - **Lien séance ↔ Moodle** par le code : `TD-A4-1-ISI-2 Aide à la décision` → cours
   `FIA4-1-ISI-2`. Cherché parmi les cours suivis, puis dans tout Moodle ; à défaut, même intitulé
   dans la même classe (pastille « ≈ »).
