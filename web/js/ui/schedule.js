@@ -11,14 +11,12 @@ import { hasMenu } from './crous.js';
 import { rendusOn, rendusWeek, onRendus, openRendus } from '../core/rendus.js';
 import * as B from '../core/bde.js';
 import { openLayer, closeLayer } from '../core/nav.js';
+import { GRID_START, GRID_END, gridRange } from '../core/timegrid.js';
 
 // Créneau du Resto U' affiché chaque jour de cours (lundi – vendredi).
 const LUNCH = { startMin: 12 * 60 + 30, endMin: 13 * 60 + 30 };
 
-const GRID_START = 8 * 60; // la grille de la maquette couvre 8 h – 19 h, par pas de 5 minutes
-const GRID_END = 19 * 60;
-const EVENING = 19 * 60; // à partir de 19 h, la tuile s'ouvre sur le lendemain
-const ROWS = (GRID_END - GRID_START) / 5;
+const EVENING = 19 * 60; // à partir de 19 h, la tuile s'ouvre sur le lendemain (après le dernier cours)
 const CHUNK_WEEKS = 6; // ADE est interrogé par blocs de 6 semaines
 const EPOCH = '2024-01-01'; // un lundi : origine des blocs
 const TYPE_TITLE = { CM: 'Cours magistral', TD: 'Travaux dirigés', TP: 'Travaux pratiques' };
@@ -26,7 +24,12 @@ const TYPE_TITLE = { CM: 'Cours magistral', TD: 'Travaux dirigés', TP: 'Travaux
 // Sur téléphone, le sélecteur Jours / Semaine est masqué : vue jour, sauf en plein écran.
 const phoneMQ = matchMedia('(max-width: 759.98px)');
 
-const rowOf = (min) => Math.round((Math.min(Math.max(min, GRID_START), GRID_END) - GRID_START) / 5) + 1;
+// Grille de la semaine affichée (setRange) : 8 h – 19 h, ou plus large si un cours le demande.
+let gridStart = GRID_START;
+let gridEnd = GRID_END;
+const gridRows = () => (gridEnd - gridStart) / 5;
+const rowOf = (min) => Math.round((Math.min(Math.max(min, gridStart), gridEnd) - gridStart) / 5) + 1;
+
 const toMin = (s) => {
   const [hh, mm] = s.split(':').map(Number);
   return hh * 60 + mm;
@@ -312,8 +315,8 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     const weekend = D.weekday(day) === 4 && bde ? [...bde.on(D.addDays(day, 1)), ...bde.on(D.addDays(day, 2))] : [];
     const evening = [...extra.filter(B.inEvening), ...weekend];
     col.classList.toggle('has-evening', evening.length > 0);
-    col.style.setProperty('grid-template-rows', evening.length ? `repeat(132, var(--slot)) repeat(${evening.length}, auto)` : '');
-    evening.forEach((e, i) => col.append(bdeEveningEl(e, 133 + i, e.day !== day)));
+    col.style.setProperty('grid-template-rows', evening.length ? `repeat(${gridRows()}, var(--slot)) repeat(${evening.length}, auto)` : '');
+    evening.forEach((e, i) => col.append(bdeEveningEl(e, gridRows() + 1 + i, e.day !== day)));
   }
 
   // Dans la tuile, l'heure d'un événement du BDE s'écrit comme celle des cours et du repas
@@ -534,6 +537,9 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     loadChunk(chunkOf(D.addDays(monday, 7 * CHUNK_WEEKS))).catch(() => {});
     loadChunk(chunkOf(D.addDays(monday, -7))).catch(() => {});
 
+    // Heures de la grille d'après les cours de la semaine (lundi – vendredi) : la même pour tous les
+    // jours, sans saut de hauteur d'un jour à l'autre au téléphone.
+    setRange(gridRange([0, 1, 2, 3, 4].flatMap((i) => eventsOn(D.addDays(monday, i)))));
     keepFocus(() =>
       cols.forEach((col, i) => {
         col.replaceChildren();
@@ -680,13 +686,38 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     tick();
   }
 
+  // ------------------------------------------------------- heures de la grille
+
+  // Hauteur de la grille (--rows : pas de 5 min ; --hours : heures, pour le plein écran) et heures de
+  // la marge, d'après gridRange. Rien ne bouge tant que la plage ne change pas.
+  const gutter = $('.cal-gutter', tile);
+  let rangeKey = '8-19';
+  function setRange({ start, end }) {
+    const key = `${start / 60}-${end / 60}`;
+    if (key === rangeKey) return;
+    rangeKey = key;
+    gridStart = start;
+    gridEnd = end;
+    cal.style.setProperty('--rows', String(gridRows()));
+    cal.style.setProperty('--hours', String((end - start) / 60));
+    $$('.hr', gutter).forEach((el) => el.remove());
+    const marks = [];
+    for (let m = start; m <= end; m += 60) {
+      const el = h('span.hr', { text: `${m / 60} h` });
+      el.style.setProperty('grid-row-start', String((m - start) / 5 + 1));
+      marks.push(el);
+    }
+    gutter.prepend(...marks);
+    tick();
+  }
+
   // ------------------------------------------------------- « maintenant »
 
   function tick() {
     const now = new Date();
     const { key, minutes } = D.paris(now);
     const col = cols.findIndex((_, i) => D.addDays(monday, i) === key);
-    const visible = col >= 0 && minutes >= GRID_START && minutes < GRID_END;
+    const visible = col >= 0 && minutes >= gridStart && minutes < gridEnd;
     nowline.hidden = !visible;
     // L'heure, dans la marge, seulement si la colonne d'aujourd'hui est à l'écran : en vue jour sur un
     // autre jour, « 13:32 » flottait seul à côté d'une journée qui n'est pas aujourd'hui.
@@ -695,7 +726,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
       if (nowline.parentElement !== cols[col]) cols[col].append(nowline);
       const slot = minutes - (minutes % 5);
       for (const el of [nowline, nowTag]) {
-        el.style.setProperty('grid-row-start', String((slot - GRID_START) / 5 + 1));
+        el.style.setProperty('grid-row-start', String((slot - gridStart) / 5 + 1));
         el.style.setProperty('--m', String(minutes - slot));
       }
       nowTag.textContent = D.hhmm(minutes);
@@ -791,7 +822,9 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
    */
   function home(now = new Date()) {
     const { key, minutes } = D.paris(now);
-    const day = minutes >= EVENING ? D.addDays(key, 1) : key;
+    // Un cours qui finit après 19 h (« jusqu'à 19 h 30 ») : la tuile reste sur aujourd'hui jusqu'à sa fin.
+    const lastToday = Math.max(0, ...eventsOn(key).map((ev) => ev.endMin));
+    const day = minutes >= Math.max(EVENING, lastToday) ? D.addDays(key, 1) : key;
     const wd = D.weekday(day);
     return wd >= 5 ? { mon: D.addDays(D.mondayOf(day), 7), day: 0 } : { mon: D.mondayOf(day), day: wd };
   }

@@ -18,6 +18,20 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.9',
+    date: '2026-12-11',
+    title: 'Emploi du temps : la vraie heure de fin des cours',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      'Emploi du temps : un cours qui finit après 19 h s’affiche en entier, la grille s’étend jusqu’à sa fin.',
+    ],
+    details: [
+      'Emploi du temps : la grille va de 8 h à 19 h, et s’étend jusqu’à l’heure pleine pour un cours qui finit plus tard (jusqu’à 19 h 30 : la grille va à 20 h) ou commence plus tôt (7 h 45 : dès 7 h). Avant, ces cours étaient coupés au bord de la grille.',
+      'Les événements du BDE n’allongent pas la grille : après 19 h, ils restent dans la bande du soir, sous la grille.',
+      'Un cours qui finit après 19 h : la tuile reste sur aujourd’hui jusqu’à sa fin, puis passe au lendemain.',
+    ],
+  },
+  {
     version: '4.3.8',
     date: '2026-12-11',
     title: 'Sécurité : un écran plus clair',

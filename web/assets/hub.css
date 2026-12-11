@@ -578,7 +578,7 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
 .tile--edt[data-view="day"] .day-col:not(.is-active) { display: none; }
 
 .cal-gutter, .day-col {
-  display: grid; grid-template-rows: repeat(132, var(--slot)); grid-auto-rows: 0;
+  display: grid; grid-template-rows: repeat(var(--rows, 132), var(--slot)); grid-auto-rows: 0; /* --rows : schedule.js (setRange) */
 }
 .hr {
   grid-column: 1; align-self: start; transform: translateY(-50%);
@@ -803,7 +803,7 @@ a:hover > .btn-arrow, .btn:hover > .btn-arrow { transform: translate(2px, -2px);
   top: calc(var(--head-h) + 8px); left: 24px; right: 24px; bottom: 24px;
   box-shadow: var(--shadow-3);
 }
-.tile--edt.is-expanded .cal { flex: 1; overflow: auto; --hour: max(52px, calc((100dvh - var(--head-h) - 200px) / 11)); }
+.tile--edt.is-expanded .cal { flex: 1; overflow: auto; --hour: max(52px, calc((100dvh - var(--head-h) - 200px) / var(--hours, 11))); }
 .has-expanded .bento > .tile:not(.is-expanded) {
   opacity: 0; transform: translateY(18px) scale(.97); filter: blur(2px); pointer-events: none;
 }
