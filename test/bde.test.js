@@ -51,3 +51,32 @@ test('BDE : jamais deux en même temps, et un créneau libre proposé', () => {
   assert.equal(B.timeLabel('20:30'), '20 h 30');
   assert.equal(B.rangeLabel(ev('x', 'd', '19:00', '21:05')), '19 h – 21 h 05');
 });
+
+test('BDE : freeSlot ne propose pas un créneau déjà passé aujourd’hui', () => {
+  const list = [ev('soiree', '2026-12-07', '20:30', '23:30')];
+  const cand = { day: '2026-12-07', start: '21:00', end: '23:00' };
+  assert.deepEqual(B.freeSlot(list, cand, 17 * 60), { start: '18:15', end: '20:15' }, 'à 17 h : encore possible');
+  assert.equal(B.freeSlot(list, cand, 19 * 60), null, 'à 19 h : avant la soirée, c’est passé ; après, pas la place');
+});
+
+test('BDE : ce que le serveur refuserait est dit dès la saisie', () => {
+  const ok = { title: 'Soirée', day: '2026-12-10', start: '20:00', end: '23:00', place: '', address: '', price: '', link: '', desc: '' };
+  const today = '2026-12-10';
+  assert.equal(B.problem(ok, today, 13 * 60), null);
+  assert.equal(B.problem({ ...ok, day: '2026-12-09' }, today, 0).field, 'day', 'jour passé');
+  assert.equal(B.yearAfter(today), '2027-12-10');
+  assert.equal(B.problem({ ...ok, day: '2027-12-10' }, today, 0), null, 'un an pile : permis');
+  assert.equal(B.problem({ ...ok, day: '2027-12-11' }, today, 0).field, 'day', 'plus d’un an');
+  assert.equal(B.problem({ ...ok, end: '19:00' }, today, 0).field, 'end', 'fin avant l’arrivée');
+  assert.equal(B.problem({ ...ok, start: '08:00', end: '09:00' }, today, 13 * 60).field, 'end', 'déjà terminé aujourd’hui');
+  assert.equal(B.problem({ ...ok, start: '08:00', end: '09:00', day: '2026-12-11' }, today, 13 * 60), null, 'demain à 8 h : permis');
+  assert.equal(B.problem({ ...ok, link: 'http://billetterie.exemple.fr' }, today, 0).field, 'link', 'http refusé');
+  assert.equal(B.problem({ ...ok, link: 'https://billetterie.exemple.fr/noel' }, today, 0), null);
+  assert.equal(B.problem({ ...ok, desc: '1\n2\n3\n4\n5\n6\n7' }, today, 0), null, '7 lignes');
+  assert.equal(B.problem({ ...ok, desc: '1\n2\n3\n4\n5\n6\n7\n8' }, today, 0).field, 'desc', '8 lignes');
+  assert.equal(B.problem({ ...ok, place: 'Foyer <b>' }, today, 0).field, 'place', '< ou >');
+  assert.equal(B.problem({ ...ok, title: '' }, today, 0), null, 'titre vide : pas pendant la saisie');
+  assert.equal(B.problem({ ...ok, title: ' ' }, today, 0, true).field, 'title', 'titre vide : à l’envoi');
+  assert.equal(B.problem({ ...ok, day: '' }, today, 0), null, 'jour effacé : rien pendant la saisie');
+  assert.equal(B.problem({ ...ok, day: '' }, today, 0, true).field, 'day', 'jour effacé : à l’envoi');
+});

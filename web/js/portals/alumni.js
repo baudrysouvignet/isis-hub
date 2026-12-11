@@ -45,13 +45,21 @@ export function reset() {
   csrf = null;
   opened = false;
   token = null;
+  opening = null;
 }
 
 const XHR = { Accept: 'application/json, text/plain, */*', 'X-Requested-With': 'XMLHttpRequest' };
 const readCsrf = (html) => /var token = "([0-9a-f]{32,128})"/.exec(html)?.[1] ?? null;
 
-/** Connexion ENT du site : le CAS reconnaît la session du Hub et renvoie vers Alumni, connecté. */
-async function openSession() {
+/**
+ * Connexion ENT du site : le CAS reconnaît la session du Hub et renvoie vers Alumni, connecté. Une
+ * seule à la fois : la fiche d'une offre lit l'API et la page ensemble, et les deux trouvaient la
+ * session expirée en même temps (deux passages par le CAS pour rien).
+ */
+let opening = null;
+const openSession = () => (opening ??= connect().finally(() => (opening = null)));
+
+async function connect() {
   const res = await http(alumniLink());
   if (res.status >= 500) throw new PortalDown('Alumni', `HTTP ${res.status}`);
   const html = await res.text();
@@ -170,10 +178,15 @@ export function toOffers(results = [], now = Date.now()) {
   return [...out.values()].sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id);
 }
 
-/** La plus récente (date de publication, puis numéro) : { id, at }, ou null. */
-export function latestOf(list = []) {
+/**
+ * La plus récente (date de publication, puis numéro) : { id, at }, ou null. Une offre datée dans le
+ * futur (horloge d'Alumni, saisie erronée) n'est pas retenue : gardée comme « dernière vue », elle
+ * cachait les vraies nouvelles offres jusqu'à sa date (le serveur la refuse aussi, offers.go).
+ */
+export function latestOf(list = [], now = Date.now()) {
   let m = null;
-  for (const o of list) if (o.at && (!m || o.at > m.at || (o.at === m.at && o.id > m.id))) m = { id: o.id, at: o.at };
+  const ahead = (at) => Date.parse(at.replace(' ', 'T')) > now + 5 * MIN;
+  for (const o of list) if (o.at && !ahead(o.at) && (!m || o.at > m.at || (o.at === m.at && o.id > m.id))) m = { id: o.id, at: o.at };
   return m;
 }
 

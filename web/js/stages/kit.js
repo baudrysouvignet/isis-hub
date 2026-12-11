@@ -85,6 +85,19 @@ export const initials = (name) =>
     .join('')
     .toUpperCase();
 
+/**
+ * Fiche ouverte : si le titre (et sa ligne de lieu) est coupé dans l'en-tête (téléphone, titre très
+ * long, stages.css), il est redonné en entier en tête du corps de la fiche.
+ */
+export function fullTitle(dlg, body) {
+  body.querySelector(':scope > .stg-f-full')?.remove();
+  const t = dlg.querySelector('[data-stg-f-title]');
+  const sub = dlg.querySelector('[data-stg-f-sub]');
+  const cut = (e) => e && e.scrollHeight > e.clientHeight + 2;
+  if (!cut(t) && !cut(sub)) return;
+  body.prepend(h('p.stg-f-full', { attrs: { 'aria-hidden': 'true' } }, t.textContent, h('br'), h('small.hint', { text: sub?.textContent ?? '' })));
+}
+
 export const AWAY = {
   om: { label: 'Outre-mer', icon: 'island' },
   monde: { label: 'À l’étranger', icon: 'globe' },
@@ -160,6 +173,19 @@ export function zoneNav(geo, placeOf) {
   }
 
   return { dep, reg, deps: () => lookup().dep, name, parent, crumbs };
+}
+
+/**
+ * Le focus est-il sur la carte ou sur un de ses boutons (fil d'Ariane, outre-mer…), refaits à chaque
+ * rendu ? Avant de les refaire : `had` (pour map.update) et `restore()`, qui rend le focus au bouton
+ * équivalent si la carte ne l'a pas pris (clavier : Entrée sur « À l'étranger » ne le perd plus).
+ */
+export function overlayFocus(wrap) {
+  const a = document.activeElement;
+  if (!wrap?.contains(a)) return { had: false, restore() {} };
+  const b = a.closest('.stg-away-b');
+  const sel = b ? `.stg-away-b[data-away="${b.dataset.away}"]` : a.closest('.stg-crumbs') ? '.stg-crumbs-back, .stg-crumb' : null;
+  return { had: true, restore: () => sel && !wrap.contains(document.activeElement) && wrap.querySelector(sel)?.focus({ preventScroll: true }) };
 }
 
 // ---------------------------------------------------------------- « J'ai postulé » (applied.js)

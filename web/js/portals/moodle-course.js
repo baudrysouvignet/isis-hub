@@ -26,6 +26,8 @@ const BASE = HOSTS.moodle;
 
 /** Adresse de Moodle (et seulement de Moodle), absolue. */
 export function moodleUrl(href) {
+  // Sans adresse (élément restreint, ancre sans lien) : rien, et non l'accueil de Moodle.
+  if (!String(href ?? '').trim()) return '';
   try {
     const u = new URL(href, `${BASE}/`);
     return u.origin === BASE ? u.href : '';
@@ -120,7 +122,8 @@ const ICON_EXT = { pdf: 'pdf', archive: 'zip', spreadsheet: 'xlsx', writer: 'doc
 function iconExt(m) {
   const src = m.querySelector('img.activityicon, .activityiconcontainer img')?.getAttribute('src') ?? '';
   const k = /\/f\/([a-z0-9]+)/i.exec(src)?.[1]?.toLowerCase();
-  return k ? ICON_EXT[k] ?? k : '';
+  // « unknown » (type que Moodle ne connaît pas) : extension inconnue, le contenu décidera.
+  return k && k !== 'unknown' ? ICON_EXT[k] ?? k : '';
 }
 
 // ------------------------------------------------------------------ page d'un cours
@@ -406,7 +409,10 @@ export async function fetchFile(ref) {
   const path = await loginCheck(res);
   if (!res.ok) throw new Error(`Moodle répond ${res.status}`);
   if (!path.startsWith('/pluginfile.php') && !path.startsWith('/mod/folder/download_folder.php') && !path.startsWith('/draftfile.php')) {
-    throw new Error('ce fichier ne s’ouvre que sur Moodle');
+    // Sa page sur Moodle, que la visionneuse propose d'ouvrir (ui/attachments.js) : il n'y a rien à
+    // télécharger ici.
+    const page = ref.cmid ? `${BASE}/mod/resource/view.php?id=${Number(ref.cmid)}` : ref.folderZip ? `${BASE}/mod/folder/view.php?id=${Number(ref.folderZip)}` : moodleUrl(res.url) || url;
+    throw Object.assign(new Error('ce fichier ne s’ouvre que sur Moodle'), { link: { href: page, text: 'Ouvrir sur Moodle' } });
   }
   const bytes = res.bytes();
   if (bytes.length > MAX_FILE) throw new Error('fichier trop lourd');

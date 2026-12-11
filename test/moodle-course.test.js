@@ -27,6 +27,8 @@ test('seules les adresses de Moodle sont demandées par le tunnel', () => {
   assert.equal(moodleUrl('/pluginfile.php/1/a.pdf'), 'https://moodle.univ-jfc.fr/pluginfile.php/1/a.pdf');
   assert.equal(moodleUrl('https://evil.example/pluginfile.php'), '');
   assert.equal(moodleUrl('https://moodle.univ-jfc.fr.evil.example/x'), '');
+  assert.equal(moodleUrl(''), '', 'élément sans lien (restreint) : pas l’accueil de Moodle');
+  assert.equal(moodleUrl(null), '');
   assert.equal(webUrl('javascript:alert(1)'), '');
   assert.equal(webUrl('https://www.apec.fr/'), 'https://www.apec.fr/');
   assert.equal(cmIdOf('https://moodle.univ-jfc.fr/mod/assign/view.php?id=81243'), 81243);

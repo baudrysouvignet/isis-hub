@@ -3,6 +3,7 @@ package feedback
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"isishub/internal/calendar"
@@ -116,5 +117,25 @@ func TestGradesKeepRetired(t *testing.T) {
 	}
 	if m := content.Grades()["FIA4"].Semesters[0].UEs[0].Matieres[0]; len(m.Evals) != 2 || len(m.Retired) != 0 {
 		t.Fatalf("quiz rétabli : %+v", m)
+	}
+}
+
+// Coefficient manquant ou nul : l'erreur nomme la matière (ou l'évaluation) au lieu de son rang,
+// pour que l'administrateur la retrouve dans l'éditeur.
+func TestGradesErrorNamesSubject(t *testing.T) {
+	g := sampleGrades()
+	g.Semesters[0].UEs[0].Matieres[0].Coef = 0
+	if err := g.Validate(); err == nil || !strings.Contains(err.Error(), "« Interopérabilité »") {
+		t.Fatalf("matière : %v", err)
+	}
+	g = sampleGrades()
+	g.Semesters[0].UEs[0].Matieres[0].Evals[1].Coef = -1
+	if err := g.Validate(); err == nil || !strings.Contains(err.Error(), "« Examen »") {
+		t.Fatalf("évaluation : %v", err)
+	}
+	g = sampleGrades()
+	g.Semesters[0].UEs[0].Matieres[0].Name = ""
+	if err := g.Validate(); err == nil || !strings.Contains(err.Error(), "matière 1") {
+		t.Fatalf("matière sans nom : %v", err)
 	}
 }

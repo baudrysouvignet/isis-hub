@@ -18,6 +18,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
  *   id: (r) => string, title: (r) => string, sub: (r) => string, kicker?: (r) => string,
  *   search: (r) => string, issues: (r) => {key: string, text: string}[], fields: object[] | ((r) => object[]),
  *   onPublish: (rows: object[], removed: string[]) => Promise<void>, canDelete?: boolean, issueLabel?: string,
+ *   alert?: (issues) => string, // bandeau de la fiche (par défaut : « Une information manque… »)
  * }} o
  */
 export function createEditor(host, o) {
@@ -194,7 +195,7 @@ export function createEditor(host, o) {
           h('div', {}, h('p.ed-kicker', { text: o.kicker?.(row) || o.name }), h('h2', { id: 'ed-dlg-t', text: o.title(row) || 'Sans titre' })),
           h('button.icon-btn', { type: 'button', attrs: { 'aria-label': 'Fermer' }, on: { click: () => dlg.close() } }, icon('x', 'ic ic--sm')),
         ),
-        iss.size ? h('p.ed-alert', {}, icon('alert', 'ic ic--sm'), `${iss.size > 1 ? `${iss.size} informations manquent` : 'Une information manque'} : complète les champs signalés.`) : null,
+        iss.size ? h('p.ed-alert', {}, icon('alert', 'ic ic--sm'), o.alert?.(issues) ?? `${iss.size > 1 ? `${iss.size} informations manquent` : 'Une information manque'} : complète les champs signalés.`) : null,
         o.note ? h('p.hint', { text: o.note(row) }) : null,
         h('div.ed-form', {}, ...fields.map(ctl)),
         h('footer.ed-dlg-f', {}, revert, del, h('span.spacer'), cancel, save),

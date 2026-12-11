@@ -117,18 +117,20 @@
 
 .rt-wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 16px; align-items: start; }
 .rt-l { padding: 8px; }
-.rt-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.rt-item { display: grid; gap: 4px; width: 100%; padding: 12px; border: 0; border-radius: 14px; background: transparent; color: var(--text); text-align: left; }
+.rt-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; padding: 0; list-style: none; }
+.rt-item { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; width: 100%; min-width: 0; padding: 12px; border: 0; border-radius: 14px; background: transparent; color: var(--text); text-align: left; }
 .rt-item:hover { background: var(--hover); }
 .rt-item.is-sel { background: var(--brand-soft); }
-.rt-item b { font: 620 14px/1.35 var(--font); }
-.rt-desc { font: 450 12.5px/1.45 var(--font); color: var(--text-3); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rt-item b { font: 620 14px/1.35 var(--font); overflow-wrap: anywhere; }
+.rt-desc { font: 450 12.5px/1.45 var(--font); color: var(--text-3); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rt-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
 .rt-date { font: 500 12px/1.3 var(--font); color: var(--text-3); }
-.rt-d { position: sticky; top: calc(var(--head-h) + 20px); display: grid; gap: 14px; }
+/* Détail collé en haut : plus haut que l'écran (texte long), il défile en lui-même, « Enregistrer » reste accessible. */
+.rt-d { position: sticky; top: calc(var(--head-h) + 20px); display: grid; gap: 14px; max-height: calc(100dvh - var(--head-h) - 40px); overflow-y: auto; }
 .rt-d > div { display: grid; gap: 14px; }
-.rt-title { margin: 0; font: 700 19px/1.3 var(--font); letter-spacing: -.01em; }
-.rt-body { margin: 0; font: 450 14px/1.55 var(--font); color: var(--text-2); }
+.rt-title { margin: 0; font: 700 19px/1.3 var(--font); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.rt-title:focus { outline: none; }
+.rt-body { margin: 0; font: 450 14px/1.55 var(--font); color: var(--text-2); overflow-wrap: anywhere; white-space: pre-line; }
 .rt-none { margin: 24px 0; text-align: center; }
 .rt-back { display: none; justify-self: start; }
 .rt-d .textarea { min-height: 84px; }
@@ -231,7 +233,7 @@
   .adm-side { display: none; }
   .adm-bottom {
     position: fixed; z-index: 60; left: 0; right: 0; bottom: 0;
-    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); /* une case par rubrique */
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
     border-top: 1px solid var(--line);
@@ -242,9 +244,9 @@
   .adm-bottom .adm-nav-short { display: block; }
   .adm-bottom .adm-badge { position: absolute; top: 3px; left: calc(50% + 6px); margin: 0; min-width: 18px; height: 17px; font-size: 10px; }
   .adm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .adm-tohub span { display: none; }
+  .adm-tohub span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* lu, pas affiché */
   .rt-wrap { grid-template-columns: minmax(0, 1fr); }
-  .rt-d { display: none; position: static; }
+  .rt-d { display: none; position: static; max-height: none; overflow: visible; }
   .adm-app.rt-open .rt-d { display: grid; }
   .adm-app.rt-open .rt-l, .adm-app.rt-open .adm-toolbar { display: none; }
   .rt-back { display: inline-flex; }
@@ -275,6 +277,8 @@
   .adm-tab2 { flex: 1; justify-content: center; padding: 0 8px; font-size: 12.5px; }
   .adm-src-h { grid-template-columns: 40px minmax(0, 1fr); }
   .adm-src-h .adm-switch { grid-column: 1 / -1; }
+  /* Fichier déposé (Carrière) : titre et chiffres passent à la ligne, la date de dépôt n'est plus coupée. */
+  .adm-src-h .adm-mod-t b, .adm-src-h .adm-mod-t span { white-space: normal; }
   .ed-row { grid-template-columns: minmax(0, 1fr) 16px; }
   .ed-row-s { grid-column: 1; grid-row: 2; justify-content: flex-start; }
   .ed-row-go { grid-column: 2; grid-row: 1 / span 2; }
@@ -344,3 +348,35 @@
   .adm-link .input:nth-of-type(3) { grid-area: u; }
 }
 @media (prefers-reduced-motion: reduce) { .adm-hit { transition: none; } }
+
+/* ------------------------------------------------------------ audit 4.3.5 (banc 7) */
+
+/* Libellé au-dessus, champ dessous, même quand la case voisine est plus haute (indication, zone de texte). */
+.adm-field { align-content: start; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.adm-field input[type="date"] { min-width: 0; }
+/* Téléphone : début et fin d'un semestre l'un sous l'autre (deux champs de date ne tiennent pas côte à côte). */
+@media (max-width: 480px) { .adm-sem .adm-grid2 { grid-template-columns: minmax(0, 1fr); } }
+/* « Semestre 7 » sur une ligne ; le numéro passe dessous s'il manque de place. */
+.adm-sem-head { flex-wrap: wrap; }
+.adm-sem-t { white-space: nowrap; }
+/* Rubrique ouverte par une ancienne adresse (#classes…) : pas sous l'en-tête collant. */
+.adm-acc, .adm-class { scroll-margin-top: calc(var(--head-h) + 12px); }
+/* Listes de jour et de mois (ambiances) : flèche plus proche, listes étroites. */
+.adm-amb-day .select { padding-right: 28px; }
+.adm-amb-day .select-chev { right: 8px; }
+.adm-amb-plan .select-wrap { min-width: 0; }
+.rt-unsaved { font-size: 12.5px; }
+.rt-unsaved[hidden] { display: none; }
+/* Session terminée avec des modifications en attente. */
+/* Collé sous l'en-tête : visible où que l'on soit dans la page, sans la faire défiler. */
+.adm-lost { position: sticky; top: calc(var(--head-h) + 8px); z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 0 0 16px; padding: 12px 14px; border-radius: 14px; background: var(--adm-warn-bg); color: var(--adm-warn-fg); box-shadow: var(--shadow-2); font: 500 13.5px/1.45 var(--font); }
+/* Le fond d'alerte est translucide en sombre : une surface dessous pour rester lisible par-dessus la page. */
+.adm-lost { background: linear-gradient(var(--adm-warn-bg), var(--adm-warn-bg)), var(--surface); }
+.adm-lost > .ic { flex: none; }
+.adm-lost p { flex: 1 1 260px; margin: 0; }
+/* Ambiances : le choix « Quand » prend la ligne au téléphone (son texte n'est plus coupé) ; l'état,
+   souvent sur deux lignes, garde des coins arrondis plutôt qu'une pilule ; rouge plus clair en sombre. */
+.adm-amb-plan .adm-field { flex: 1 1 240px; }
+.adm-amb-state { border-radius: 10px; }
+.adm-app[data-theme="dark"] .adm-amb-state.is-on { background: rgba(255, 107, 120, .14); color: #FF9AA4; }
+@media (prefers-color-scheme: dark) { .adm-app[data-theme="auto"] .adm-amb-state.is-on { background: rgba(255, 107, 120, .14); color: #FF9AA4; } }

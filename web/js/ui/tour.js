@@ -1,22 +1,42 @@
 // Visite guidée : à la première visite du tableau de bord, puis « Revoir la visite » dans le compte.
 
-import { $$, h, restartClass, motionOK } from '../core/dom.js';
+import { $, $$, h, restartClass, motionOK } from '../core/dom.js';
 import { markSeen } from '../core/seen.js';
+import { openLayer, closeLayer } from '../core/nav.js';
 
+// pp : texte sur téléphone (pas de flèches ni de clavier) ; wait : texte tant que la tuile attend
+// sa fonction (notes pas encore ouvertes pour la classe).
 const STEPS = [
   { k: 'Bienvenue', t: 'Découvre ISIS Hub en 1 minute', p: 'Une visite rapide. Tu pourras la revoir quand tu veux depuis ton compte.', go: 'Commencer' },
-  { sel: '#edt', t: 'Ton emploi du temps', p: 'La salle et le type de cours en haut, puis le cours, le prof et le groupe. Passe de Jours à Semaine, et avance avec les flèches.' },
+  {
+    sel: '#edt',
+    t: 'Ton emploi du temps',
+    p: 'La salle et le type de cours en haut, puis le cours, le prof et le groupe. Avance avec les flèches, et reviens à aujourd’hui d’un clic.',
+    pp: 'La salle et le type de cours en haut, puis le cours, le prof et le groupe. Touche un jour, ou glisse vers la gauche ou la droite pour changer de jour.',
+  },
   { sel: '#edt .ev.has-mdl', t: 'Un cours, son Moodle', p: 'La pastille en haut à droite d’un cours ouvre son Moodle. « ≈ » : correspondance approximative.' },
   { sel: '[data-open-ical]', t: 'Dans l’agenda de ton téléphone', p: 'Abonne-toi : Apple Calendrier, Google Agenda ou Outlook tiennent l’emploi du temps à jour tout seuls.' },
-  { sel: '#mails', t: 'Tes mails, sans quitter le Hub', p: 'Clique sur un mail pour le lire ici : il est aussi marqué comme lu dans ta messagerie.' },
-  { sel: '#notes', t: 'Tes notes, tes moyennes', p: 'Moyennes par UE et par semestre, rattrapages repérés, mode simulation. Tout est chiffré : personne d’autre ne les lit.' },
-  { sel: '#moodle', t: 'Le bon cours au bon moment', p: 'Le cours en cours, ou le prochain, est mis en avant. Tape « / » pour chercher parmi tous tes cours.' },
+  { sel: '#mails', t: 'Tes mails, sans quitter le Hub', p: 'Clique sur un mail pour le lire ici : il est aussi marqué comme lu dans ta messagerie.', pp: 'Touche un mail pour le lire ici : il est aussi marqué comme lu dans ta messagerie.' },
+  {
+    sel: '#notes',
+    t: 'Tes notes, tes moyennes',
+    p: 'Moyennes par UE et par semestre, rattrapages repérés, mode simulation. Tout est chiffré : personne d’autre ne les lit.',
+    wait: ['#notes .nt-wait', 'Elles arrivent bientôt pour ta classe : moyennes par UE et par semestre, mode simulation. Tout sera chiffré : personne d’autre ne les lira.'],
+  },
+  {
+    sel: '#moodle',
+    t: 'Le bon cours au bon moment',
+    p: 'Le cours en cours, ou le prochain, est mis en avant. Tape « / » pour chercher parmi tous tes cours.',
+    pp: 'Le cours en cours, ou le prochain, est mis en avant. Touche « Rechercher un cours » pour chercher parmi tous tes cours.',
+  },
   { sel: '[data-menu="view-menu"]', t: 'À ta façon', p: 'Affiche ou masque les tuiles : le reste de la grille s’adapte.' },
   { sel: '#tab-stg', t: 'Insertion pro', p: 'Les offres de stage de l’école, les stages des anciens étudiants sur une carte, et le simulateur de salaire.' },
   { sel: '[data-avatar-btn]', t: 'Ta sécurité', p: 'Dans ton compte › Sécurité : ta connexion, ce que fait la page, ce qui est gardé, et des contrôles en direct.', go: 'C’est parti' },
 ];
 
 const visible = (sel) => $$(sel).find((x) => !x.closest('[hidden]') && x.getBoundingClientRect().width > 0) || null;
+const phoneMQ = matchMedia('(max-width: 759.98px)');
+const textOf = (st) => (st.wait && $(st.wait[0]) ? st.wait[1] : phoneMQ.matches && st.pp ? st.pp : st.p);
 
 let tour = null;
 
@@ -25,11 +45,16 @@ function end() {
   markSeen('tour');
   const t = tour;
   tour = null;
+  // Fermée par ses boutons ou Échap : son étape quitte l'historique (« Retour » la fermait déjà).
+  if (t.layer) closeLayer(t.layer);
   window.removeEventListener('resize', t.reflow);
   window.removeEventListener('scroll', t.reflow, true);
   if (motionOK()) t.root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220 }).onfinish = () => t.root.remove();
   else t.root.remove();
-  t.back?.focus?.({ preventScroll: true });
+  // Lancée depuis le menu du compte (refermé entre-temps) : le focus revient sur son bouton.
+  const menu = t.back?.closest?.('.menu');
+  const back = menu ? $(`[data-menu="${menu.id}"]`) : t.back;
+  if (back?.isConnected && back !== document.body) back.focus({ preventScroll: true });
 }
 
 export const tourActive = () => Boolean(tour);
@@ -49,6 +74,12 @@ export function startTour(app) {
   const root = h('div.tour', {}, hole, card);
   app.append(root);
   tour = { root, i: 0, back: document.activeElement };
+  // « Retour » du navigateur ou du téléphone : ferme la visite au lieu de quitter le Hub (core/nav.js).
+  tour.layer = openLayer(() => {
+    if (!tour) return;
+    tour.layer = null; // son étape vient de quitter l'historique
+    end();
+  });
   if (motionOK()) root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260 });
 
   const px = (n) => `${n}px`;
@@ -99,7 +130,7 @@ export function startTour(app) {
     const st = steps[i];
     kick.textContent = i === 0 ? st.k : `${i + 1} sur ${steps.length}`;
     title.textContent = st.t;
-    text.textContent = st.p;
+    text.textContent = textOf(st);
     [...dots.children].forEach((d, k) => d.classList.toggle('is-on', k === i));
     prev.hidden = i === 0;
     next.textContent = st.go || 'Suivant';

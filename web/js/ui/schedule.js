@@ -10,6 +10,7 @@ import { hasMemo } from '../core/memos.js';
 import { hasMenu } from './crous.js';
 import { rendusOn, rendusWeek, onRendus, openRendus } from '../core/rendus.js';
 import * as B from '../core/bde.js';
+import { openLayer, closeLayer } from '../core/nav.js';
 
 // Créneau du Resto U' affiché chaque jour de cours (lundi – vendredi).
 const LUNCH = { startMin: 12 * 60 + 30, endMin: 13 * 60 + 30 };
@@ -59,6 +60,8 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
   let monday = D.mondayOf(D.todayKey());
   let active = 0; // jour affiché en vue jour (0 = lundi)
   let ghost = null;
+  let layer = null; // plein écran : son étape dans l'historique (core/nav.js)
+  let closing = false;
   let renderToken = 0;
 
   // ------------------------------------------------------------ données
@@ -115,6 +118,33 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
 
   // ------------------------------------------------------------- rendu
 
+  /**
+   * Ouvre la fiche d'un cours (ou du repas) et, à sa fermeture, rend le focus au même bloc : une note
+   * écrite, un examen marqué ou des menus reçus redessinent la grille pendant que la fiche est
+   * ouverte, et le navigateur rendait alors le focus à un bouton disparu (le clavier repartait du
+   * haut de la page).
+   */
+  const hitOf = (key) => $$('.ev-hit', tile).find((b) => b.dataset.key === key);
+  function opened(key, open) {
+    open();
+    $('dialog[open]')?.addEventListener(
+      'close',
+      () => {
+        const a = document.activeElement;
+        if (a && a !== document.body && a.isConnected) return;
+        hitOf(key)?.focus({ preventScroll: true });
+      },
+      { once: true },
+    );
+  }
+  /** Redessine la grille sans perdre le focus clavier posé sur un cours (même cours après). */
+  function keepFocus(draw) {
+    const a = document.activeElement;
+    const key = a?.classList.contains('ev-hit') && tile.contains(a) ? a.dataset.key : null;
+    draw();
+    if (key && !a.isConnected) hitOf(key)?.focus({ preventScroll: true });
+  }
+
   function moodleChip(ev) {
     const found = matcher.get(ev);
     if (!found) return null;
@@ -148,7 +178,8 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
       ),
     );
     el.style.setProperty('grid-row', `${rowOf(LUNCH.startMin)} / ${rowOf(LUNCH.endMin)}`);
-    el.prepend(h('button.ev-hit', { type: 'button', attrs: { 'aria-label': `Menu du Resto U’ de Castres, ${D.dayTitle(day)}` }, on: { click: () => onLunch?.(day) } }));
+    const key = `lunch-${day}`;
+    el.prepend(h('button.ev-hit', { type: 'button', data: { key }, attrs: { 'aria-label': `Menu du Resto U’ de Castres, ${D.dayTitle(day)}` }, on: { click: () => opened(key, () => onLunch?.(day)) } }));
     return el;
   }
 
@@ -195,8 +226,9 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     el.prepend(
       h('button.ev-hit', {
         type: 'button',
+        data: { key: ev.uid },
         attrs: { 'aria-label': `Détails : ${ev.title}${exam ? ' (examen)' : signal ? ' (examen signalé par la classe)' : ''}, ${ev.time}, salle ${ev.room || 'inconnue'}${ev.teacher ? `, ${ev.teacher}` : ''}${memo ? ', tu as une note sur ce cours' : ''}` },
-        on: { click: () => onOpen?.(ev) },
+        on: { click: () => opened(ev.uid, () => onOpen?.(ev)) },
       }),
     );
     // En haut à droite : un petit crayon si l'étudiant a écrit une note sur ce cours, puis Moodle.
@@ -251,13 +283,17 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
       shareParts.length ? 'minmax(0, 1fr)' : '',
       lanePs.length ? 'var(--bde-lane)' : '',
     ].filter(Boolean);
-    col.style.setProperty('grid-template-columns', cols.length > 1 ? cols.join(' ') : '');
+    // Deux pistes seules : celles de hub.css (.day-col). Trois cours ou plus en même temps : autant de
+    // pistes (la 3e et la 4e tombaient sinon dans une colonne implicite, larges de 0 px, invisibles).
+    col.style.setProperty('grid-template-columns', cols.length > 1 || n > 2 ? cols.join(' ') : '');
     const crossed = (parts, ev) => parts.some((p) => p.start < ev.endMin && ev.startMin < p.end);
     for (const { ev, lane } of placed) {
       const el = eventEl(ev);
       // Une séance seule sur son créneau prend toute la largeur.
       const overlaps = placed.some((o) => o.ev !== ev && o.ev.startMin < ev.endMin && ev.startMin < o.ev.endMin);
-      if (n > 1 && overlaps) el.style.setProperty('grid-column', String(lane + 1));
+      // Dernière piste, sans événement du BDE à cette heure : elle prend aussi la place du couloir
+      // (resté vide à droite du repas ou du cours, sur téléphone un tiers de la colonne).
+      if (n > 1 && overlaps) el.style.setProperty('grid-column', lane === n - 1 && !crossed(lanePs, ev) && !crossed(shareParts, ev) ? `${lane + 1} / -1` : String(lane + 1));
       // Repas partagé avec le BDE : ses pistes seulement.
       else if (ev.lunch && crossed(shareParts, ev)) el.style.setProperty('grid-column', `1 / ${n + 1}`);
       // Croisé par un événement du BDE dans le couloir : le laisse libre.
@@ -297,7 +333,8 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
       { type: 'button', class: `is-${kind}`, title: `${e.title} · ${B.rangeLabel(e)}`, data: { start: part.start, end: part.end, bde: e.id }, attrs: { 'aria-label': label }, on: { click: () => bde.open(e) } },
       h('span.bde-v', { text: 'BDE', attrs: { 'aria-hidden': 'true' } }),
       h('span.bde-t', {}, h('span.bde-tag', { text: 'BDE', attrs: { 'aria-hidden': 'true' } }), e.title),
-      h('span.bde-m', { text: [clock(e), e.place].filter(Boolean).join(' · ') }),
+      // L'heure à part : un bloc étroit (app.css, @container bde) la garde entière et laisse le lieu à la fiche.
+      h('span.bde-m', {}, h('span.bde-m-h', { text: clock(e) }), e.place ? h('span.bde-m-p', { text: ` · ${e.place}` }) : null),
     );
     el.style.setProperty('grid-row', `${rowOf(part.start)} / ${rowOf(part.end)}`);
     if (kind === 'lane') el.style.setProperty('grid-column', '-2 / -1');
@@ -327,7 +364,9 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     const k = visibleDays();
     const shown = tile.dataset.view === 'week' ? null : k === 3 ? 'in-3' : k === 2 ? 'in-2' : 'is-active';
     const empty = cols.every((c, i) => (shown && !c.classList.contains(shown)) || !eventsOn(D.addDays(monday, i)).length);
-    tile.classList.toggle('is-free', chunks.has(chunkOf(monday)) && empty);
+    // Semaine lue (pas seulement demandée : un bloc en cours de lecture n'a encore aucun cours, et la
+    // tuile restait vide, sans grille ni roue, tout le temps du chargement).
+    tile.classList.toggle('is-free', fetchedAt.has(chunkOf(monday)) && empty);
     // Sans cours, plus de grille : les événements du BDE des jours affichés passent en liste sous la carte.
     const days = cols.map((c, i) => (!shown || c.classList.contains(shown) ? D.addDays(monday, i) : null)).filter(Boolean);
     if (days.includes(D.addDays(monday, 4))) days.push(D.addDays(monday, 5), D.addDays(monday, 6)); // le week-end avec le vendredi
@@ -435,7 +474,13 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
   }
 
   function showStatus(text, retry) {
-    status.replaceChildren(text, retry ? h('button.linklike', { type: 'button', text: 'Réessayer', on: { click: retry } }) : '');
+    // « Réessayer » dit qu'il travaille (le message restait tel quel pendant le nouvel essai).
+    const again = (e) => {
+      e.currentTarget.disabled = true;
+      e.currentTarget.textContent = 'Nouvel essai…';
+      retry();
+    };
+    status.replaceChildren(text, retry ? h('button.linklike', { type: 'button', text: 'Réessayer', on: { click: again } }) : '');
     status.hidden = !text;
   }
 
@@ -455,17 +500,33 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     });
     labels();
 
-    const loaded = chunks.has(chunkOf(monday)) && byDay.size > 0;
-    if (!loaded) tile.classList.add('is-loading');
+    // Semaine pas encore lue (ou en cours de lecture, préchargée) : la roue, sur une grille vide ; ni
+    // les cours ni la carte « Vacances » de la semaine d'avant sous les nouvelles dates.
+    const loaded = fetchedAt.has(chunkOf(monday));
+    if (!loaded) {
+      tile.classList.add('is-loading');
+      cols.forEach((col) => col.replaceChildren());
+      note.hidden = true;
+      renderSync(); // pas de « À jour » d'une autre semaine pendant la lecture
+    }
     try {
       await ensureWeek(monday);
       showStatus('');
     } catch (error) {
       if (token !== renderToken) return;
       tile.classList.remove('is-loading');
-      cols.forEach((col) => col.replaceChildren());
-      showStatus(`ADE ne répond pas (${error.message}). `, () => render());
-      return;
+      renderSync(); // la pastille ne reste pas « Mise à jour… » (elle ignorait alors tout clic)
+      // Actualisation ratée d'une semaine déjà lue : ce qui était affiché reste, avec sa date (la
+      // grille se vidait, alors que les cours lus avant étaient encore là).
+      const at = fetchedAt.get(chunkOf(monday));
+      if (at) showStatus(`ADE ne répond pas pour le moment : emploi du temps lu ${D.ago(at, true)}. `, () => render());
+      else {
+        cols.forEach((col) => col.replaceChildren());
+        note.hidden = true; // pas la carte « Vacances » ou « Pas de cours » d'une autre semaine
+        markFree();
+        showStatus(`Emploi du temps indisponible : ${error.message}. `, () => render());
+        return;
+      }
     }
     if (token !== renderToken) return;
     tile.classList.remove('is-loading');
@@ -473,15 +534,17 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     loadChunk(chunkOf(D.addDays(monday, 7 * CHUNK_WEEKS))).catch(() => {});
     loadChunk(chunkOf(D.addDays(monday, -7))).catch(() => {});
 
-    cols.forEach((col, i) => {
-      col.replaceChildren();
-      const key = D.addDays(monday, i);
-      const events = eventsOn(key);
-      layoutDay(col, events, key);
-      dayBtns[i].classList.toggle('has-ev', events.length > 0); // téléphone : un point sous les jours qui ont cours
-      // Journée sans cours : la carte « Aucun cours », sous la grille.
-      if (!events.length && i === active && weekEvents(monday).length) col.append(dayEmpty(key));
-    });
+    keepFocus(() =>
+      cols.forEach((col, i) => {
+        col.replaceChildren();
+        const key = D.addDays(monday, i);
+        const events = eventsOn(key);
+        layoutDay(col, events, key);
+        dayBtns[i].classList.toggle('has-ev', events.length > 0); // téléphone : un point sous les jours qui ont cours
+        // Journée sans cours : la carte « Aucun cours », sous la grille.
+        if (!events.length && i === active && weekEvents(monday).length) col.append(dayEmpty(key));
+      }),
+    );
     matcher.resolve(weekEvents(monday), () => token === renderToken && refreshChips());
 
     const empty = !weekEvents(monday).some((ev) => D.weekday(ev.day) < 5);
@@ -577,7 +640,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     sync.title = `Emploi du temps lu dans ADE ${D.ago(at, true)} · cliquer pour actualiser`;
     sync.setAttribute('aria-label', sync.title);
   }
-  sync.addEventListener('click', async () => {
+  async function refresh() {
     if (sync.classList.contains('is-busy')) return;
     sync.classList.add('is-busy');
     sync.textContent = 'Mise à jour…';
@@ -586,16 +649,33 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     chunks = new Map([...keep].filter(([i]) => i !== chunkOf(monday)));
     await render();
     onData?.();
-  });
-  setInterval(() => !sync.classList.contains('is-busy') && renderSync(), 30_000);
+  }
+  sync.addEventListener('click', refresh);
+  // Page restée ouverte (onglet gardé toute la journée) : la semaine affichée, lue il y a plus d'une
+  // heure, est relue d'elle-même quand l'onglet est en vue (elle restait « il y a 4 h », un
+  // changement de salle passait inaperçu). Au plus un essai toutes les 5 minutes si ADE ne répond pas.
+  let autoAt = 0;
+  function refreshIfOld() {
+    const at = fetchedAt.get(chunkOf(monday));
+    if (!promo || !at || document.hidden || Date.now() - at < 60 * 60_000 || Date.now() - autoAt < 5 * 60_000) return;
+    autoAt = Date.now();
+    refresh();
+  }
+  setInterval(() => {
+    if (!sync.classList.contains('is-busy')) renderSync();
+    refreshIfOld();
+  }, 30_000);
+  document.addEventListener('visibilitychange', refreshIfOld);
 
   function refreshChips() {
-    for (const el of $$('.ev', tile)) el.remove();
-    cols.forEach((col, i) => {
-      const key = D.addDays(monday, i);
-      const empty = $('.day-empty', col);
-      layoutDay(col, eventsOn(key), key);
-      if (empty) col.append(empty);
+    keepFocus(() => {
+      for (const el of $$('.ev', tile)) el.remove();
+      cols.forEach((col, i) => {
+        const key = D.addDays(monday, i);
+        const empty = $('.day-empty', col);
+        layoutDay(col, eventsOn(key), key);
+        if (empty) col.append(empty);
+      });
     });
     tick();
   }
@@ -607,7 +687,10 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     const { key, minutes } = D.paris(now);
     const col = cols.findIndex((_, i) => D.addDays(monday, i) === key);
     const visible = col >= 0 && minutes >= GRID_START && minutes < GRID_END;
-    nowline.hidden = nowTag.hidden = !visible;
+    nowline.hidden = !visible;
+    // L'heure, dans la marge, seulement si la colonne d'aujourd'hui est à l'écran : en vue jour sur un
+    // autre jour, « 13:32 » flottait seul à côté d'une journée qui n'est pas aujourd'hui.
+    nowTag.hidden = !visible || !cols[col].getClientRects().length;
     if (visible) {
       if (nowline.parentElement !== cols[col]) cols[col].append(nowline);
       const slot = minutes - (minutes % 5);
@@ -660,6 +743,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     if (animate) restartClass(cal, 'cal-anim');
     labels();
     if (v === 'day') render();
+    else tick();
   }
 
   function setWeek(mon, dir) {
@@ -684,6 +768,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     $$('.day-empty', tile).forEach((e) => e.remove());
     const key = D.addDays(monday, active);
     if (!eventsOn(key).length && weekEvents(monday).length && chunks.has(chunkOf(monday))) cols[active].append(dayEmpty(key));
+    tick(); // l'heure de la marge suit le jour affiché
   }
 
   /** Flèches : une semaine en vue semaine ; en vue jour, autant de jours qu'il y en a d'affichés. */
@@ -740,6 +825,11 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     app.classList.add('has-expanded');
     others().forEach((t) => (t.inert = true));
     lockScroll(true);
+    // « Retour » (navigateur, bouton d'une tablette Android) quitte le plein écran, pas le Hub.
+    layer = openLayer(() => {
+      layer = null;
+      collapse();
+    });
     setView(fitView(), false); // plein écran : la semaine, s'il y a la place
     expandBtn.setAttribute('aria-pressed', 'true');
     expandBtn.setAttribute('aria-label', 'Quitter le plein écran');
@@ -752,8 +842,15 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
   }
 
   function collapse() {
-    if (!tile.classList.contains('is-expanded')) return;
+    if (!tile.classList.contains('is-expanded') || closing) return; // double clic sur « Fermer » : une fois
+    closing = true;
+    if (layer) {
+      const id = layer;
+      layer = null;
+      closeLayer(id); // fermé par son bouton ou Échap : son étape quitte l'historique
+    }
     const finish = () => {
+      closing = false;
       tile.classList.remove('is-expanded');
       ghost?.remove();
       ghost = null;
@@ -806,6 +903,7 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     if (Math.abs(e.contentRect.width - lastWidth) < 1) return;
     lastWidth = e.contentRect.width;
     markFree();
+    tick();
   }).observe(tile);
   dayBtns.forEach((b, i) =>
     b.addEventListener('click', () => {

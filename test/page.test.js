@@ -286,3 +286,27 @@ test('redirection : un corps (mot de passe, message) ne suit jamais vers un autr
   // 302 après un POST : le navigateur repart en GET, sans corps : permis.
   assert.equal((await http('https://auth.univ-jfc.fr/ok', { method: 'POST', body: 'x' })).status, 200);
 });
+
+test('restes de l’audit : toasts au-dessus des fenêtres, clic pendant la fermeture, visionneuse, administration', async () => {
+  const src = (p) => readFile(new URL(`../web/${p}`, import.meta.url), 'utf8');
+  // Toasts : couche du dessus (popover « manual ») quand le navigateur la connaît, sinon comme avant.
+  const dom = await src('js/core/dom.js');
+  assert.match(dom, /if \(typeof el\.showPopover !== 'function'\) return;/, 'Safari avant 17 : sans popover');
+  assert.match(dom, /el\.popover = 'manual'/);
+  assert.match(await src('assets/app.css'), /\.toast\[popover\] \{ top: auto; border: 0; overflow: visible; \}/, 'pas en haut de l’écran ni encadré');
+  // Fiche seule : elle quitte la couche modale dès sa fermeture (un clic pendant l'animation atteint la page).
+  const layout = await src('js/ui/layout.js');
+  assert.match(layout, /if \(!\$\$\('dialog\[open\]'\)\.some\(\(d\) => d !== dialog\)\) \{[\s\S]{0,120}dialog\.close\(\);[\s\S]{0,200}dialog\.inert = true;/);
+  assert.match(layout, /if \(mine !== turn\) return; \/\/ rouverte pendant sa sortie/);
+  // Fichier qui ne s'ouvre que sur Moodle : le lien, et pas de « Télécharger » qui ne fait rien.
+  assert.match(await src('js/portals/moodle-course.js'), /\{ link: \{ href: page, text: 'Ouvrir sur Moodle' \} \}/);
+  const att = await src('js/ui/attachments.js');
+  assert.match(att, /dl\.hidden = true; \/\/ rien à télécharger/);
+  assert.match(att, /if \(err\?\.link\) elsewhere\(name, err\);/);
+  // Administration : notes, ambiances et comptes du BDE comptent parmi les saisies à ne pas perdre.
+  const admin = await src('js/admin.js');
+  assert.match(admin, /const unsaved = \(\) => [^;]*gradesAdmin\.dirty\(\)[^;]*ambDirty[^;]*bdeAdmin\.dirty\(\);/);
+  assert.match(admin, /onLeave: \(\) => lostSession\(\)/, 'Carrière : bandeau si des retouches attendent');
+  assert.match(admin, /if \(!fresh \|\| classesDirty \|\| saves !== classesSaves\) return;/, 'relecture périmée ignorée');
+  assert.match(await src('js/admin-bde.js'), /onLost\(body !== undefined\);/);
+});

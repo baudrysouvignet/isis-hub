@@ -1,6 +1,6 @@
 // En-tête, menus, grille bento (tuiles affichées ou masquées), barre d'onglets mobile, fiches modales.
 
-import { $, $$, h, icon, restartClass, motionOK, EASE } from '../core/dom.js';
+import { $, $$, h, icon, restartClass, motionOK, EASE, toast } from '../core/dom.js';
 import { prefs } from '../core/store.js';
 import { openLayer, closeLayer } from '../core/nav.js';
 import { subscriptionUrl } from '../portals/ade.js';
@@ -21,6 +21,10 @@ export function closeMenus(except) {
 }
 export const anyMenuOpen = () => menuButtons().some((b) => b.getAttribute('aria-expanded') === 'true');
 
+// Entrées affichées seulement : « Accéder à l'administration » ou « Espace BDE » cachés (hidden)
+// prenaient le focus à l'ouverture et dans les flèches, qui restaient alors sans effet.
+const shownIn = (m, sel) => $$(sel, m).filter((x) => x.getClientRects().length > 0);
+
 export function setupMenus() {
   for (const b of menuButtons()) {
     const m = document.getElementById(b.dataset.menu);
@@ -30,10 +34,10 @@ export function setupMenus() {
       closeMenus(b);
       m.hidden = !open;
       b.setAttribute('aria-expanded', String(open));
-      if (open) $('[role^="menuitem"], input', m)?.focus();
+      if (open) shownIn(m, '[role^="menuitem"], input')[0]?.focus();
     });
     m.addEventListener('keydown', (e) => {
-      const items = $$('[role^="menuitem"]', m);
+      const items = shownIn(m, '[role^="menuitem"]');
       const i = items.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' && items.length) {
         e.preventDefault();
@@ -134,6 +138,9 @@ export function setupBento() {
       $$('[data-show-link]').forEach((c) => (c.checked = !view.hiddenLinks.includes(c.dataset.showLink)));
       const dock = { '#edt': 'edt', '#mails': 'mail', '#notes': 'notes', '#moodle': 'moodle' };
       $$('.dock a').forEach((a) => (a.hidden = Boolean(view.hidden[dock[a.getAttribute('href')]])));
+      // Aucun onglet (seuls Rendus ou Raccourcis affichés) : pas de barre vide en bas de l'écran.
+      const bar = $('.dock');
+      if (bar) bar.hidden = $$('.dock a').every((a) => a.hidden);
     };
     if (animate) flip(run);
     else run();
@@ -148,6 +155,7 @@ export function setupBento() {
       if (tiles().every((t) => view.hidden[t.dataset.tile] || t.hasAttribute('data-off'))) {
         view.hidden[c.dataset.showTile] = false; // au moins une tuile reste visible
         c.checked = true;
+        toast('Au moins une tuile reste affichée.'); // sinon l'interrupteur revenait sans rien dire
         return;
       }
       prefs.set('view', view);
@@ -246,8 +254,17 @@ export function modal(dialog, { onOpen, onClose } = {}) {
     layer = null;
     closeLayer(id);
   };
+  let turn = 0; // ouverture ou fermeture la plus récente : une fermeture rattrapée par open() ne finit pas
+  // Fiche qui sort sans être modale (voir close) : ses styles de sortie.
+  const LEAVING = ['display', 'z-index', 'pointer-events'];
+  const settle = () => {
+    LEAVING.forEach((p) => dialog.style.removeProperty(p));
+    dialog.inert = false;
+  };
   const open = () => {
     if (dialog.open) return;
+    turn++;
+    settle();
     closeMenus();
     dialog.showModal();
     syncModalLock();
@@ -261,18 +278,35 @@ export function modal(dialog, { onOpen, onClose } = {}) {
   };
   const close = () => {
     if (!dialog.open) return;
+    const mine = ++turn;
     leaveLayer();
     dialog.classList.remove('is-entering');
+    // Seule fiche ouverte : elle quitte la couche modale tout de suite et reste dessinée le temps de
+    // sortir, inerte et transparente aux clics. Un clic fait pendant l'animation (≈ 0,3 s) était
+    // absorbé par le fond ; il atteint maintenant la page, et le focus y revient aussitôt. Par-dessus
+    // une autre fiche, elle sort en restant modale (sinon celle d'en dessous la cacherait).
+    if (!$$('dialog[open]').some((d) => d !== dialog)) {
+      const { display } = getComputedStyle(dialog);
+      dialog.close();
+      dialog.style.setProperty('display', display);
+      dialog.style.setProperty('z-index', '2147483000');
+      dialog.style.setProperty('pointer-events', 'none');
+      dialog.inert = true;
+    }
     dialog.classList.add('is-leaving');
     let done = false;
     const end = () => {
       if (done) return;
       done = true;
+      dialog.removeEventListener('animationend', onEnd);
+      if (mine !== turn) return; // rouverte pendant sa sortie
       dialog.classList.remove('is-leaving');
-      dialog.close();
+      settle();
+      if (dialog.open) dialog.close();
       onClose?.();
     };
-    dialog.addEventListener('animationend', end, { once: true });
+    const onEnd = (e) => e.target === dialog && end(); // pas la fin d'une animation de son contenu
+    dialog.addEventListener('animationend', onEnd);
     setTimeout(end, 420);
   };
   dialog.addEventListener('cancel', (e) => {

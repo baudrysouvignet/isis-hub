@@ -26,8 +26,68 @@ if (window.top !== window.self) throw new Error('Refus d’affichage dans un cad
 
 const app = $('.app');
 
-/** Session absente ou expirée : la page d'administration n'existe plus, retour à l'accueil. */
-const leave = () => location.assign('./#admin');
+// Retour d'une nouvelle connexion (session expirée, voir leave) : la rubrique où l'on était.
+try {
+  const back = sessionStorage.getItem('adm-back');
+  sessionStorage.removeItem('adm-back');
+  if (back && !location.hash) history.replaceState(null, '', back);
+} catch {
+  // stockage de session indisponible : vue d'ensemble
+}
+
+let leaving = false;
+/**
+ * Session absente ou expirée : la page d'administration n'existe plus, retour à l'accueil, qui en
+ * rouvre une par le CAS et revient ici, à la même rubrique.
+ */
+const leave = () => {
+  leaving = true;
+  try {
+    sessionStorage.setItem('adm-back', location.hash);
+  } catch {
+    // tant pis : retour à la vue d'ensemble
+  }
+  location.assign('./#admin');
+};
+
+/**
+ * Session terminée alors que des modifications attendent (ou qu'un envoi vient d'échouer) : pas de
+ * départ, qui les perdrait. Un bandeau le dit et rouvre la session dans un autre onglet (le cookie
+ * vaut pour tous) ; au retour sur cet onglet, il disparaît dès que la session est rouverte.
+ */
+let lostBar = null;
+function sessionLost() {
+  if (lostBar) return;
+  lostBar = h(
+    'div.adm-lost',
+    { role: 'alert' },
+    icon('lock', 'ic ic--sm'),
+    h('p', {}, h('b', { text: 'Session d’administration terminée.' }), ' Rien n’a été enregistré depuis, mais tes modifications sont encore là. Rouvre la session dans un autre onglet, puis reviens ici pour enregistrer de nouveau.'),
+    h('a.btn.btn--primary.btn--sm', { href: './#admin', target: '_blank', rel: 'noopener', text: 'Rouvrir la session' }),
+  );
+  $('.adx-main').prepend(lostBar); // collé sous l'en-tête (admin.css) : visible sans faire défiler
+}
+async function checkBack() {
+  if (!lostBar || document.visibilityState !== 'visible') return;
+  const ok = await fetch('api/admin/me', { headers: { 'X-Hub-Admin': '1' }, credentials: 'same-origin', cache: 'no-store' })
+    .then((r) => r.ok)
+    .catch(() => false);
+  if (!ok || !lostBar) return;
+  lostBar.remove();
+  lostBar = null;
+  toast('Session rouverte : tu peux enregistrer de nouveau.', 'check');
+}
+document.addEventListener('visibilitychange', checkBack);
+addEventListener('focus', checkBack);
+
+let ambDirty = false; // ambiance réglée mais pas enregistrée (remis à zéro par renderAmbiances)
+/**
+ * Modifications pas encore enregistrées (répartition, raccourcis, réponses aux retours, retouches de
+ * Carrière, maquette de notes, ambiances, compte du BDE en cours d'ajout).
+ */
+const unsaved = () => classesDirty || linksDirty() || feedback.dirty() || career.dirty() || gradesAdmin.dirty() || ambDirty || bdeAdmin.dirty();
+/** Session perdue : départ vers la reconnexion, ou bandeau si un envoi vient d'échouer ou que des saisies attendent. */
+const lostSession = (sending = false) => (sending || unsaved() ? sessionLost() : leave());
 
 async function api(path, body) {
   const res = await fetch(`api/admin/${path}`, {
@@ -36,15 +96,29 @@ async function api(path, body) {
     body: body === undefined ? undefined : JSON.stringify(body),
     credentials: 'same-origin',
     cache: 'no-store',
+  }).catch(() => {
+    // Hors ligne, serveur arrêté : « Failed to fetch » ne disait rien.
+    throw new Error(body === undefined ? 'serveur injoignable (hors ligne ?)' : 'serveur injoignable (hors ligne ?), rien n’a été enregistré');
   });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 || res.status === 404) {
-    leave();
-    throw new Error('session terminée');
+  // 401 : session absente ou expirée ; 404 « inconnu » : administration coupée. Un autre 404
+  // (« proposition introuvable », supprimée dans un autre onglet) est une erreur ordinaire.
+  if (res.status === 401 || (res.status === 404 && (!data.error || data.error === 'inconnu'))) {
+    if (body === undefined && !unsaved()) leave();
+    else sessionLost();
+    throw Object.assign(new Error('session d’administration terminée'), { status: res.status });
   }
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
   return data;
 }
+
+// Quitter la page (lien, rechargement, onglet fermé) avec des modifications pas enregistrées : le
+// navigateur demande confirmation. Pas pendant le retour automatique vers la connexion.
+addEventListener('beforeunload', (e) => {
+  if (leaving || !unsaved()) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
 
 // ------------------------------------------------------------ cadre : rubriques
 
@@ -77,7 +151,8 @@ const RUBRIQUES = [
   { id: 'carriere', name: 'Carrière', short: 'Carrière', icon: 'career' },
 ];
 // Anciennes adresses (onglets jusqu'à la 3.0) : la rubrique qui les contient désormais.
-const OLD = { feedback: ['retours'], stats: ['vue'], stages: ['carriere'], links: ['hub', 'links'], ambiance: ['hub', 'amb'], classes: ['hub', 'tt'], grades: ['hub', 'gr'] };
+// « #salaires » (lien « à traiter ») : Carrière, onglet du simulateur.
+const OLD = { feedback: ['retours'], stats: ['vue'], stages: ['carriere'], salaires: ['carriere', 'salaires'], links: ['hub', 'links'], ambiance: ['hub', 'amb'], classes: ['hub', 'tt'], grades: ['hub', 'gr'] };
 
 const badges = {};
 for (const nav of $$('[data-adm-nav]'))
@@ -97,6 +172,7 @@ function setBadge(id, n) {
 }
 
 const shown = new Set();
+let pendingAcc = null; // module demandé par l'adresse (#classes…), montré une fois la page chargée
 function go(first = false) {
   let id = location.hash.slice(1);
   let acc = null;
@@ -112,13 +188,15 @@ function go(first = false) {
     if (!p.hidden) page = p;
   }
   document.title = `${RUBRIQUES.find((r) => r.id === id).name} · Admin ISIS Hub`;
-  onShow(id, !shown.has(id));
+  onShow(id, !shown.has(id), acc);
   shown.add(id);
   if (acc) {
     const d = $(`[data-acc="${acc}"]`);
     if (d) {
       d.open = true;
-      setTimeout(() => d.scrollIntoView({ block: 'start', behavior: motionOK() ? 'smooth' : 'auto' }), 50);
+      // À l'ouverture de la page, après le chargement (le contenu au-dessus change encore de hauteur).
+      if (first) pendingAcc = d;
+      else setTimeout(() => d.scrollIntoView({ block: 'start', behavior: motionOK() ? 'smooth' : 'auto' }), 50);
     }
   }
   if (first) return;
@@ -129,12 +207,18 @@ function go(first = false) {
 }
 addEventListener('hashchange', () => go());
 
-function onShow(id, firstTime) {
+function onShow(id, firstTime, acc) {
   if (id === 'vue' && !firstTime) overview.load();
-  if (id === 'carriere') career.show();
+  if (id === 'retours' && !firstTime) feedback.refresh(); // un autre onglet a pu répondre ou supprimer
+  if (id === 'carriere') career.show(acc);
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !lostBar && location.hash === '#retours') feedback.refresh();
+});
 
 $('[data-adm-logout]').addEventListener('click', async () => {
+  if (unsaved() && !confirm('Des modifications ne sont pas enregistrées. Te déconnecter quand même ?')) return;
+  leaving = true;
   await api('logout', {}).catch(() => {});
   location.assign('./');
 });
@@ -148,7 +232,7 @@ function syncTodo() {
   overview.setTodo([
     { n: todo.retours, title: `${todo.retours} ${todo.retours > 1 ? 'retours nouveaux' : 'retour nouveau'}`, sub: 'Lire et répondre', href: '#retours', icon: 'inbox' },
     { n: todo.stages, title: `${todo.stages} ${todo.stages > 1 ? 'fiches de stage incomplètes' : 'fiche de stage incomplète'}`, sub: 'Compléter', href: '#carriere', icon: 'briefcase' },
-    { n: todo.salaires, title: `${todo.salaires} ${todo.salaires > 1 ? 'éléments' : 'élément'} du sondage à vérifier`, sub: 'Réponses imprécises, conseils à relire', href: '#carriere', icon: 'chart' },
+    { n: todo.salaires, title: `${todo.salaires} ${todo.salaires > 1 ? 'éléments' : 'élément'} du sondage à vérifier`, sub: 'Totaux sous le fixe, conseils à relire', href: '#salaires', icon: 'chart' },
   ]);
 }
 
@@ -166,7 +250,7 @@ const feedback = setupFeedback({
 });
 const career = setupCareer({
   root: $('[data-career]'),
-  onLeave: leave,
+  onLeave: () => lostSession(), // (retouches en cours : bandeau, rien n'est perdu)
   onCounts: (_, c) => {
     todo.stages = c.stages;
     todo.salaires = c.salaires;
@@ -183,6 +267,12 @@ const MODES = {
   fie5: 'Parcours (codes de la maquette)',
 };
 let classes = null; // répartition en vigueur (api/classes)
+let classesDirty = false; // le formulaire a changé depuis son dernier affichage
+// Codes ADE tout juste enregistrés : le serveur lit leur emploi du temps en arrière-plan, leurs dates
+// arrivent quelques secondes après (relues par refreshAutoDates).
+let pendingRes = new Set();
+const allResources = (d) => new Set(Object.values(d?.classes ?? {}).flatMap((c) => [...(c.resources ?? []), ...(c.semesters ?? []).flatMap((s) => s.resources ?? [])]));
+const chev = (select) => h('div.select-wrap', {}, select, icon('chevDown', 'ic ic--sm select-chev'));
 const lines = (text) => text.split(/[\n,;]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
 const input = (value, attrs = {}) => h('input.input', { type: 'text', value: value ?? '', attrs });
 const field = (label, control, hint) => h('label.adm-field', {}, h('span.label', { text: label }), control, hint ? h('small', { text: hint }) : '');
@@ -252,27 +342,47 @@ const frDay = (iso) => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('f
  */
 function semesterRow(s = {}, pos = 0) {
   const detected = s.auto ? { start: s.start ?? '', end: s.end ?? '' } : null;
+  const savedRes = (s.resources ?? []).join(', ');
+  const pending = Boolean(s.auto) && (s.resources ?? []).some((r) => pendingRes.has(r));
+  const resIn = input(savedRes, { 'data-sem-res': '', placeholder: 'Code ADE, en chiffres', inputmode: 'numeric' });
   const startIn = h('input.input', { type: 'date', value: s.start ?? '', data: { semStart: '' } });
   const endIn = h('input.input', { type: 'date', value: s.end ?? '', data: { semEnd: '' } });
   const autoBox = h('input', { type: 'checkbox', checked: Boolean(s.auto) || (!s.start && !s.end), data: { semAuto: '' } });
   const autoLabel = h('label.check.adm-sem-auto', {}, autoBox, h('span.check-box', { attrs: { 'aria-hidden': 'true' } }), h('span.check-text', { text: 'Dates automatiques, d’après l’emploi du temps' }));
   const autoNote = h('p.hint.adm-sem-note', { attrs: { 'aria-live': 'polite' } });
+  // Ce que disent les dates grisées : lues dans les cours de CE code, ou seulement déduites (pas de
+  // code, ou un code sans cours : stage), ou pas encore lues (code tout juste enregistré).
+  const autoText = () => {
+    const code = resIn.value.trim();
+    if (code !== savedRes) return code ? 'Nouveau code : ses dates seront lues dans ADE à l’enregistrement.' : pos ? 'Sans code d’emploi du temps : à l’enregistrement, ce semestre suivra le précédent jusqu’à la fin de l’année.' : 'Sans code d’emploi du temps, pas de dates : donne le code ADE de ce semestre.';
+    if (pending) return 'Code tout juste enregistré : lecture de son emploi du temps dans ADE…';
+    const range = detected?.start ? `du ${frDay(detected.start)} au ${frDay(detected.end)}` : '';
+    if (!code) {
+      if (range) return `Sans code d’emploi du temps : ${range}, à la suite du semestre précédent jusqu’à la fin de l’année. Donne son code ADE pour des dates exactes.`;
+      return pos ? 'Sans code d’emploi du temps : à l’enregistrement, ce semestre suivra le précédent jusqu’à la fin de l’année.' : 'Sans code d’emploi du temps, pas de dates : donne le code ADE de ce semestre.';
+    }
+    if (range && detected.end === classes?.season?.last) return `Lues dans ADE : ${range}. Aucun cours pour ce code (stage ?) : il suit le semestre précédent jusqu’à la fin de l’année. Elles suivent ADE toutes seules.`;
+    if (range) return `Lues dans ADE : ${range} (premier et dernier jour de cours de ce code, limite entre les deux semestres là où leurs cours se séparent). Elles suivent ADE toutes seules.`;
+    if (detected) return 'Pas de dates lues pour ce code : pas encore de cours dans ADE (emploi du temps pas encore publié, ADE injoignable), ou des cours mêlés à ceux de l’autre semestre (vérifie le code). Elles viendront toutes seules dès que ses cours seront lisibles.';
+    return 'Les dates viendront de l’emploi du temps une fois enregistré.';
+  };
+  let typed = null; // dates saisies, rendues si l'on décoche de nouveau
   const paintAuto = () => {
     const on = autoBox.checked;
+    if (on && !startIn.disabled) typed = { start: startIn.value, end: endIn.value };
     startIn.disabled = endIn.disabled = on;
-    if (on && detected) {
-      startIn.value = detected.start;
-      endIn.value = detected.end;
+    if (on) {
+      // Grisées : celles d'ADE, ou rien (jamais des dates saisies qui ne serviront pas).
+      startIn.value = detected?.start ?? '';
+      endIn.value = detected?.end ?? '';
+    } else if (typed) {
+      startIn.value = typed.start;
+      endIn.value = typed.end;
     }
-    autoNote.textContent = !on
-      ? 'Dates saisies : elles remplacent celles de l’emploi du temps.'
-      : detected?.start
-        ? `Lues dans ADE : du ${frDay(detected.start)} au ${frDay(detected.end)} (premier et dernier jour de cours de ce code, limite entre les deux semestres là où leurs cours se séparent). Elles suivent ADE toutes seules.`
-        : detected
-          ? 'Pas encore de cours lus dans l’emploi du temps pour ce code : les dates viendront dès qu’ADE en aura (stage, emploi du temps pas encore publié).'
-          : 'Les dates viendront de l’emploi du temps une fois enregistré.';
+    autoNote.textContent = on ? autoText() : 'Dates saisies : elles remplacent celles de l’emploi du temps. Donne son début et sa fin.';
   };
   autoBox.addEventListener('change', paintAuto);
+  resIn.addEventListener('input', paintAuto);
   const num = h('input.input', { type: 'text', value: s.n ? `S${s.n}` : '', data: { semN: '' }, attrs: { placeholder: pos ? 'S8' : 'S7', maxlength: '3', 'aria-label': 'Numéro du semestre' } });
   const title = h('b.adm-sem-t');
   const paint = () => {
@@ -285,7 +395,7 @@ function semesterRow(s = {}, pos = 0) {
     'div.adm-sem',
     { data: { semPos: String(pos) } },
     h('div.adm-sem-head', {}, title, h('label.adm-sem-n', {}, h('span.label', { text: 'Numéro' }), num)),
-    field('Code de l’emploi du temps', input((s.resources ?? []).join(', '), { 'data-sem-res': '', placeholder: 'Code ADE, en chiffres', inputmode: 'numeric' }), 'La ressource ADE de ce semestre.'),
+    field('Code de l’emploi du temps', resIn, 'La ressource ADE de ce semestre.'),
     autoLabel,
     h('div.adm-grid2', {}, field('Début', startIn), field('Fin (comprise)', endIn)),
     autoNote,
@@ -392,16 +502,28 @@ function classCard(key, c) {
       field('Classe', keyInput, 'Lettres puis chiffre, ex. FIE4.'),
       field('Description', input(c.label, { 'data-label': '', placeholder: '4e année · cycle ingénieur', maxlength: '60' })),
     ),
-    field('Répartition', mode),
+    field('Répartition', chev(mode)),
     modeBox,
     semesters,
-    h('button.btn.btn--sm.btn--ghost', { type: 'button', text: `Retirer ${key || 'cette classe'}`, on: { click: () => confirm(`Retirer la classe ${key} ?`) && card.remove() } }),
+    h('button.btn.btn--sm.btn--ghost', {
+      type: 'button',
+      text: `Retirer ${key || 'cette classe'}`,
+      on: {
+        click: () => {
+          if (!confirm(key ? `Retirer la classe ${key} ? Elle disparaît à l’enregistrement de la répartition.` : 'Retirer cette nouvelle classe ?')) return;
+          card.remove();
+          classesDirty = true;
+        },
+      },
+    }),
   );
   showMode();
   return card;
 }
 
 function renderClasses() {
+  // Les classes ouvertes le restent (après « Enregistrer » ou « Annuler les modifications »).
+  const open = new Set($$('.adm-class[open]').map((c) => $('[data-key]', c)?.value.trim().toUpperCase() || c.dataset.classKey));
   $('[data-adm-season]').replaceChildren(
     h(
       'div.adm-grid3',
@@ -411,7 +533,14 @@ function renderClasses() {
       field('Fin de l’année', input(classes.season?.last, { 'data-last': '', placeholder: 'AAAA-MM-JJ' })),
     ),
   );
-  $('[data-adm-classes]').replaceChildren(...Object.entries(classes.classes).map(([k, c]) => classCard(k, c)));
+  $('[data-adm-classes]').replaceChildren(
+    ...Object.entries(classes.classes).map(([k, c]) => {
+      const card = classCard(k, c);
+      card.open = open.has(k);
+      return card;
+    }),
+  );
+  classesDirty = false;
   const n = Object.keys(classes.classes).length;
   $('[data-acc-sub="tt"]').textContent = `${n} ${n > 1 ? 'classes' : 'classe'} · deux semestres par année, leurs codes d’emploi du temps et leurs règles`;
 }
@@ -492,11 +621,11 @@ function readClasses() {
         c.semesters.push({ n: s.n, start: '', end: '', auto: true, ...(s.res.length && { resources: s.res }), ...(s.stage && { stage: true }), ...own });
         continue;
       }
-      if (!s.start && !s.end) {
-        if (own.common || own.tracks) throw new Error(`${key}, S${s.n || '?'} : ses propres règles (repère, codes des parcours) valent entre ses dates : donne son début et sa fin, ou coche « Dates automatiques »`);
-        continue; // pas encore de dates : son code sert toute l'année
-      }
+      // Dates automatiques décochées sans dates : le semestre ne serait pas enregistré (son code
+      // servirait toute l'année) et reviendrait coché au prochain affichage, sans dates nulle part.
+      if (!s.start && !s.end) throw new Error(`${key}, S${s.n || '?'} : donne son début et sa fin, ou coche « Dates automatiques »`);
       if (!Number.isInteger(s.n) || !s.n || !s.start || !s.end) throw new Error(`${key} : un semestre sans numéro (S8) ou sans ses deux dates`);
+      if (s.start > s.end) throw new Error(`${key}, S${s.n} : sa fin (${frDay(s.end)}) est avant son début (${frDay(s.start)})`);
       c.semesters.push({ n: s.n, start: s.start, end: s.end, ...(s.res.length && { resources: s.res }), ...(s.stage && { stage: true }), ...own });
     }
     c.semesters.sort((a, b) => a.n - b.n);
@@ -506,19 +635,55 @@ function readClasses() {
   return out;
 }
 
-$('[data-adm-classes-save]').addEventListener('click', async () => {
+/**
+ * Codes ADE tout juste enregistrés : le serveur lit leur emploi du temps en arrière-plan. Leurs dates
+ * sont relues quelques secondes plus tard, tant que le formulaire n'a pas changé entre-temps.
+ */
+let autoTimer;
+let classesSaves = 0; // enregistrements de la répartition : une relecture partie avant l'un d'eux est périmée
+function refreshAutoDates(tries = 3) {
+  clearTimeout(autoTimer);
+  if (!pendingRes.size) return;
+  autoTimer = setTimeout(async () => {
+    if (classesDirty) return; // ne pas écraser ce qui est en cours de saisie
+    const saves = classesSaves;
+    const fresh = await fetch('api/classes', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null);
+    // Enregistrement fait pendant la relecture : sa réponse, plus récente, reste affichée (la
+    // relecture revenue après lui réaffichait l'ancien état).
+    if (!fresh || classesDirty || saves !== classesSaves) return;
+    const sig = (d) => JSON.stringify(Object.entries(d.classes).map(([k, c]) => [k, (c.semesters ?? []).map((s) => [s.n, s.start, s.end])]));
+    const changed = sig(fresh) !== sig(classes);
+    if (changed || tries <= 1) {
+      pendingRes = new Set();
+      classes = fresh;
+      renderClasses();
+    } else refreshAutoDates(tries - 1);
+  }, 3500);
+}
+
+$('[data-adm-classes-save]').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
   let data;
   try {
     data = readClasses();
   } catch (err) {
     return toast(`À corriger : ${err.message}`, 'alert');
   }
+  const before = allResources(classes);
+  btn.disabled = true;
+  classesSaves++;
   try {
     classes = await api('classes', data);
+    pendingRes = new Set([...allResources(classes)].filter((r) => !before.has(r)));
     renderClasses();
+    refreshAutoDates();
     toast('Répartition enregistrée : elle s’applique dès maintenant aux emplois du temps', 'check');
   } catch (err) {
     toast(`Refusée : ${err.message}`, 'alert');
+  } finally {
+    btn.disabled = false;
   }
 });
 $('[data-adm-classes-reset]').addEventListener('click', () => renderClasses());
@@ -526,20 +691,38 @@ $('[data-adm-class-add]').addEventListener('click', () => {
   const card = classCard('', { label: '', resources: [], filter: 'all' });
   card.open = true;
   $('[data-adm-classes]').append(card);
+  classesDirty = true;
   $('[data-key]', card).focus();
 });
+// Toute saisie dans la répartition (année, classes, semestres) : pas encore enregistrée.
+for (const ev of ['input', 'change']) $('[data-acc="tt"] .adm-acc-b').addEventListener(ev, () => (classesDirty = true));
 
 // ------------------------------------------------------------ contenu du Hub : raccourcis
 
 let content = { links: [] };
 let links = [];
+const linkOut = (list) => list.map((l) => ({ title: (l.title ?? '').trim(), subtitle: (l.subtitle ?? '').trim(), url: (l.url ?? '').trim() }));
+/** Raccourcis changés (ajoutés, retirés, déplacés, modifiés) et pas encore enregistrés. */
+const linksDirty = () => JSON.stringify(linkOut(links)) !== JSON.stringify(linkOut(content.links ?? []));
 
 function renderLinks() {
   const box = $('[data-adm-links]');
   box.replaceChildren(
     ...links.map((l, i) => {
       const f = (name, placeholder, max) =>
-        h('input.input', { type: name === 'url' ? 'url' : 'text', placeholder, value: l[name] ?? '', attrs: { maxlength: String(max), 'aria-label': `${placeholder}, raccourci ${i + 1}` }, on: { input: (e) => (l[name] = e.target.value) } });
+        h('input.input', {
+          type: name === 'url' ? 'url' : 'text',
+          placeholder,
+          value: l[name] ?? '',
+          data: { linkField: name },
+          attrs: { maxlength: String(max), 'aria-label': `${placeholder}, raccourci ${i + 1}` },
+          on: {
+            input: (e) => {
+              l[name] = e.target.value;
+              e.target.removeAttribute('aria-invalid');
+            },
+          },
+        });
       const mv = (d) => {
         const j = i + d;
         if (j < 0 || j >= links.length) return;
@@ -573,8 +756,19 @@ $('[data-adm-link-add]').addEventListener('click', () => {
   renderLinks();
   $$('.adm-link').at(-1)?.querySelector('input')?.focus();
 });
-$('[data-adm-links-save]').addEventListener('click', async () => {
-  const out = links.map((l) => ({ title: (l.title ?? '').trim(), subtitle: (l.subtitle ?? '').trim(), url: (l.url ?? '').trim() }));
+$('[data-adm-links-save]').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  const out = linkOut(links);
+  // Les mêmes règles que le serveur (content.go, SetLinks), dites sur le champ à corriger.
+  const bad = out.findIndex((l) => !l.title || !/^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/i.test(l.url));
+  if (bad >= 0) {
+    const name = out[bad].title ? 'url' : 'title';
+    const field = $$('.adm-link')[bad]?.querySelector(`[data-link-field="${name}"]`);
+    field?.setAttribute('aria-invalid', 'true');
+    field?.focus();
+    return toast(`Raccourci ${bad + 1} : ${name === 'title' ? 'donne-lui un titre' : 'son adresse doit commencer par https:// (ex. https://www.izly.fr/)'}.`, 'alert');
+  }
+  btn.disabled = true;
   try {
     content = await api('links', { links: out });
     links = (content.links ?? []).map((l) => ({ ...l }));
@@ -582,6 +776,8 @@ $('[data-adm-links-save]').addEventListener('click', async () => {
     toast('Raccourcis enregistrés : les étudiants les voient au prochain chargement', 'check');
   } catch (err) {
     toast(`Refusés : ${err.message}`, 'alert');
+  } finally {
+    btn.disabled = false;
   }
 });
 
@@ -642,7 +838,7 @@ function dayPicker(md, label) {
   const months = h('select.input.select', { attrs: { 'aria-label': `${label} : mois` } }, ...MONTHS.map((name, i) => h('option', { value: pad2(i + 1), text: name })));
   days.value = pad2(d);
   months.value = pad2(m);
-  return { el: h('span.adm-amb-day', {}, days, months), get: () => `${months.value}-${days.value}` };
+  return { el: h('span.adm-amb-day', {}, chev(days), chev(months)), get: () => `${months.value}-${days.value}` };
 }
 
 function ambCard(a) {
@@ -661,7 +857,7 @@ function ambCard(a) {
   const mode = h(
     'select.input.select',
     { attrs: { 'aria-label': `Quand montrer l’ambiance ${a.title}` } },
-    ...[['off', 'Coupée'], ['auto', 'Chaque année, entre deux dates'], ['on', 'Toute l’année']].map(([value, text]) => h('option', { value, text })),
+    ...[['off', 'Coupée'], ['auto', 'Chaque année, à ses dates'], ['on', 'Toute l’année']].map(([value, text]) => h('option', { value, text })),
   );
   mode.value = se.mode;
   const from = dayPicker(se.from, 'Début');
@@ -699,11 +895,13 @@ function ambCard(a) {
       h('div.adm-amb-t', {}, h('b', { text: a.title }), h('span', { text: a.text }), h('span.adm-amb-state', { class: st.on ? 'is-on' : '', text: st.text })),
       h('div.adm-amb-acts', {}, preview),
     ),
-    h('div.adm-amb-plan', {}, h('label.adm-field', {}, h('small', { text: 'Quand' }), mode), dates, save),
+    h('div.adm-amb-plan', {}, h('label.adm-field', {}, h('small', { text: 'Quand' }), chev(mode)), dates, save),
   );
 }
 
+for (const ev of ['input', 'change']) $('[data-amb-list]')?.addEventListener(ev, () => (ambDirty = true));
 function renderAmbiances() {
+  ambDirty = false;
   $('[data-amb-list]').replaceChildren(...AMBS.map(ambCard));
   $('[data-acc-sub="amb"]').textContent = AMBS.map((a) => {
     const se = seasons[a.id];
@@ -712,7 +910,7 @@ function renderAmbiances() {
 }
 
 const gradesAdmin = setupGradesAdmin({ api, getClasses: () => classes });
-const bdeAdmin = setupBdeAdmin();
+const bdeAdmin = setupBdeAdmin({ onSessionLost: lostSession });
 
 // ------------------------------------------------------------ départ
 
@@ -735,6 +933,8 @@ async function load() {
   renderAmbiances();
   await gradesAdmin.load().catch((err) => toast(`Maquettes de notes indisponibles : ${err.message}`, 'alert'));
   bdeAdmin.load();
+  pendingAcc?.scrollIntoView({ block: 'start' });
+  pendingAcc = null;
 }
 
 load().catch((err) => toast(`Chargement impossible : ${err.message}`, 'alert'));

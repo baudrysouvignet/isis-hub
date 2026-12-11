@@ -159,6 +159,10 @@ func (g *GradeClass) Validate() error {
 				m := &u.Matieres[mi]
 				m.Name = clean1(m.Name, 120)
 				if !gradeIDRE.MatchString(m.ID) || m.Name == "" || !validCoef(m.Coef) {
+					// Nommée : son nom, pour que l'administrateur la retrouve sans compter les matières.
+					if m.Name != "" && gradeIDRE.MatchString(m.ID) {
+						return fmt.Errorf("UE %s, « %s » : coefficient obligatoire (plus de 0, 100 au plus)", u.ID, m.Name)
+					}
 					return fmt.Errorf("UE %s, matière %d : nom et coefficient (0 à 100) obligatoires", u.ID, mi+1)
 				}
 				if m.Code != "" && (len(m.Code) > 48 || !adeCodeRE.MatchString(m.Code)) {
@@ -174,6 +178,9 @@ func (g *GradeClass) Validate() error {
 					e := &m.Evals[ei]
 					e.Label = clean1(e.Label, 40)
 					if !gradeIDRE.MatchString(e.ID) || e.Label == "" || !validCoef(e.Coef) {
+						if e.Label != "" && gradeIDRE.MatchString(e.ID) {
+							return fmt.Errorf("%s, « %s » : coefficient obligatoire (plus de 0, 100 au plus)", m.Name, e.Label)
+						}
 						return fmt.Errorf("%s, évaluation %d : intitulé et coefficient (0 à 100) obligatoires", m.Name, ei+1)
 					}
 					if e.Date != "" && !validDate(e.Date) {

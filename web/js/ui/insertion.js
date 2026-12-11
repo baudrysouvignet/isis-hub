@@ -57,8 +57,8 @@ export function createInsertion({ modes, stages, salaires }) {
       else b.removeAttribute('aria-current');
       const n = v.key === 'offres' && locked ? null : v.n();
       b.querySelector('[data-ip-n]').textContent = n == null ? '' : String(n);
-      const lockNote = v.key === 'offres' && locked ? ', verrouillé : connecte-toi d’abord à Alumni' : '';
-      b.setAttribute('aria-label', `${v.long}${n == null ? '' : ` : ${n}`}${lockNote}${v.key === 'offres' && fresh ? ', nouvelle offre' : ''}`);
+      const lockNote = v.key === 'offres' && locked ? ', verrouillé : connecte-toi d’abord à Alumni' : '';
+      b.setAttribute('aria-label', `${v.long}${n == null ? '' : ` : ${n}`}${lockNote}${v.key === 'offres' && fresh ? ', nouvelle offre' : ''}`);
     }
     btn.offres.querySelector('[data-ip-lock]').hidden = !locked;
     btn.offres.classList.toggle('is-locked', locked);

@@ -49,8 +49,25 @@ function sourceCard(o) {
     } catch {
       return toast('Ce fichier n’est pas un JSON lisible.', 'alert');
     }
-    o.onFile(text, f.name);
+    // Le serveur vérifie tout le fichier (quelques secondes pour un gros sondage) : le bouton le dit
+    // et ne relance pas un second dépôt en attendant.
+    const label = pick.lastChild.textContent;
+    pick.disabled = true;
+    pick.setAttribute('aria-busy', 'true');
+    pick.lastChild.textContent = 'Vérification…';
+    // Ni suppression pendant ce temps : elle passerait de toute façon après le dépôt (serveur).
+    if (del) del.disabled = true;
+    try {
+      await o.onFile(text, f.name);
+    } finally {
+      if (del) del.disabled = false;
+      pick.disabled = false;
+      pick.removeAttribute('aria-busy');
+      pick.lastChild.textContent = label;
+    }
   });
+  const pick = h('button.btn.btn--sm', { type: 'button', on: { click: () => file.click() } }, icon('upload', 'ic ic--sm'), h('span', { text: o.hasData ? 'Remplacer le fichier' : 'Déposer le fichier JSON' }));
+  const del = o.hasData ? h('button.btn.btn--ghost.btn--sm.gr-danger', { type: 'button', on: { click: o.onDelete } }, icon('trash', 'ic ic--sm'), 'Supprimer les données') : null;
   const previewing = prefs.get(o.previewKey) === true;
   return h(
     'section.adm-card.adm-src',
@@ -60,7 +77,7 @@ function sourceCard(o) {
     h(
       'div.adm-actions',
       {},
-      h('button.btn.btn--sm', { type: 'button', on: { click: () => file.click() } }, icon('upload', 'ic ic--sm'), o.hasData ? 'Remplacer le fichier' : 'Déposer le fichier JSON'),
+      pick,
       file,
       o.hasData
         ? h(
@@ -69,6 +86,8 @@ function sourceCard(o) {
               type: 'button',
               on: {
                 click: () => {
+                  // Ouvert à tous : « Voir » ouvre la page, sans toucher à un aperçu resté actif.
+                  if (o.on) return window.open(o.previewUrl, '_blank', 'noopener');
                   if (prefs.get(o.previewKey) === true) {
                     prefs.set(o.previewKey, null);
                     toast('Aperçu arrêté sur cet appareil.', 'check');
@@ -86,7 +105,7 @@ function sourceCard(o) {
         : null,
       o.hasData ? h('button.btn.btn--ghost.btn--sm', { type: 'button', on: { click: o.onDownload } }, icon('download', 'ic ic--sm'), 'Télécharger le JSON') : null,
       h('span.spacer'),
-      o.hasData ? h('button.btn.btn--ghost.btn--sm.gr-danger', { type: 'button', on: { click: o.onDelete } }, icon('trash', 'ic ic--sm'), 'Supprimer les données') : null,
+      del,
     ),
     !o.on && previewing && o.hasData ? h('p.adm-hint', { text: 'Aperçu actif : visible sur cet appareil seulement ; le serveur ne sert les données qu’aux identifiants de l’administration tant que c’est fermé.' }) : null,
   );
@@ -332,7 +351,7 @@ export function setupCareer({ root, onLeave, onCounts }) {
       counts.stages = editor.incomplete();
       report();
     }
-    return { el, load };
+    return { el, load, dirty: () => (editor?.pending() ?? 0) > 0 };
   }
 
   // ---------------------------------------------------------------- Simulateur de salaire
@@ -384,14 +403,18 @@ export function setupCareer({ root, onLeave, onCounts }) {
             if (on && !confirm('Ouvrir le simulateur à tout le monde ? Le volet « Salaires » apparaît dans l’onglet Insertion pro au prochain chargement du Hub.')) return (input.checked = false);
             try {
               status = await salApi.enabled(on);
-              toast(on ? 'Simulateur ouvert : visible dans la barre des raccourcis.' : 'Simulateur masqué.', 'check');
+              toast(on ? 'Simulateur ouvert : volet « Salaires » de l’onglet Insertion pro.' : 'Simulateur masqué.', 'check');
             } catch (err) {
               handle(err);
             }
             renderCard();
           },
           async onFile(text, name) {
-            if (status.hasData && !confirm(`Remplacer les réponses en ligne par « ${name} » ? Les retouches et les conseils relus seront remplacés par ceux du fichier.`)) return;
+            // Mauvais fichier : dit tout de suite, sans proposer de remplacer les réponses en ligne.
+            const d = JSON.parse(text);
+            const n = Array.isArray(d?.reponses_individuelles) ? d.reponses_individuelles.length : d?.format === 'isis-hub-salaires' && Array.isArray(d.rows) ? d.rows.length : -1;
+            if (n < 0) return toast('Ce n’est ni l’export du sondage (« reponses_individuelles »), ni un fichier « isis-hub-salaires ».', 'alert');
+            if (status.hasData && !confirm(`Remplacer les réponses en ligne par « ${name} » (${plural(n, 'réponse')}) ? Les retouches et les conseils relus seront remplacés par ceux du fichier.`)) return;
             try {
               const res = await salApi.upload(text);
               status = res.status;
@@ -473,6 +496,7 @@ export function setupCareer({ root, onLeave, onCounts }) {
         placeholder: 'Poste, secteur, lieu…',
         issueLabel: 'À vérifier',
         okLabel: 'Vérifiée',
+        alert: (iss) => (iss.some((i) => i.key === 'total') ? 'Réponse fausse : le total avec primes est sous le fixe, corrige-le.' : 'Réponse imprécise : précise-la si tu peux, sinon elle peut rester telle quelle.'),
         canDelete: true,
         rows: data.rows,
         id: (r) => r.id,
@@ -500,7 +524,9 @@ export function setupCareer({ root, onLeave, onCounts }) {
         unit: 'conseils',
         placeholder: 'Mot du conseil…',
         issueLabel: 'À relire',
-        okLabel: 'Publié',
+        // « Relu » et non « Publié » : coché dans la fiche, il n'est montré qu'après « Publier ».
+        okLabel: 'Relu',
+        alert: () => 'À relire : retire ce qui pourrait désigner quelqu’un, puis coche « Relu ».',
         canDelete: true,
         rows: data.tips,
         id: (t) => t.id,
@@ -541,11 +567,17 @@ export function setupCareer({ root, onLeave, onCounts }) {
       counts.salaires = (rowsEd?.rows() ?? []).filter((r) => r.total < r.base).length + (tipsEd?.incomplete() ?? 0);
       report();
     }
-    return { el, load };
+    return { el, load, dirty: () => (rowsEd?.pending() ?? 0) + (tipsEd?.pending() ?? 0) > 0 };
   }
 
   return {
-    show: paint,
+    /** Affiche la rubrique, sur l'onglet donné (« salaires » : lien « à traiter » du sondage). */
+    show(tab) {
+      if (tab === 'stages' || tab === 'salaires') st.tab = tab;
+      paint();
+    },
+    /** Retouches pas encore publiées (fiches, réponses, conseils) : la page demande avant de partir. */
+    dirty: () => Object.values(views).some((v) => v.dirty()),
     /** Compteurs « à traiter » sans ouvrir la rubrique (vue d'ensemble, pastille). */
     async counts() {
       try {

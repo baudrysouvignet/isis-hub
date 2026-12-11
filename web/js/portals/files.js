@@ -3,7 +3,8 @@
 import { openZip, isZip } from '../preview/zip.js';
 import { looksText } from '../preview/text.js';
 
-export const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
+// Virgule décimale, comme partout dans le Hub (« 3,8 Mo »).
+export const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
 
 const starts = (b, sig, at = 0) => sig.every((x, i) => b[at + i] === x);
 

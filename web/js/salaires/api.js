@@ -19,7 +19,8 @@ async function call(path, init = {}) {
     throw new SalairesError('Serveur injoignable : vérifie ta connexion.', 0);
   }
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new SalairesError(body?.error || `Erreur ${res.status}`, res.status);
+  // Sans message du serveur (relais en panne, page d'erreur) : une phrase, pas un code nu.
+  if (!res.ok) throw new SalairesError(body?.error || `Serveur du Hub indisponible pour l’instant (erreur ${res.status}) : réessaie dans un instant.`, res.status);
   return body;
 }
 

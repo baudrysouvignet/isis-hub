@@ -10,10 +10,12 @@
 import { $, h, icon, toast } from '../core/dom.js';
 import * as mail from '../portals/mail.js';
 import { modal } from './layout.js';
-import { kb, previewKind, safeName, viewable, inlinePdf } from '../portals/files.js';
+import { kb as kbDot, previewKind, safeName, viewable, inlinePdf } from '../portals/files.js';
 import { showPdf } from './pdfview.js';
 
-export { kb, viewable };
+export { viewable };
+/** Taille lisible, à la française (« 9,4 Mo », pas « 9.4 Mo »). */
+export const kb = (n) => kbDot(n).replace('.', ',');
 
 const MAX = 25 * 1024 * 1024;
 
@@ -66,6 +68,8 @@ function makeViewer() {
       const bytes = got?.bytes ?? got;
       save(bytes, got?.name || name);
     } catch (err) {
+      // Fichier qui ne s'ouvre que sur son site (Moodle) : la fiche donne le lien, un toast ne le pouvait pas.
+      if (err?.link) return elsewhere(name, err, true);
       toast(`Téléchargement impossible : ${err.message}`, 'alert');
     } finally {
       button?.classList.remove('is-busy');
@@ -86,6 +90,7 @@ function makeViewer() {
     meta.textContent = size ? kb(size) : '';
     body.replaceChildren(h('p.cs-none', {}, h('span.spinner'), ' Ouverture…'));
     dl.removeAttribute('href');
+    dl.hidden = true; // rien à télécharger tant que le fichier n'est pas lu (le bouton ne faisait rien)
     sheet.open();
     try {
       const got = await load();
@@ -99,6 +104,7 @@ function makeViewer() {
       const as = (t) => keep(URL.createObjectURL(file.slice(0, file.size, t)));
       dl.href = as('application/octet-stream');
       dl.setAttribute('download', safeName(fileName));
+      dl.hidden = false;
       if (type?.startsWith('image/')) {
         body.replaceChildren(h('img.att-img', { src: as(type), alt: fileName }));
       } else if (type === 'application/pdf') {
@@ -133,8 +139,38 @@ function makeViewer() {
         body.replaceChildren(h('p.cs-none', { text: 'Ce fichier ne peut pas être affiché ici en toute sécurité : télécharge-le pour l’ouvrir.' }));
       }
     } catch (err) {
-      if (ticket === seq) body.replaceChildren(h('p.cs-none', { text: `Ouverture impossible : ${err.message}` }));
+      if (ticket !== seq) return;
+      if (err?.link) elsewhere(name, err);
+      else body.replaceChildren(h('p.cs-none', { text: `Ouverture impossible : ${err.message}` }));
     }
+  }
+
+  /**
+   * Fichier qui ne s'ouvre que sur son site (`err.link` : { href, text }, voir portals/moodle-course.js) :
+   * le lien pour l'y ouvrir, et pas de « Télécharger », qui n'aurait rien à télécharger.
+   */
+  function elsewhere(fileName, err, open = false) {
+    if (open) {
+      seq++;
+      closeShown();
+      revoke();
+      $('[data-att-title]', dialog).textContent = fileName;
+      $('[data-att-meta]', dialog).textContent = '';
+      dl.removeAttribute('href');
+      dl.hidden = true;
+    }
+    const why = String(err.message ?? '');
+    body.replaceChildren(
+      h(
+        'div.att-nopdf',
+        {},
+        h('span.att-nopdf-ic', {}, icon('doc', 'ic')),
+        h('b', { text: fileName }),
+        h('p', { text: `${why.charAt(0).toUpperCase()}${why.slice(1)} : ISIS Hub ne peut ni l’afficher ni le télécharger.` }), // (« : » jamais en début de ligne)
+        h('a.btn.btn--primary', { href: err.link.href, target: '_blank', rel: 'noopener' }, err.link.text, icon('ext', 'ic ic--xs btn-arrow')),
+      ),
+    );
+    if (open) sheet.open();
   }
 
   /** Aperçu impossible (fichier abîmé, protégé, navigateur trop ancien) : on propose le téléchargement. */

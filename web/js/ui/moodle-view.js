@@ -11,11 +11,13 @@ import * as MC from '../portals/moodle-course.js';
 import { semestersOf } from '../portals/moodle-course.js';
 import { HOSTS, NotSignedIn } from '../portals/config.js';
 import { normalize, codeOfCourse } from '../portals/match.js';
-import { rich, loadImages, linksOnly, plainText } from './moodle-rich.js';
+import { rich, loadImages, linksOnly, plainText, linkFor, PLACEHOLDER } from './moodle-rich.js';
 import { createAttachmentViewer } from './attachments.js';
 import { PREVIEW_EXT } from '../portals/files.js';
 import { rendusList, onRendus } from '../core/rendus.js';
 import * as UD from '../core/userdata.js';
+import { cachedAt } from '../net/cache.js';
+import { pushStep, popStep, closeLayer, replaceStep } from '../core/nav.js';
 
 const DAY = 864e5;
 const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
@@ -23,7 +25,10 @@ const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août'
 const HEAVY = new Set(['mp4', 'mov', 'avi', 'mkv', 'webm', 'mp3', 'wav', 'm4a', 'video', 'audio']);
 const KIND = { pdf: 'pdf', zip: 'zip', rar: 'zip', '7z': 'zip', gz: 'zip', tar: 'zip', ipynb: 'code', py: 'code', r: 'code', sql: 'code', js: 'code', html: 'code', htm: 'code', java: 'code', c: 'code', cpp: 'code', code: 'code', csv: 'data', json: 'data', xlsx: 'data', xls: 'data', ods: 'data', xml: 'data', hl7: 'data', txt: 'doc', md: 'doc', doc: 'doc', docx: 'doc', odt: 'doc', rtf: 'doc', ppt: 'slide', pptx: 'slide', odp: 'slide', png: 'img', jpg: 'img', jpeg: 'img', svg: 'img', gif: 'img', webp: 'img', mp4: 'img', mp3: 'img' };
 const OTHER = { forum: ['Forum', 'chat'], quiz: ['QCM', 'quiz'], lesson: ['Leçon', 'book'], choice: ['Sondage', 'quiz'], feedback: ['Questionnaire', 'quiz'], questionnaire: ['Questionnaire', 'quiz'], h5pactivity: ['Activité interactive', 'spark'], hvp: ['Activité interactive', 'spark'], workshop: ['Atelier', 'pen'], scorm: ['Module SCORM', 'book'], wiki: ['Wiki', 'doc'], glossary: ['Glossaire', 'book'], page: ['Page', 'doc'], book: ['Livre', 'book'], url: ['Lien', 'link'], lti: ['Outil externe', 'ext'], data: ['Base de données', 'doc'], chat: ['Chat', 'chat'], bigbluebuttonbn: ['Classe virtuelle', 'chat'], attendance: ['Présences', 'check'], assign: ['Devoir', 'upload'], resource: ['Fichier', 'doc'], folder: ['Dossier', 'folder'], label: ['Texte', 'doc'] };
-const SEEN_MAX = 20; // cours retenus pour « nouveau depuis ta dernière visite »
+// Cours retenus pour « nouveau depuis ta dernière visite ». À 20, un étudiant suivi dans plus de 20 cours
+// (années précédentes, transversaux) voyait des cours oubliés puis relus comme neufs : leurs nouveautés
+// n'étaient jamais signalées. Les cours suivis passent avant les cours quittés.
+const SEEN_MAX = 40;
 
 const extOf = (n) => ((/\.([a-z0-9]{1,6})(?:[?#]|$)/i.exec(n || '') || [])[1] || '').toLowerCase();
 const fSize = (b) => (!b ? '' : b < 1024 ? `${b} o` : b < 1048576 ? `${Math.round(b / 1024)} Ko` : `${(b / 1048576).toFixed(1).replace('.', ',')} Mo`);
@@ -31,15 +36,17 @@ const day0 = (t) => {
   const d = new Date(t);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 };
+// Espaces insécables : « 10 déc. » et « 16 h 35 » ne se coupent jamais en fin de ligne (téléphone).
+const NB = '\u00a0';
 const fDate = (t) => {
   const d = new Date(t);
-  return `${JOURS[d.getDay()]} ${d.getDate()} ${MOIS[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? ` ${d.getFullYear()}` : ''}`;
+  return `${JOURS[d.getDay()]} ${d.getDate()}${NB}${MOIS[d.getMonth()]}${d.getFullYear() !== new Date().getFullYear() ? `${NB}${d.getFullYear()}` : ''}`;
 };
+const hourOf = (min) => `${Math.floor(min / 60)}${NB}h${NB}${String(min % 60).padStart(2, '0')}`.replace(`${NB}h${NB}00`, `${NB}h`);
 const fTime = (t) => {
   const d = new Date(t);
-  return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`.replace(' h 00', ' h');
+  return hourOf(d.getHours() * 60 + d.getMinutes());
 };
-const hourOf = (min) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`.replace(' h 00', ' h');
 
 /** Libellé d'échéance, le même partout (tuile, accueil, page du cours). */
 export function relLabel(t, now = Date.now()) {
@@ -58,7 +65,7 @@ export const cleanName = (n) =>
     .trim() || String(n || '');
 // Code du cours (« FIA4-1-ISI-3 »), seulement s'il a la forme d'un code.
 const CODE_RE = /^[A-Z]{1,5}\d[\w.]*(?:-[\w.]+){1,5}$/i;
-const codeOf = (c) => [c?.shortname, c?.fullname].map((x) => String(x || '').split(' - ')[0].trim()).find((x) => CODE_RE.test(x)) ?? '';
+export const codeOf = (c) => [c?.shortname, c?.fullname].map((x) => String(x || '').split(' - ')[0].trim()).find((x) => CODE_RE.test(x)) ?? '';
 const semOf = (cat) => {
   const m = /semestre\s*(\d+)/i.exec(cat || '');
   return m ? `Semestre ${m[1]}` : '';
@@ -114,9 +121,9 @@ function seenAll() {
   const s = UD.get('cours');
   return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
 }
-function setSeen(courseId, ids) {
+function setSeen(courseId, ids, keep = () => false) {
   const all = { ...seenAll(), [courseId]: { at: Date.now(), ids: [...ids].slice(0, 300) } };
-  const keys = Object.keys(all).sort((a, b) => (all[b]?.at ?? 0) - (all[a]?.at ?? 0));
+  const keys = Object.keys(all).sort((a, b) => keep(b) - keep(a) || (all[b]?.at ?? 0) - (all[a]?.at ?? 0));
   for (const k of keys.slice(SEEN_MAX)) delete all[k];
   UD.set('cours', all);
 }
@@ -128,7 +135,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   const bento = $('.bento');
 
   // ---- squelette (construit ici : aucune chaîne HTML)
-  const searchInput = h('input', { type: 'search', placeholder: 'Chercher un cours, un fichier, un devoir…', autocomplete: 'off', attrs: { role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'mc-results', 'aria-autocomplete': 'list', enterkeyhint: 'search' } });
+  const searchInput = h('input', { type: 'search', placeholder: 'Cours, fichier, devoir…', autocomplete: 'off', attrs: { role: 'combobox', 'aria-expanded': 'false', 'aria-controls': 'mc-results', 'aria-autocomplete': 'list', enterkeyhint: 'search' } });
   const results = h('div.mc-results', { id: 'mc-results', hidden: true, attrs: { role: 'listbox', 'aria-label': 'Résultats' } });
   const searchBox = h('div.mc-searchbox', {}, h('label.search.mc-search', {}, icon('search', 'ic ic--sm'), h('span.sr-only', { text: 'Chercher un cours, un fichier, un devoir' }), searchInput, h('span.kbd', { text: '/', attrs: { 'aria-hidden': 'true' } })), results);
   const pop = h('div.mc-pop', { hidden: true });
@@ -161,8 +168,8 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   let mode = 'home';
   let curId = null;
   let opener = null;
-  let depth = 0;
-  let skipPop = false;
+  let trigger = null; // élément cliqué pour ouvrir la vue : il reprend le focus à la fermeture
+  let trail = []; // états poussés dans l'historique, dans l'ordre (le dernier est l'état affiché)
   let spy = null;
   let catFilter = 'Tous';
   let homeOtherOpen = false;
@@ -181,7 +188,10 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   const lateOf = (id) => deadlinesOf(id).filter((r) => r.status === 'late').length;
 
   // ---- nouveautés
-  const visible = (S) => S.items.filter((it) => !it.hidden && !(it.type === 'label' && !it.html));
+  // Zone de texte vide ou laissée par défaut (« Glissez-déposez ici… ») : rien à montrer. Sans ce tri,
+  // un cours vide affichait une section « Généralités » vide au lieu de « Ce cours est encore vide ».
+  const emptyLabel = (it) => it.type === 'label' && (!it.html || PLACEHOLDER.test(it.html) || (!/<img\b/i.test(it.html) && !it.html.replace(/<[^>]*>|&nbsp;|\s/gi, '')));
+  const visible = (S) => S.items.filter((it) => !it.hidden && !emptyLabel(it));
   function itemIds(d) {
     return d.sections.flatMap((S) => S.items.map((it) => it.id));
   }
@@ -194,11 +204,11 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     return d ? d.sections.flatMap(visible).filter((it) => isNew(id, it)).length : 0;
   }
   function baseline(id, d) {
-    if (!seenAll()[id]) setSeen(id, itemIds(d)); // première lecture : rien n'est « nouveau »
+    if (!seenAll()[id]) setSeen(id, itemIds(d), isEnrolled); // première lecture : rien n'est « nouveau »
   }
   function markSeen(id) {
     const d = contents.get(Number(id));
-    if (d && isEnrolled(id)) setSeen(id, itemIds(d));
+    if (d && isEnrolled(id)) setSeen(id, itemIds(d), isEnrolled);
   }
 
   // ---- emploi du temps : séance liée à un cours
@@ -248,7 +258,10 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   let warming = null;
   function warmAll() {
     warming ??= (async () => {
-      const ids = enrolledIds().filter((id) => !contents.has(id));
+      // Cours jamais lus, ou lus il y a plus de 10 min (durée du cache de courseContent) : une page
+      // restée ouverte voit aussi les nouveaux dépôts (« Nouveau », pastille de la tuile).
+      const stale = (id) => Date.now() - (cachedAt(`moodle:course:${id}`) ?? 0) > 10 * 60e3;
+      const ids = enrolledIds().filter((id) => !contents.has(id) || stale(id));
       let i = 0;
       const worker = async () => {
         while (i < ids.length) {
@@ -295,12 +308,16 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     const e = ext || extOf(name);
     // Type inconnu (l'icône de Moodle ne le dit pas) : on l'ouvre quand même, et ses premiers octets
     // décident (aperçu d'un PDF ou d'une image, sinon téléchargement).
-    const canView = PREVIEW_EXT.has(e) || !e;
+    // « code » : l'icône de Moodle dit seulement « code source » (.py, .ipynb, .sql…) ; le vrai nom,
+    // connu au téléchargement, décide de l'aperçu (sinon le fichier est téléchargé).
+    const guess = !e || e === 'code';
+    const canView = PREVIEW_EXT.has(e) || guess;
     const t = h('span.mc-it-t', {}, h('b', {}, name, fresh ? newTag() : null));
-    const meta = sub ?? [e ? e.toUpperCase() : 'Fichier', fSize(size)].filter(Boolean).join(' · ');
+    // Petite ligne (fichier d'un dossier, d'un rendu) : le badge dit déjà le type, seule la taille s'ajoute.
+    const meta = sub ?? (small ? fSize(size) : [e ? e.toUpperCase() : 'Fichier', fSize(size)].filter(Boolean).join(' · '));
     if (!small || meta) t.append(h('span', { text: meta }));
     const main = h('button.mc-file', { type: 'button', class: small ? 'mc-file--sm' : '', attrs: { 'aria-label': `${canView ? 'Ouvrir' : 'Télécharger'} ${name}${size ? `, ${fSize(size)}` : ''}` } }, fxBadge(e), t, icon(canView ? 'eye' : 'download', 'ic ic--sm mc-dl'));
-    refs.set(main, { name, ext: e, size, load, view: canView, guess: !e });
+    refs.set(main, { name, ext: e, size, load, view: canView, guess });
     if (!canView) return main;
     const dl = h('button.icon-btn.mc-dlbtn', { type: 'button', attrs: { 'aria-label': `Télécharger ${name}` } }, icon('download', 'ic ic--sm'));
     refs.set(dl, { name, ext: e, size, load, view: false });
@@ -331,9 +348,16 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       if (links?.length) {
         li.append(
           h('div.mc-links', { attrs: { role: 'list' } }, ...links.map((l) => {
-            const a = h('a.mc-linkchip', { href: MC.moodleUrl(l.url) || MC.webUrl(l.url), target: '_blank', rel: 'noopener noreferrer', attrs: { role: 'listitem' } }, l.name, icon('ext', 'ic ic--xs'));
+            // Même lien que dans un texte (moodle-rich.js) : un cours, une activité ou un fichier de
+            // Moodle s'ouvre dans le Hub ; le reste dans un nouvel onglet.
+            const a = linkFor(l.url);
+            if (!a) return null;
+            const inHub = a.dataset.mcCourse || a.dataset.mcCm || a.dataset.mcFile;
+            a.classList.add('mc-linkchip');
+            a.setAttribute('role', 'listitem');
+            a.append(l.name, icon(inHub ? 'chevRight' : 'ext', 'ic ic--xs'));
             return a;
-          })),
+          }).filter(Boolean)),
         );
       } else {
         const r = rich(it.html);
@@ -500,7 +524,9 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       const online = rich(det.onlineHtml, { headings: false });
       if (online) box.push(h('blockquote.mc-online', {}, h('span.mc-lab', { text: 'Texte en ligne' }), h('div.mc-rich', {}, online)));
       if (det.grade) {
-        box.push(h('div.mc-grade', {}, h('span.mc-lab', { text: 'Note' }), h('b', { text: det.grade }), det.gradedOn ? h('span.mc-meta', { text: det.gradedOn }) : null));
+        // Date de Moodle (« dimanche 6 décembre 2026, 10:12 ») écrite comme les autres dates du Hub.
+        const on = MC.parseFrDate(det.gradedOn);
+        box.push(h('div.mc-grade', {}, h('span.mc-lab', { text: 'Note' }), h('b', { text: det.grade }), det.gradedOn ? h('span.mc-meta', { text: on ? `Évalué le ${fDate(on)} à ${fTime(on)}` : det.gradedOn }) : null));
       } else if (s.graded) box.push(h('p.mc-meta', { text: 'Noté : la note se consulte sur Moodle.' }));
       const comment = rich(det.comment, { headings: false });
       if (comment) box.push(h('div.mc-feedback.mc-rich', {}, comment));
@@ -509,7 +535,8 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       const label = `Ton rendu${det.submittedFiles.length ? ` · ${det.submittedFiles.length} fichier${det.submittedFiles.length > 1 ? 's' : ''}` : det.onlineHtml ? ' · texte en ligne' : ''}${last ? ` · ${fDate(last)}` : ''}`;
       parts.push(disclose(s.sub ? label : 'Brouillon', box, Boolean(det.grade && det.comment)));
     } else if (det.timeLeft && det.timeLeft !== '-' && s.kind !== 'soon') {
-      parts.push(h('p.mc-meta', { text: det.timeLeft }));
+      // Moodle donne une durée seule (« 2 jours 10 heures ») : on dit ce que c'est.
+      parts.push(h('p.mc-meta', { text: /^\d/.test(det.timeLeft) ? `Temps restant : ${det.timeLeft}` : det.timeLeft }));
     }
     if (parts.length) li.append(h('div.mc-asg-b', {}, ...parts));
     const closedEdit = s.sub && s.due && s.due < now();
@@ -532,7 +559,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       return li;
     }
     const set = det.settings;
-    const facts = [Object.entries(set).find(([k]) => /temps|time limit/i.test(k))?.[1], s.allowed && (s.tries ? `${s.left} tentative${s.left > 1 ? 's' : ''} restante${s.left > 1 ? 's' : ''}` : `${s.allowed} tentative${s.allowed > 1 ? 's' : ''}`), Object.entries(set).find(([k]) => /méthode|grading method/i.test(k))?.[1]].filter(Boolean);
+    const facts = [Object.entries(set).find(([k]) => /temps|time limit/i.test(k))?.[1], s.allowed && s.kind !== 'closed' && (s.tries ? `${s.left} tentative${s.left > 1 ? 's' : ''} restante${s.left > 1 ? 's' : ''}` : `${s.allowed} tentative${s.allowed > 1 ? 's' : ''}`), Object.entries(set).find(([k]) => /méthode|grading method/i.test(k))?.[1]].filter(Boolean);
     const parts = [];
     if (facts.length) parts.push(h('p.mc-qline', {}, ...facts.flatMap((x, i) => (i ? [h('span.mc-sep', { text: '·' }), x] : [x]))));
     const det2 = [];
@@ -551,7 +578,8 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       if (det.finalGrade) det2.push(h('p.mc-meta', { text: det.finalGrade }));
     }
     if (det2.length) parts.push(disclose(s.tries ? 'Détails et tentatives' : 'Détails', det2, false));
-    if (det.notice && s.kind !== 'todo') parts.push(h('p.mc-meta', { text: det.notice }));
+    // « Ce test est fermé », « sera ouvert le… » : déjà dit par la pastille et la date ci-dessus.
+    if (det.notice && s.kind === 'done') parts.push(h('p.mc-meta', { text: det.notice }));
     if (parts.length) li.append(h('div.mc-asg-b', {}, ...parts));
     if (s.kind !== 'closed' && s.left !== 0) {
       const lab = s.kind === 'soon' ? 'Voir sur Moodle' : det.button || 'Commencer le test';
@@ -630,7 +658,9 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     const todo = todoBox(id);
     if (todo) out.push(todo);
     if (secs.length > 2) {
-      out.push(h('div.mc-tools', {}, h('span.mc-meta', { text: `${secs.length} sections` }), h('button.mc-link', { type: 'button', data: { mcToggleAll: '' }, text: openSecs.size >= secs.length ? 'Tout replier' : 'Tout déplier' })));
+      // Une section verrouillée ne se déplie pas : elle ne compte pas pour « Tout replier ».
+      const openable = secs.filter(({ S }) => !S.restricted).length;
+      out.push(h('div.mc-tools', {}, h('span.mc-meta', { text: `${secs.length} sections` }), openable ? h('button.mc-link', { type: 'button', data: { mcToggleAll: '' }, text: openSecs.size >= openable ? 'Tout replier' : 'Tout déplier' }) : null));
     }
     if (!secs.length) out.push(h('p.mc-none.mc-emptycourse', { text: 'Ce cours est encore vide : l’enseignant n’a rien déposé pour l’instant.' }));
     for (const { S, items, summary } of secs) {
@@ -781,7 +811,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     if (cat?.guest && !guest) box.append(h('button.mc-link.mc-guest', { type: 'button', data: { mcGuest: id }, text: 'Voir le contenu sans m’inscrire (accès invité)' }));
     out.push(box);
     if (guest) {
-      out.push(h('p.mc-guestbar', {}, icon('eye', 'ic ic--sm'), 'Accès invité : tu vois les fichiers et les liens, mais pas les devoirs ni les nouveautés.'));
+      out.push(h('p.mc-guestbar', { attrs: { tabindex: '-1' } }, icon('eye', 'ic ic--sm'), 'Accès invité : tu vois les fichiers et les liens, mais pas les devoirs ni les nouveautés.'));
       try {
         const d = await loadContent(id);
         if (my !== token) return;
@@ -799,9 +829,12 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     }
     main.replaceChildren(...out);
     loadImages(main);
+    // Le bouton « accès invité » vient de disparaître : le clavier passe au bandeau qui le remplace.
+    if (guest) $('.mc-guestbar', main)?.focus({ preventScroll: true });
   }
 
-  async function enrol(id, key, button) {
+  // `inline` : l'erreur est dite sous le champ de la clé (pas de bulle en plus, qui la cachait au téléphone).
+  async function enrol(id, key, button, inline = false) {
     if (button) {
       button.disabled = true;
       button.classList.add('is-busy');
@@ -814,13 +847,11 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       onEnrolled?.({ name: enrolledById.get(Number(id))?.fullname ?? '', at });
       INDEX = null;
       await openCourse(Number(id), { hist: false, animate: false });
-      try {
-        history.replaceState({ mc: 'course', id: Number(id) }, '', `#moodle/${id}`);
-      } catch {}
+      replaceStep(`#moodle/${id}`, { mc: 'course', id: Number(id) });
       return true;
     } catch (err) {
       if (err instanceof NotSignedIn) onSessionLost('moodle');
-      else toast(`Inscription impossible : ${err.message}`, 'alert');
+      else if (!inline) toast(`Inscription impossible : ${err.message}`, 'alert');
       return err;
     } finally {
       if (button?.isConnected) {
@@ -901,20 +932,27 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     const name = cleanName(c.fullname);
     return h(
       'li',
-      { data: inClass ? {} : { row: c.id } },
-      h('button.mh-row', { type: 'button', data: { mcCourse: c.id }, attrs: { 'aria-label': `${name}${ns ? `, ${ns.live ? 'en cours' : `prochaine séance ${ns.txt}`}` : ''}${late ? `, ${late} en retard` : ''}${nn ? `, ${nn} nouveautés` : ''}` } }, h('span.mh-av', { class: pat(c.id), text: avatarText(c), attrs: { 'aria-hidden': 'true' } }), h('span.mc-it-t', {}, h('b', { text: name }), sub), sig, icon('chevRight', 'ic ic--sm mh-chev')),
+      { data: { row: c.id } },
+      h('button.mh-row', { type: 'button', data: { mcCourse: c.id }, attrs: { 'aria-label': `${name}${ns ? `, ${ns.live ? 'en cours' : `prochaine séance ${ns.txt}`}` : ''}${late ? `, ${late} en retard` : ''}${nn ? `, ${nn} nouveauté${nn > 1 ? 's' : ''}` : ''}` } }, h('span.mh-av', { class: pat(c.id), text: avatarText(c), attrs: { 'aria-hidden': 'true' } }), h('span.mc-it-t', {}, h('b', { text: name }), sub), sig, icon('chevRight', 'ic ic--sm mh-chev')),
     );
   }
+  // Lignes de « Ma classe » comprises : leurs pastilles « nouveau » et « en retard » restaient celles
+  // de l'ouverture, même après la lecture des cours en arrière-plan.
   function refreshHomeRow(id) {
-    const li = $(`[data-row="${id}"]`, homeBody);
     const c = enrolledById.get(Number(id));
-    if (li && c) li.replaceWith(homeRow(c));
+    if (c) $$(`[data-row="${id}"]`, homeBody).forEach((li) => li.replaceWith(homeRow(c, Boolean(li.closest('#mh-class')))));
   }
 
   function catRow(c, inClass = false) {
     const name = cleanName(c.fullname);
     const [k, lab] = c.self ? ['ok', 'Inscription libre'] : ['none', 'Sur demande'];
     return h('li', {}, h('button.mh-row.mh-row--other', { type: 'button', data: { mcCourse: c.id }, attrs: { 'aria-label': `${name}, ${catLabel(c)}, pas inscrit, ${lab}${c.guest ? ', accès invité possible' : ''}` } }, h('span.mh-av.mh-av--ghost', { class: pat(c.id), text: avatarText(c), attrs: { 'aria-hidden': 'true' } }), h('span.mc-it-t', {}, h('b', { text: name }), h('span.mh-row-s', { text: `${inClass ? [lab, ...(c.teachers ?? []).slice(0, 2)].join(' · ') : catLabel(c)}${c.guest ? ' · accès invité' : ''}` })), h('span.mh-sig', {}, inClass ? pill('warn', 'Pas inscrit') : pill(k, lab)), icon('chevRight', 'ic ic--sm mh-chev')));
+  }
+
+  /** Cours de la classe pour ce semestre, d'après sa catégorie (« ISIS-FIE4-SEMESTRE7 »). */
+  function inSem(c, n) {
+    const { promo: p, semester } = MC.promoOfCategory(c.category);
+    return p === promo?.() && semester === n;
   }
 
   /** « Ma classe » : tous les cours du semestre de la classe, suivis ou non (pour s'y inscrire). */
@@ -935,20 +973,30 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       ),
       body,
     );
-    const fill = () => {
-      const list = (catalogList ?? [])
-        .filter((c) => c.promo === myPromo && c.semester === semShown)
-        .sort((a, b) => isEnrolled(b.id) - isEnrolled(a.id) || normalize(cleanName(a.fullname)).localeCompare(normalize(cleanName(b.fullname)), 'fr'));
-      const mine = list.filter((c) => isEnrolled(c.id)).length;
+    const byName = (a, b) => normalize(cleanName(a.fullname)).localeCompare(normalize(cleanName(b.fullname)), 'fr');
+    // `note` : catalogue en cours de lecture ou illisible. Les cours suivis de ce semestre s'affichent
+    // quand même (ils viennent de la liste « mes cours », pas du catalogue) : sinon, catalogue en panne ou
+    // cours rangé hors de l'arbre ISIS, ils n'apparaissaient nulle part dans l'accueil.
+    const fill = (note = null) => {
+      const fromCat = (catalogList ?? []).filter((c) => c.promo === myPromo && c.semester === semShown);
+      const inCat = new Set(fromCat.map((c) => c.id));
+      const mineList = [...fromCat.filter((c) => isEnrolled(c.id)).map((c) => enrolledById.get(c.id)), ...enrolled.filter((c) => !inCat.has(c.id) && inSem(c, semShown))].sort(byName);
+      const others = fromCat.filter((c) => !isEnrolled(c.id)).sort(byName);
+      const total = mineList.length + others.length;
+      const mine = mineList.length;
+      // replaceChildren (DOM) écrirait « null » en toutes lettres : on ne lui passe que des nœuds.
       body.replaceChildren(
-        h('p.mh-class-sum', { text: list.length ? `${list.length} cours · ${mine ? `inscrit à ${mine}` : 'inscrit à aucun'}${list.length - mine ? ` · ${list.length - mine} où tu peux demander ou faire ton inscription` : ''}` : `Aucun cours trouvé sur Moodle pour le semestre ${semShown}.` }),
-        list.length ? h('ul.mh-rows', {}, ...list.map((c) => (isEnrolled(c.id) ? homeRow(enrolledById.get(c.id), true) : catRow(c, true)))) : null,
+        ...[
+          note ? null : h('p.mh-class-sum', { text: total ? `${total} cours · ${mine ? `inscrit à ${mine}` : 'inscrit à aucun'}${others.length ? ` · ${others.length} où tu peux demander ou faire ton inscription` : ''}` : `Aucun cours trouvé sur Moodle pour le semestre ${semShown}.` }),
+          total ? h('ul.mh-rows', {}, ...mineList.map((c) => homeRow(c, true)), ...others.map((c) => catRow(c, true))) : null,
+          note,
+        ].filter(Boolean),
       );
     };
     if (catalogList) fill();
     else {
-      body.replaceChildren(h('p.mh-now-calm.mh-other-load', {}, h('span.spinner'), 'Lecture des cours de ta classe sur Moodle…'));
-      loadCatalog().then(() => box.isConnected && fill(), (err) => box.isConnected && body.replaceChildren(h('p.mh-now-calm.mh-other-load', {}, icon('alert', 'ic ic--sm'), `Liste indisponible : ${err.message}`)));
+      fill(h('p.mh-now-calm.mh-other-load', {}, h('span.spinner'), 'Lecture des cours de ta classe sur Moodle…'));
+      loadCatalog().then(() => box.isConnected && fill(), (err) => box.isConnected && fill(h('p.mh-now-calm.mh-other-load', {}, icon('alert', 'ic ic--sm'), `Cours où tu n’es pas inscrit : liste indisponible (${err.message}).`)));
     }
     return box;
   }
@@ -966,7 +1014,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       if (!promos.includes(catFilter)) catFilter = 'Tous';
       body.replaceChildren(
         h('div.mh-filters', { attrs: { role: 'group', 'aria-label': 'Filtrer par promotion' } }, ...promos.map((p) => h('button.mc-chip', { type: 'button', class: p === catFilter ? 'is-on' : '', data: { catFilter: p }, text: p, attrs: { 'aria-pressed': String(p === catFilter) } }))),
-        h('ul.mh-rows.mh-rows--other', {}, ...list.filter((c) => catFilter === 'Tous' || c.promo === catFilter).map(catRow)),
+        h('ul.mh-rows.mh-rows--other', {}, ...list.filter((c) => catFilter === 'Tous' || c.promo === catFilter).map((c) => catRow(c))),
       );
     };
     const load = () => {
@@ -1041,10 +1089,10 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   }
   function hl(text, q) {
     const span = h('span.mc-r-t');
-    const n = normalize(text);
+    // Même comparaison que la recherche (lower) : accents retirés, ponctuation gardée, donc même
+    // longueur que le texte affiché pour les lettres accentuées ; sinon, on ne surligne pas.
+    const n = lower(text);
     const i = q ? n.indexOf(q) : -1;
-    // normalize() garde la longueur pour les lettres accentuées, mais pas pour la ponctuation :
-    // on ne surligne que si les deux textes sont alignés.
     if (i < 0 || n.length !== text.length) span.textContent = text;
     else span.append(text.slice(0, i), h('mark', { text: text.slice(i, i + q.length) }), text.slice(i + q.length));
     return span;
@@ -1178,11 +1226,19 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
 
   // ------------------------------------------------------------------ navigation
 
+  // Une étape par page (accueil, cours), posée par core/nav.js : elle attend qu'une fermeture en cours
+  // (Mes notes, plein écran…) ait retiré la sienne.
   function push(st) {
-    try {
-      history.pushState(st, '', st.mc === 'course' ? `#moodle/${st.id}` : '#moodle');
-      depth += 1;
-    } catch {}
+    pushStep('moodle', st, st.mc === 'course' ? `#moodle/${st.id}` : '#moodle', onBack);
+    trail.push(st);
+  }
+  /** « Retour » du navigateur ou du téléphone : la page d'avant (st), ou le tableau de bord. */
+  function onBack(st) {
+    if (!isOpen) return;
+    trail.pop();
+    if (st?.mc === 'course') openCourse(st.id, { hist: false });
+    else if (st?.mc === 'home') openHome(null, { hist: false });
+    else close();
   }
   function setSwitchLabel(name) {
     const span = $('.mc-switch > span', title);
@@ -1190,6 +1246,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     $('.mc-switch', title)?.setAttribute('aria-label', `${name} : changer de cours ou chercher`);
   }
   function setMode(m, name = '') {
+    unhold?.();
     mode = m;
     view.classList.toggle('is-home', m === 'home');
     view.classList.toggle('is-course', m === 'course');
@@ -1231,6 +1288,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
 
   async function openHome(from = null, { animate = true, hist = true, query = '' } = {}) {
     if (!isSignedIn()) return false;
+    const same = isOpen && mode === 'home'; // déjà sur l'accueil : pas de nouvelle entrée d'historique
     leaveCourse();
     token++;
     curId = null;
@@ -1238,7 +1296,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     setMode('home');
     show(from, animate);
     scroll.scrollTop = 0;
-    if (hist) push({ mc: 'home' });
+    if (hist && !same) push({ mc: 'home' });
     homeBody.replaceChildren(h('div.mh-search', {}, searchBox), h('div.mh-now.mh-now--skel', {}, h('span.skel.skel--block.skel-h180')));
     searchBox.classList.add('is-big');
     closeBtn.focus({ preventScroll: true });
@@ -1246,7 +1304,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
       if (!enrolled.length) await loadEnrolled();
     } catch (err) {
       if (err instanceof NotSignedIn) return onSessionLost('moodle');
-      homeBody.replaceChildren(h('div.empty.empty--err', {}, h('span.empty-ic', {}, icon('offline', 'ic ic--lg')), h('h3', { text: 'Moodle ne répond pas' }), h('p', { text: err.message })));
+      homeBody.replaceChildren(h('div.empty.empty--err', {}, h('span.empty-ic', {}, icon('offline', 'ic ic--lg')), h('h3', { text: 'Moodle ne répond pas' }), h('p', { text: err.message }), h('button.btn.btn--sm', { type: 'button', on: { click: () => openHome(null, { hist: false, animate: false }) } }, icon('retry', 'ic ic--sm'), 'Réessayer')));
       return true;
     }
     if (mode !== 'home') return true;
@@ -1263,6 +1321,9 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   async function openCourse(id, { from = null, animate = true, itemId = null, hist = true, guest = false } = {}) {
     id = Number(id);
     if (!id || !isSignedIn()) return false;
+    // Même cours (un résultat de recherche dans le cours ouvert) : pas de nouvelle entrée d'historique,
+    // sinon « Retour » semblerait ne rien faire.
+    const same = isOpen && mode === 'course' && curId === id;
     leaveCourse();
     const my = ++token;
     curId = id;
@@ -1272,7 +1333,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     view.classList.toggle('is-preview', !known);
     show(from, animate);
     scroll.scrollTop = 0;
-    if (hist) push({ mc: 'course', id });
+    if (hist && !same) push({ mc: 'course', id });
     $('.mc-switch', title)?.focus({ preventScroll: true });
     if (!known) {
       loadCatalog().catch(() => {});
@@ -1317,36 +1378,61 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     const sec = target.closest('.mc-sec') ?? target;
     if (sec.dataset.sec && !sec.classList.contains('is-open')) toggleSec(sec.dataset.sec, true);
     target.querySelectorAll(':scope > details, .mc-dd').forEach((det) => (det.open = true));
-    target.scrollIntoView({ behavior: motionOK() ? 'smooth' : 'auto', block: target.classList.contains('mc-sec') ? 'start' : 'center' });
+    const block = target.classList.contains('mc-sec') ? 'start' : 'center';
+    target.scrollIntoView({ behavior: motionOK() ? 'smooth' : 'auto', block });
     restartClass(target, 'is-flash');
+    hold(targetId, block);
   }
 
-  function close(fromPop = false) {
+  // Après un saut (rendu ouvert depuis la tuile, résultat de recherche), les cartes de devoirs et les
+  // images placées au-dessus se complètent encore : l'élément visé glissait hors de l'écran. Pendant
+  // 2,5 s, tant que l'étudiant ne fait pas défiler lui-même, il est remis en place à chaque changement.
+  let unhold = null;
+  function hold(targetId, block) {
+    unhold?.();
+    if (!('ResizeObserver' in window)) return;
+    const EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+    let first = true; // ResizeObserver répond une fois tout de suite : le défilement doux continue
+    const ro = new ResizeObserver(() => {
+      if (first) return (first = false);
+      document.getElementById(targetId)?.scrollIntoView({ block });
+    });
+    const stop = () => {
+      ro.disconnect();
+      clearTimeout(timer);
+      EVENTS.forEach((t) => scroll.removeEventListener(t, stop));
+      unhold = null;
+    };
+    const timer = setTimeout(stop, 2500);
+    EVENTS.forEach((t) => scroll.addEventListener(t, stop, { passive: true }));
+    ro.observe(main);
+    unhold = stop;
+  }
+
+  function close() {
     if (!isOpen) return;
     leaveCourse();
     token++;
     isOpen = false;
+    unhold?.();
     closeResults(true);
-    if (!fromPop && depth) {
-      skipPop = true;
-      try {
-        history.go(-depth);
-      } catch {
-        skipPop = false;
-      }
-    }
-    depth = 0;
+    closeLayer('moodle'); // ses étapes quittent l'historique (déjà parties si l'on vient de « Retour »)
+    trail = [];
     spy?.disconnect();
     app.classList.remove('has-overlay');
     if (bento) bento.inert = false;
     renderTileBadges();
     const back = opener?.isConnected && opener.offsetParent ? opener : null;
+    // Le focus revient à ce qui a été cliqué (bouton de la tuile, ligne d'un rendu…), pas à la tuile
+    // entière, qui ne le prend pas.
+    const focusTo = trigger?.isConnected && trigger.offsetParent ? trigger : back;
+    trigger = null;
     const done = () => {
       view.hidden = true;
       app.classList.remove('course-open');
       lockScroll(false);
       main.replaceChildren();
-      back?.focus({ preventScroll: true });
+      focusTo?.focus({ preventScroll: true });
     };
     if (motionOK() && back) {
       const a = back.getBoundingClientRect();
@@ -1356,18 +1442,6 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     else done();
   }
 
-  window.addEventListener('popstate', (e) => {
-    if (skipPop) {
-      skipPop = false;
-      return;
-    }
-    if (!isOpen) return;
-    depth = Math.max(0, depth - 1);
-    const st = e.state;
-    if (st?.mc === 'course') openCourse(st.id, { hist: false });
-    else if (st?.mc === 'home') openHome(null, { hist: false });
-    else close(true);
-  });
   // Adresse « #moodle… » restée d'une visite précédente : on repart du tableau de bord.
   if (/^#moodle/.test(location.hash)) {
     try {
@@ -1394,7 +1468,13 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
   view.addEventListener('click', (e) => {
     const t = e.target;
     if (t.closest('.fs-x') === closeBtn) return close();
-    if (t.closest('.mc-back')) return openHome(null);
+    // « ← » : si l'accueil Moodle est juste avant dans l'historique, on y revient (le bouton
+    // Retour du navigateur ne ramène pas ensuite au cours qu'on vient de quitter).
+    if (t.closest('.mc-back')) {
+      if (trail.at(-2)?.mc !== 'home' || !popStep('moodle')) return openHome(null);
+      trail.pop();
+      return openHome(null, { hist: false });
+    }
     if (t.closest('.mc-switch')) return pop.hidden ? openSwitcher() : closeResults(false);
     const file = t.closest('.mc-file, .mc-dlbtn, .mc-zip');
     if (file) return openFile(file);
@@ -1491,7 +1571,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     if (!v) return say('Entre la clé donnée par l’enseignant.');
     err.hidden = true;
     input.removeAttribute('aria-invalid');
-    const res = await enrol(f.dataset.mcKey, v, $('button', f));
+    const res = await enrol(f.dataset.mcKey, v, $('button', f), true);
     if (res instanceof Error && !(res instanceof NotSignedIn)) say(res.message);
   });
 
@@ -1505,6 +1585,7 @@ export function createMoodleView({ app, schedule, matcher, notes, promo, isSigne
     e.preventDefault();
     const dlg = el.closest('dialog[open]');
     const from = el.closest('.course, .spotlight, .ev, .dl-item, .tile') ?? el;
+    if (!isOpen) trigger = el;
     dlg?.close();
     if (el.dataset.moodleCourse) openCourse(el.dataset.moodleCourse, { from: dlg ? null : from, itemId: el.dataset.moodleItem || null });
     else openHome(dlg ? null : el.closest('.tile') ?? el, { query: el.dataset.moodleQuery || '' });

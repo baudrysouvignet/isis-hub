@@ -33,6 +33,9 @@ test('les offres de l’école : « [ISIS] », moins de 6 mois, sans doublon, le
   assert.equal(list[2].path, '/jobboard/index/index?jobTitle=%5BISIS%5D', 'lien douteux remplacé par la liste');
   assert.deepEqual(A.latestOf(list), { id: 660434, at: '2026-12-02 10:17:13' });
   assert.equal(A.latestOf([]), null);
+  // Une offre datée dans le futur n'est pas « la plus récente » (elle masquerait les vraies nouvelles).
+  const future = [...list, { id: 999, at: '2026-12-04 09:00:00' }];
+  assert.deepEqual(A.latestOf(future, NOW), { id: 660434, at: '2026-12-02 10:17:13' });
 });
 
 test('liens vers Alumni : par la connexion ENT du site, qui ramène à l’offre', () => {
@@ -213,6 +216,14 @@ test('la même structure dans la rubrique : même nom ou autre nom, la même vil
     { id: 'c3', n: 'CHU', p: 'fr:31555', k: ['s4'] },
   ];
   assert.deepEqual(O.sameCompanies(chu, companies).map((c) => c.id), ['c1', 'c2']);
+  // Un nom contenu dans l'autre compte par mots entiers seulement.
+  const others = [
+    { id: 'd1', n: 'Entreprise Démo Toulouse 11', p: 'x', k: ['s5'] },
+    { id: 'd2', n: 'Pharmacie centrale', p: 'x', k: ['s6'] },
+    { id: 'd3', n: 'Groupe Entreprise Démo Toulouse 1 Sud', p: 'x', k: ['s7'] },
+  ];
+  assert.deepEqual(O.sameCompanies({ company: 'Entreprise Démo Toulouse 1', p: {} }, others).map((c) => c.id), ['d3']);
+  assert.deepEqual(O.sameCompanies({ company: 'PHARMA', p: {} }, others), []);
   assert.equal(O.sectorOf(chu), 'Santé');
   assert.equal(O.colorOf('CHU DE POITIERS'), O.colorOf('chu de poitiers'));
   assert.equal(O.ago('2026-12-02 10:17:13', NOW), 'hier');

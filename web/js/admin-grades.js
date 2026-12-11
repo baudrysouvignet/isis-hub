@@ -15,19 +15,18 @@
 
 import { $, $$, h, icon, toast } from './core/dom.js';
 import { normalizeImport } from './core/grades-import.js';
+import { parseNum } from './core/grades.js';
 import { EXAMPLE } from './admin-grades-example.js';
 
 const DEFAULT_MESSAGE = 'Ta maquette de notes n’a pas encore été saisie. Le système de notes sera disponible très bientôt : merci de ta patience !';
 const rid = (p) => `${p}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(36)}`;
-const num = (v) => {
-  const n = parseFloat(String(v).replace(',', '.'));
-  return Number.isFinite(n) ? n : 0;
-};
+// « 1,5 » ou « 1.5 » ; illisible (« 2abc ») : 0, que le serveur refuse (le champ est marqué en rouge).
+const num = (v) => parseNum(v) ?? 0;
 const fmt = (n) => String(Math.round((Number(n) || 0) * 100) / 100).replace('.', ',');
 const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
 /** Champ lié au modèle : chaque frappe met à jour l'objet puis appelle onChange. */
-function bound(obj, key, onChange, { label, placeholder = '', type = 'text', max = 120, numeric = false, upper = false, cls = '' } = {}) {
+function bound(obj, key, onChange, { label, placeholder = '', type = 'text', max = 120, numeric = false, positive = true, upper = false, cls = '' } = {}) {
   const i = h('input.input', {
     type,
     class: cls,
@@ -36,6 +35,12 @@ function bound(obj, key, onChange, { label, placeholder = '', type = 'text', max
   });
   i.addEventListener('input', () => {
     obj[key] = numeric ? num(i.value) : upper ? i.value.trim().toUpperCase() : i.value;
+    if (numeric) {
+      // Nombre illisible, ou coefficient nul : signalé tout de suite, pas seulement au refus du serveur.
+      const n = parseNum(i.value);
+      if (n === null || n > 100 || (positive && n <= 0)) i.setAttribute('aria-invalid', 'true');
+      else i.removeAttribute('aria-invalid');
+    }
     onChange();
   });
   return i;
@@ -84,6 +89,7 @@ export function setupGradesAdmin({ api, getClasses }) {
     $('[data-gr-status]', bar).textContent = d ? 'Modifications non enregistrées' : 'Tout est enregistré';
     $('[data-gr-save]', bar).disabled = !d || !model;
     $('[data-gr-reset]', bar).disabled = !d;
+    $('[data-gr-remove]', bar).hidden = !book[cls]; // rien d'enregistré : rien à retirer
     renderList();
   }
 
@@ -437,8 +443,8 @@ export function setupGradesAdmin({ api, getClasses }) {
           'div.gr-rules',
           {},
           h('span', { text: 'Seuils' }),
-          h('label', {}, 'UE ≥ ', bound(model.rules, 'ue', touch, { numeric: true, max: 5, label: 'Moyenne minimale d’une UE', cls: 'gr-num' })),
-          h('label', {}, 'matière ≥ ', bound(model.rules, 'matiere', touch, { numeric: true, max: 5, label: 'Note éliminatoire d’une matière', cls: 'gr-num' })),
+          h('label', {}, 'UE ≥ ', bound(model.rules, 'ue', touch, { numeric: true, positive: false, max: 5, label: 'Moyenne minimale d’une UE', cls: 'gr-num' })),
+          h('label', {}, 'matière ≥ ', bound(model.rules, 'matiere', touch, { numeric: true, positive: false, max: 5, label: 'Note éliminatoire d’une matière', cls: 'gr-num' })),
           h('small.gf-h', { text: 'En dessous : rattrapage (UE), ou toute l’UE en rattrapage (matière).' }),
         ),
         S.ues.length ? ues : h('p.gr-empty', { text: 'Aucune UE pour ce semestre.' }),
@@ -519,12 +525,18 @@ export function setupGradesAdmin({ api, getClasses }) {
     const file = fileIn.files[0];
     fileIn.value = '';
     if (!file) return;
-    if (file.size > 512 * 1024) return toast('Fichier trop lourd (512 Ko au plus).');
+    if (file.size > 512 * 1024) return toast('Fichier trop lourd (512 Ko au plus).', 'alert');
+    let json;
+    try {
+      json = JSON.parse(await file.text());
+    } catch {
+      return toast('Import impossible : ce fichier n’est pas un JSON lisible.', 'alert'); // pas le message technique du navigateur
+    }
     let parsed;
     try {
-      parsed = normalizeImport(JSON.parse(await file.text()), { currentClass: cls });
+      parsed = normalizeImport(json, { currentClass: cls });
     } catch (err) {
-      return toast(`Import impossible : ${err.message}`);
+      return toast(`Import impossible : ${err.message}`, 'alert');
     }
     const keys = Object.keys(parsed);
     if (keys.length === 1 && keys[0] === cls) {
@@ -645,30 +657,49 @@ export function setupGradesAdmin({ api, getClasses }) {
 
   // ------------------------------------------------------------ enregistrement
 
+  /**
+   * La copie du serveur remplace celle de l'éditeur (enregistrement, annulation) : ce qui était
+   * déplié le reste (UE à la même place, matières par identifiant), au lieu de tout replier.
+   */
+  function keepOpened(prev, next) {
+    next?.semesters?.forEach((S, si) =>
+      S.ues.forEach((U, ui) => {
+        const P = prev?.semesters?.[si]?.ues?.[ui];
+        if (P && opened.has(P)) opened.add(U);
+        const before = new Map((P?.matieres ?? []).map((M) => [M.id, M]));
+        U.matieres.forEach((M) => opened.has(before.get(M.id)) && opened.add(M));
+      }),
+    );
+  }
+
   $('[data-gr-save]', bar).addEventListener('click', async () => {
     if (!model) return;
     try {
       book = await api('grades', { class: cls, grades: model });
+      const prev = model;
       model = structuredClone(book[cls]);
+      keepOpened(prev, model);
       render();
-      toast(model.disabled ? `${cls} enregistrée : notes désactivées, les étudiants voient le message` : `${cls} enregistrée : les étudiants peuvent saisir leurs notes`, 'check');
+      toast(model.disabled ? `${labelOf(cls)} enregistrée : notes désactivées, les étudiants voient le message` : `${labelOf(cls)} enregistrée : les étudiants peuvent saisir leurs notes`, 'check');
     } catch (err) {
-      toast(`Refusée : ${err.message}`);
+      toast(`Refusée : ${err.message}`, 'alert');
     }
   });
   $('[data-gr-reset]', bar).addEventListener('click', () => {
+    const prev = model;
     model = book[cls] ? structuredClone(book[cls]) : null;
+    keepOpened(prev, model);
     render();
   });
   $('[data-gr-remove]', bar).addEventListener('click', async () => {
-    if (!book[cls] || !confirm(`Retirer la maquette de notes de ${cls} ? Les étudiants verront le message d’attente.`)) return;
+    if (!book[cls] || !confirm(`Retirer la maquette de notes de ${labelOf(cls)} ? Les étudiants verront le message d’attente.`)) return;
     try {
       book = await api('grades', { class: cls, grades: null });
       model = null;
       render();
-      toast(`Maquette de ${cls} retirée`, 'check');
+      toast(`Maquette de ${labelOf(cls)} retirée`, 'check');
     } catch (err) {
-      toast(`Refusé : ${err.message}`);
+      toast(`Refusé : ${err.message}`, 'alert');
     }
   });
   addEventListener('beforeunload', (e) => {
@@ -676,6 +707,8 @@ export function setupGradesAdmin({ api, getClasses }) {
   });
 
   return {
+    /** Maquette modifiée et pas enregistrée : une session expirée ne doit pas la faire perdre (admin.js). */
+    dirty: () => Boolean(model) && dirty(),
     async load() {
       book = await api('grades');
       const keys = Object.keys(getClasses()?.classes ?? {});

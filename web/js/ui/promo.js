@@ -11,7 +11,7 @@
 // Aucune classe n'est cochée d'avance pour un nouveau venu (une classe sans option se validait sans
 // rien toucher). Changer de classe garde le groupe, la langue ou le parcours s'ils y existent.
 
-import { $, $$, h, motionOK } from '../core/dom.js';
+import { $, $$, h, icon, motionOK } from '../core/dom.js';
 import { classes, choicesFor, isComplete, trackLabel, LANGUAGES, classOf } from '../portals/classes.js';
 
 const RULE = {
@@ -23,7 +23,7 @@ const ROWS = { FIE: 'Formation initiale', FIA: 'Apprentissage' };
 const YEARS = ['1re', '2e', '3e', '4e', '5e'];
 const ASK = { track: 'Choisis ton parcours', group: 'Choisis ton groupe', language: 'Choisis ta langue' };
 
-export function createPromo({ onChosen }) {
+export function createPromo({ onChosen, onCancel, canCancel = () => false }) {
   const screen = $('[data-screen="promo"]');
   const form = $('[data-promo-form]', screen);
   const table = $('[data-promo-grid]', screen);
@@ -38,6 +38,16 @@ export function createPromo({ onChosen }) {
   const submit = $('button[type="submit"]', form);
   let doneLabel = 'Accéder à mon tableau de bord';
   const tick = () => $('#tpl-promo-tick').content.firstElementChild.cloneNode(true);
+
+  // Changer de classe depuis le tableau de bord : y revenir sans rien changer (seul « Enregistrer »
+  // le permettait, ou le retour du navigateur). Échap fait de même.
+  const back = h('button.btn.btn--ghost.btn--sm.pf-back', { type: 'button', hidden: true, on: { click: () => onCancel?.() } }, icon('back', 'ic ic--xs'), 'Retour au tableau de bord');
+  $('.onb-head', screen).prepend(back);
+  screen.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || back.hidden) return;
+    e.preventDefault();
+    onCancel?.();
+  });
 
   // ------------------------------------------------------------ 1. la classe
 
@@ -180,7 +190,10 @@ export function createPromo({ onChosen }) {
     const miss = missing();
     if (miss) return goTo(miss);
     const { promo, choice } = current();
-    if (promo && isComplete(promo, choice)) onChosen(promo, choice);
+    // Seulement les réponses que cette classe demande : un parcours coché en FIE4 puis laissé pour
+    // FIE3 ne part pas avec elle (ni dans les réglages, ni dans la sauvegarde).
+    const kept = Object.fromEntries(choicesFor(promo).map((k) => [k, choice[k]]));
+    if (promo && isComplete(promo, kept)) onChosen(promo, kept);
   });
 
   return {
@@ -193,6 +206,7 @@ export function createPromo({ onChosen }) {
         mode === 'change' ? 'Ta classe et tes options' : firstName ? `Bienvenue ${firstName}, quelle est ta classe\u00a0?` : 'Quelle est ta classe\u00a0?'; // « ? » jamais seul en bout de ligne
       pill.textContent = mode === 'first' ? 'Connecté · première visite' : mode === 'guest' ? 'Sans connexion' : 'Changer de classe';
       doneLabel = mode === 'change' ? 'Enregistrer' : 'Accéder à mon tableau de bord';
+      back.hidden = mode !== 'change' || !onCancel || !canCancel();
       update();
       setTimeout(() => ($('input[name="promo"]:checked', form) ?? $('input[name="promo"]', form))?.focus({ preventScroll: true }), 60);
     },

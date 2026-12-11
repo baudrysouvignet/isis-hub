@@ -115,6 +115,8 @@ button.class-chip:hover { background: var(--hover); }
   font: 500 13px/1.45 var(--font); color: var(--text-2);
 }
 .reader-note a { color: var(--brand); }
+/* Texte long (images affichées) : il passe à la ligne à côté de l'icône, pas en dessous. */
+.reader-note > span { flex: 1 1 16em; min-width: 0; }
 .reader-note-btn { padding: 0; border: 0; background: none; color: var(--brand); font: 600 13px/1.45 var(--font); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; min-height: 24px; }
 .reader-note-btn:hover { text-decoration-thickness: 2px; }
 .reader-html .mail-img { max-width: 100%; height: auto; vertical-align: middle; border-radius: 4px; }
@@ -154,6 +156,9 @@ button.class-chip:hover { background: var(--hover); }
   font: 550 13.5px/1.4 var(--font);
 }
 .toast.is-in { animation: rise .32s var(--ease) both; }
+/* Dans la couche du dessus (popover, core/dom.js) : sans le cadre, le défilement et le placement en haut
+   que le navigateur donne à un popover. */
+.toast[popover] { top: auto; border: 0; overflow: visible; }
 @media (max-width: 759.98px) { .toast { bottom: calc(84px + env(safe-area-inset-bottom)); } }
 
 /* Plein écran : toujours en semaine, le choix Jours / Semaine disparaît pour ne pas tromper. */
@@ -170,6 +175,8 @@ button.chip.sync { gap: 5px; background: transparent; box-shadow: inset 0 0 0 1p
 button.chip.sync:hover { background: var(--hover); color: var(--text); }
 button.chip.sync .ic { width: 12px; height: 12px; }
 button.chip.sync.is-busy { pointer-events: none; opacity: .7; }
+/* Messagerie en panne : « Indisponible », en rouge, jamais « À jour » (ui/mails.js, renderSync). */
+button.chip.sync.is-down { color: var(--err); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--err) 40%, transparent); }
 
 /* Pièces jointes d'un message en cours d'écriture */
 .cmp-files { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 0; }
@@ -368,6 +375,7 @@ button { -webkit-tap-highlight-color: transparent; }
 @container ev (max-width: 84.98px) { .ev--crous .crous-when { display: none; } }
 
 .crous-sheet .cs-kicker { display: flex; align-items: center; gap: 8px; }
+.crous-sheet .sheet-body { padding-top: 16px; } /* « Entrées » collé au trait de l'en-tête (téléphone : 6 px), comme la fiche d'un cours */
 .crous-cat + .crous-cat { margin-top: 18px; }
 .crous-cat h3 { font: 650 12px/1 var(--font); letter-spacing: .07em; text-transform: uppercase; color: var(--crous); margin-bottom: 8px; }
 .crous-cat ul { display: grid; gap: 6px; }
@@ -457,6 +465,8 @@ button.rfile-main:hover, .rfile-dl:hover { background: var(--hover); }
 .rfile-dl { display: grid; place-items: center; width: 38px; border: 0; border-left: 1px solid var(--line); background: transparent; color: var(--brand); }
 
 .att-sheet { width: min(980px, calc(100vw - 32px)); }
+/* Téléphone : fiche du bas sur toute la largeur, comme les autres (elle s'arrêtait à 32 px du bord). */
+@media (max-width: 759.98px) { .att-sheet { width: 100%; } }
 .att-head { flex: 1; min-width: 0; }
 .att-head h2 { font: 700 17px/1.3 var(--font); overflow-wrap: anywhere; }
 .att-sheet .sheet-head { gap: 8px; align-items: center; }
@@ -498,6 +508,7 @@ button.rfile-main:hover, .rfile-dl:hover { background: var(--hover); }
 .pv-tab[aria-selected="true"] { background: var(--surface); color: var(--text); }
 .pv-cellbar { min-height: 34px; margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--surface); font: 500 13px/1.35 var(--font); overflow-wrap: anywhere; max-height: 30%; overflow: auto; }
 .pv-cellbar:empty::before { content: "Touche une cellule pour lire tout son texte."; color: var(--text-3); }
+@media (hover: hover) and (pointer: fine) { .pv-cellbar:empty::before { content: "Clique sur une cellule pour lire tout son texte."; } }
 .pv-cellbar b { margin-right: 6px; color: var(--brand); font-variant-numeric: tabular-nums; }
 .pv-grid { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: max-content; background: var(--surface); font: 450 12.5px/1.3 var(--font); }
 .pv-grid col.pv-rowh { width: 44px; }
@@ -592,7 +603,8 @@ button.rfile-main:hover, .rfile-dl:hover { background: var(--hover); }
 }
 .meet-notes { margin: 0; padding: 10px 12px 10px 28px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 4px; font: 450 12.5px/1.4 var(--font); color: var(--text-2); }
 .rule-form .input { height: 40px; }
-.rule-form--grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.2fr) minmax(0, 1.2fr) auto; align-items: end; }
+/* Deux colonnes : sur quatre, la fiche (≈ 480 px) coupait « l'expéditeur » et « mettre à la corbeille ». */
+.rule-form--grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
 @media (max-width: 759.98px) { .rule-form--grid { grid-template-columns: minmax(0, 1fr); } }
 .icon-btn--sm { min-width: 32px; min-height: 32px; width: 32px; height: 32px; }
 .tag-pick .check { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); align-items: center; }
@@ -601,6 +613,8 @@ button.rfile-main:hover, .rfile-dl:hover { background: var(--hover); }
 /* Installation de l'application (onglets sans curseur glissant : 3 choix) */
 .install-tabs { display: flex; width: 100%; margin-bottom: 16px; }
 .install-tabs .seg-btn { flex: 1; border-radius: 9px; }
+/* 320 px : « iPhone · iPad » passait sur deux lignes. */
+@media (max-width: 379.98px) { .install-tabs .seg-btn { flex: 1 1 auto; padding: 0 6px; white-space: nowrap; } }
 .install-tabs .seg-btn[aria-selected="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1, 0 1px 2px rgba(0,0,0,.08)); }
 .install-steps { display: grid; gap: 10px; counter-reset: step; }
 .install-steps li {
@@ -680,7 +694,7 @@ button.rfile-main:hover, .rfile-dl:hover { background: var(--hover); }
 .nt-body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .nt-open {
   display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0;
-  margin: -8px -10px 0; padding: 8px 10px 10px; border: 0; border-radius: 16px;
+  margin: -8px -10px 0; padding: 8px 10px 10px; border: 0; border-radius: 16px; overflow: hidden; /* jamais sur le pied de la tuile */
   background: transparent; text-align: left; color: inherit;
   transition: background-color var(--d-fast), transform var(--d-fast) var(--ease);
 }
@@ -704,7 +718,8 @@ button.rfile-main:hover, .rfile-dl:hover { background: var(--hover); }
 .nt-ue-v { font: 720 14px/1.35 var(--font); font-variant-numeric: tabular-nums; }
 .nt-ue-v.is-low { color: var(--err); }
 .nt-ue.is-none .nt-ue-name, .nt-ue.is-none .nt-ue-v { color: var(--text-3); }
-.nt-last { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
+.nt-ue-more { grid-column: 1 / -1; padding-left: 28px; font: 550 12.5px/1.3 var(--font); color: var(--text-3); }
+.nt-last { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding-top: 12px; border-top: 1px solid var(--line); }
 .nt-g { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font: 500 13px/1.3 var(--font); color: var(--text-2); }
 .nt-g > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nt-g b { font: 700 13.5px/1 var(--font); color: var(--text); font-variant-numeric: tabular-nums; }
@@ -895,7 +910,9 @@ button.ng:active { transform: scale(.97); }
 .has-overlay.notes-open .reader { display: none; }
 
 /* ---- Feuille « Ajouter une note » ---- */
-.nadd .sheet-body, .ngoal-body { display: grid; gap: 16px; padding-top: 18px; align-content: start; }
+/* Rangées à la hauteur de leur contenu : sinon, quand la feuille défile (téléphone), l'aperçu se
+   tassait à sa hauteur minimale et son texte débordait du cadre. */
+.nadd .sheet-body, .ngoal-body { display: grid; grid-auto-rows: max-content; gap: 16px; padding-top: 18px; align-content: start; }
 .nadd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .nchip {
   display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border-radius: 999px;
@@ -906,6 +923,8 @@ button.ng:active { transform: scale(.97); }
 .nchip[aria-pressed="true"] { border-style: solid; border-color: var(--brand); background: var(--brand); color: var(--brand-ink); }
 .nchip[aria-pressed="true"] .nchip-m { color: color-mix(in srgb, var(--brand-ink) 78%, transparent); }
 .nadd-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: end; }
+/* Téléphone : « Note … sur 20 » et le coefficient ne tiennent pas côte à côte (ils se chevauchaient) */
+@media (max-width: 459.98px) { .nadd-row { grid-template-columns: minmax(0, 1fr); gap: 14px; } .nadd-row .stepper { justify-self: start; } }
 .nadd-grade { display: flex; align-items: center; gap: 10px; }
 .nadd-val { width: 104px; height: 56px; text-align: center; font: 760 26px/1 var(--font); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .nadd-out { width: 64px; text-align: center; font-weight: 600; }
@@ -919,6 +938,7 @@ button.ng:active { transform: scale(.97); }
 .nadd.is-slot:not(.is-sim) .nadd-label-h { display: block; }
 .nadd-preview { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); min-height: 48px; }
 .nadd-hint { font: 500 13px/1.45 var(--font); color: var(--text-3); }
+.nadd-hint.is-bad { color: var(--err); font-weight: 600; }
 .nadd-pr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto 56px; align-items: center; gap: 8px; font: 550 13.5px/1.2 var(--font); font-variant-numeric: tabular-nums; }
 .nadd-pr-k { color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nadd-pr-a { color: var(--text-3); }
@@ -1255,7 +1275,14 @@ button.ng:active { transform: scale(.97); }
 /* Messagerie côte à côte : le bouton « Écrire » reste dans la colonne de la liste */
 .mail-split .tile--mail.is-expanded .mail-fab { right: auto; left: calc(var(--mlw) - 52px - 24px); }
 .tile--mail.is-expanded .mail-filters { flex: none; }
+/* Recherche sans résultat, ou qui continue dans les plus anciens : dite en haut de la liste, pas
+   tout en bas, où le bouton « Écrire » la cachait. */
+.tile--mail.is-expanded .tile-slot > .mail-list { order: 1; }
 .ac-recent { margin-left: auto; color: var(--text-3); display: inline-grid; place-items: center; }
+/* Suggestion « récente » : l'horloge à droite de la ligne (elle passait seule à la ligne suivante) ;
+   une ligne de texte seule (« Aucun contact trouvé ») prend toute la largeur. */
+.ac-item > .ac-recent { grid-column: 3; grid-row: 1; }
+.ac-item > .cs-none:only-child { grid-column: 1 / -1; }
 /* Recherche dans les mails : suggestions (texte, puis personnes) et filtre par personne */
 .msearch { position: relative; flex: none; }
 .msearch-ac { left: 0; right: 0; top: 42px; z-index: 20; max-height: min(360px, 60dvh); }
@@ -1312,7 +1339,7 @@ button.ng:active { transform: scale(.97); }
 .gr-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .gr-head h2 { font: 760 26px/1.1 var(--font); letter-spacing: -.02em; }
 .gr-head p { margin-top: 4px; font: 500 13px/1.3 var(--font); color: var(--text-3); }
-.gr-toggle { display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; }
+.gr-toggle { position: relative; display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; }
 .gr-toggle.is-on { background: var(--ok-soft); border-color: transparent; }
 .gr-toggle.is-off, .gr-toggle.is-none { background: var(--warn-soft); border-color: transparent; }
 .gr-toggle-t { display: grid; gap: 2px; }
@@ -1348,7 +1375,7 @@ button.ng:active { transform: scale(.97); }
 .gr-bulk-a { display: flex; flex-wrap: wrap; gap: 6px; }
 .gr-up-btn .ic { transform: rotate(180deg); }
 .gr-copy { min-width: 170px; }
-.gr-copy .input { height: 34px; }
+.gr-copy .input { height: 34px; font-size: 13px; } /* même taille que les boutons de la barre */
 
 .gr-sems { display: flex; gap: 6px; flex-wrap: wrap; }
 .gr-sem-tab {
@@ -1399,7 +1426,7 @@ details[open] > .gr-sum .gr-chev { transform: rotate(90deg); }
 .gr-evs-head { font: 650 11px/1 var(--font); letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); padding: 0 2px; }
 .gr-evs { display: grid; gap: 6px; }
 .gr-ev .input { height: 36px; }
-.gr-m-foot, .gr-ue-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gr-m-foot, .gr-ue-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .gr-add { color: var(--brand); }
 .gr-danger { color: var(--err); }
 .gr-danger:hover { background: var(--err-soft); color: var(--err); }
@@ -1423,6 +1450,8 @@ details[open] > .gr-sum .gr-chev { transform: rotate(90deg); }
 .gr-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .gr-savebar.is-dirty { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
 .gr-savebar.is-dirty .gr-dot { background: var(--warn); }
+/* Téléphone et tablette : au-dessus de la barre d'onglets de l'administration (fixe, ~67 px), qui cachait « Enregistrer » */
+@media (max-width: 900px) { .gr-savebar { bottom: calc(76px + env(safe-area-inset-bottom)); } }
 
 @media (max-width: 1023.98px) {
   .gr-layout { grid-template-columns: minmax(0, 1fr); }
@@ -1444,15 +1473,21 @@ details[open] > .gr-sum .gr-chev { transform: rotate(90deg); }
   .gr-ev { grid-template-columns: minmax(0, 1fr) 64px 36px; }
   .gr-ev > [type="date"] { grid-column: 1 / 3; grid-row: 2; }
   .gr-savebar > [data-gr-status] { display: none; }
+  .gr-savebar { flex-wrap: wrap; justify-content: flex-end; } /* 320 px : les trois boutons ne tiennent pas sur une ligne */
 }
 /* Tuile Notes : en attente de la maquette */
 .nt-wait p { max-width: 360px; }
 .nt-wait-chip { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; }
 .gr-savebar .spacer { flex: 1; }
 .gr-editor input, .gr-editor textarea, .gr-editor select { min-width: 0; max-width: 100%; width: 100%; }
+/* Sauf la case cachée de l'interrupteur « Système de notes » : élargie à 100 %, elle débordait de la
+   page au téléphone (429 px de large à 375 px). */
+.gr-editor .gr-toggle input { width: 1px; }
 .gr-rules .input { width: 64px; }
 .gr-editor input[type="date"] { -webkit-appearance: none; appearance: none; display: block; }
 .gr-panel, .gr-layout, .gr-editor, .gr-sem, .gr-ue, .gr-m { min-width: 0; max-width: 100%; }
+/* Rangées de champs : la largeur propre d'un champ (~170 px) ne doit pas élargir la rangée (débord de 50 px à 320 px). */
+.gr-ue-body > *, .gr-m-body > *, .gr-sem > *, .gr-row > * { min-width: 0; }
 @media (max-width: 759.98px) { .gr-sem { padding: 12px; } .gr-ue-body { padding: 4px 12px 12px; } .gr-m-body { padding: 10px; } }
 @media (max-width: 759.98px) {
   .gr-row--sem { grid-template-columns: minmax(0, 1fr) 90px; }
@@ -1533,7 +1568,8 @@ details[open] > .gr-sum .gr-chev { transform: rotate(90deg); }
 .tile--mail .tile-title .chip.sync { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .tile--mail:not(.is-expanded) .tile-link .label-md { display: none; }
 .tile--mail .count { flex: none; }
-@container (max-width: 360px) { .tile--mail .tile-title .chip.sync { display: none; } }
+/* Téléphone étroit : « À jour » reste visible (demande du propriétaire), en plus compact. */
+@container (max-width: 360px) { .tile--mail .tile-title .chip.sync { padding-inline: 7px; gap: 4px; } }
 
 /* Menus (Affichage, compte) : jamais coupés, ni en hauteur ni en largeur */
 .menu { max-height: calc(100dvh - var(--head-h) - 20px); overflow-y: auto; overscroll-behavior: contain; max-width: calc(100vw - 24px); }
@@ -1733,6 +1769,10 @@ a.dl-row:active { background: var(--press); }
 @container rendus (max-width: 440px) {
   .tile--rendus .dl-all-label { display: none; }
   .tile--rendus .tile-link { padding: 8px; }
+}
+/* Téléphone de 320 px : « Prochains rendus » passe sur deux lignes plutôt que d'être coupé en « Prochains… ». */
+@container rendus (max-width: 300px) {
+  .tile--rendus .tile-title h2 { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
 }
 
 /* Moodle, tuile étroite (ordinateur, tablette, téléphone) : toute la tuile défile. La recherche reste
@@ -2177,6 +2217,7 @@ dialog.launch:not([open]) { display: none; }
   .ev--bde { padding: 4px 5px 4px 8px; }
   .ev--bde .bde-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: break-word; font-size: 11.5px; line-height: 1.25; }
   .ev--bde .bde-tag { margin-right: 3px; padding: 1px 4px; }
+  .ev--bde .bde-m-p { display: none; } /* l'heure entière plutôt que « 12:00 – 14:… » ; le lieu est dans la fiche */
 }
 @container bde (max-width: 124.98px) and (min-height: 43px) { .ev--bde .bde-t { -webkit-line-clamp: 3; } }
 @container bde (max-height: 37.98px) {
@@ -2219,7 +2260,7 @@ dialog.launch:not([open]) { display: none; }
 .bde-tonight.is-evening .bde-tn-go { flex: 1; flex-direction: column; align-items: flex-start; gap: 1px; }
 .bde-tn-x { flex: none; }
 
-.bde-badge { font: 800 11px/1 var(--font); color: var(--bde); background: var(--bde-soft); }
+.bde-badge, .sheet-head .bde-badge { font: 800 11px/1 var(--font); color: var(--bde); background: var(--bde-soft); } /* .sheet-head .tile-icon (hub.css) le mettait en bleu */
 .bde-facts { display: grid; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .bde-fact { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); font: 500 14px/1.35 var(--font); }
 .bde-fact:first-child { border-top: 0; }
@@ -2264,7 +2305,8 @@ dialog.launch:not([open]) { display: none; }
 .bde-card-h { float: left; width: 100%; display: flex; align-items: center; gap: 7px; padding: 0; margin: 0 0 2px; font: 700 13px/1 var(--font); color: var(--text); } /* dans la carte, pas sur sa bordure */
 .bde-card > :not(legend) { clear: both; }
 .bde-card-h .ic { color: var(--bde); }
-.bde-f { display: grid; gap: 5px; min-width: 0; }
+.bde-f { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; } /* le champ ne dépasse jamais sa colonne */
+.bde-f .input { width: 100%; min-width: 0; }
 .bde-f .label { font: 600 12.5px/1.2 var(--font); color: var(--text-2); }
 .bde-when { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .bde-when .bde-f--day { grid-column: 1 / -1; }
@@ -2298,12 +2340,24 @@ dialog.launch:not([open]) { display: none; }
 .bde-row .bde-date small { font-size: 9.5px; }
 .bde-row.is-editing { border-color: var(--bde-line); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bde) 14%, transparent); }
 .bde-row-t { display: grid; min-width: 0; }
-.bde-row-t b { font: 650 14px/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bde-row-t b { font: 650 14px/1.3 var(--font); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } /* deux lignes : à 320 px, une seule ne laissait que « Soirée de N… » */
 .bde-row-t small { color: var(--text-3); font-size: 12.5px; }
+.bde-nw { white-space: nowrap; }
 .bde-row-act { display: flex; gap: 2px; }
+@media (hover: none) { .bde-row-act { gap: 4px; } .bde-row-act .icon-btn { width: 40px; height: 40px; } } /* au doigt : Modifier et Retirer, côte à côte, sans se tromper */
 .bde-del:hover { color: var(--err); }
 .bde-none { padding: 14px; border-radius: 14px; border: 1px dashed var(--line-2); color: var(--text-3); font-size: 13.5px; text-align: center; }
 .bde-leave { justify-self: start; }
+.bde-row-draft { color: var(--bde); font-weight: 600; }
+/* Confirmation dans l'Espace BDE (un toast passerait sous la fenêtre). */
+.bde-flash { margin: 0; padding: 9px 12px; border-radius: 12px; font: 550 13px/1.35 var(--font); }
+.bde-flash.is-ok { background: var(--ok-soft); color: var(--ok); }
+.bde-flash.is-err { background: var(--err-soft); color: var(--err); }
+/* Menu Affichage : événements masqués un par un, sous l'interrupteur « Événements du BDE ». */
+.bde-hidden-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 4px; padding: 0 10px; font: 500 12.5px/1.3 var(--font); color: var(--text-3); }
+.bde-unhide { min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--sunken); color: var(--text); font: 600 12.5px/1 var(--font); cursor: pointer; }
+.bde-unhide:hover { background: var(--hover); }
+.bde-unhide:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .bde-hide { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 @media (max-width: 759.98px) {
   .bde-form .input, .bde-title-in { font-size: 16px; } /* iOS : pas de zoom sur le champ touché */
@@ -2314,13 +2368,18 @@ dialog.launch:not([open]) { display: none; }
   .bde-space-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: start; }
   .bde-side { position: sticky; top: 0; }
   .bde-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); }
+  .bde-form-actions { grid-template-columns: auto auto; justify-content: start; }
+}
+/* Jour, arrivée et fin sur une ligne seulement quand la colonne du formulaire est assez large : à 768 px,
+   le champ date (148 px au moins) débordait sur l'heure d'arrivée. */
+@media (min-width: 1000px) {
   .bde-when { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
   .bde-when .bde-f--day { grid-column: auto; }
-  .bde-form-actions { grid-template-columns: auto auto; justify-content: start; }
 }
 /* Filtre « Avec drapeau » : l'icône seule, à côté de « Corbeille » ; rouge quand il est choisi. */
 .mfilter--icon { padding-inline: 10px; }
-.mfilter--icon[aria-pressed="true"] { color: var(--err); }
+/* Rouge sur fond rouge pâle : rouge sur le fond sombre des filtres choisis n'atteignait que 2,6:1. */
+.mfilter--icon[aria-pressed="true"] { background: var(--err-soft); color: var(--err); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--err) 35%, transparent); }
 .mfilter--icon[aria-pressed="true"] .ic path { fill: currentColor; }
 /* Brouillon : enregistrer maintenant, et où en est l'enregistrement. */
 .cmp-draft-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 0; }
@@ -2368,7 +2427,9 @@ dialog.launch:not([open]) { display: none; }
   .tile--edt .day-rendus { display: none; }
   .ds-btn { position: relative; }
   .ds-rendus {
-    position: absolute; top: 2px; right: calc(50% - 22px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+    /* À cheval sur le coin du bouton : centré à 22 px, il couvrait la fin de « LUN » ou de « MAR »
+       (jusqu'à 320 px de large). */
+    position: absolute; top: -5px; right: -3px; z-index: 1; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
     background: var(--td-soft); color: var(--td); box-shadow: 0 0 0 2px var(--surface); font: 750 10px/16px var(--font); text-align: center; /* comme sur ordinateur (.dh-rendus) */
   }
   /* Bandeau « Ce soir » : toute la carte s'ouvre ; « Masquer » est dans la fiche (pas de × collé au

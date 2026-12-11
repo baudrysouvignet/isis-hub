@@ -64,4 +64,10 @@ test('administration : dates des semestres automatiques par défaut, lues dans A
   assert.match(js, /checked: Boolean\(s\.auto\) \|\| \(!s\.start && !s\.end\), data: \{ semAuto: '' \}/, 'cochée par défaut, sans dates saisies');
   assert.match(js, /startIn\.disabled = endIn\.disabled = on;/, 'dates grisées, remplies par ADE');
   assert.match(js, /c\.semesters\.push\(\{ n: s\.n, start: '', end: '', auto: true,/, 'enregistré sans dates : le serveur les lit');
+  // Audit 4.3.5 : décochée sans dates, le semestre disparaissait à l'enregistrement et revenait coché.
+  assert.match(js, /if \(!s\.start && !s\.end\) throw new Error\(`\$\{key\}, S\$\{s\.n \|\| '\?'\} : donne son début et sa fin, ou coche « Dates automatiques »`\);/, 'semestre non daté : refusé, pas oublié');
+  // Grisées : jamais des dates saisies qui ne serviront pas.
+  assert.match(js, /startIn\.value = detected\?\.start \?\? '';/, 'case cochée : dates d’ADE ou rien');
+  // Code tout juste enregistré : dates relues quand le serveur a lu ADE.
+  assert.match(js, /pendingRes = new Set\(\[\.\.\.allResources\(classes\)\]\.filter\(\(r\) => !before\.has\(r\)\)\);\n\s*renderClasses\(\);\n\s*refreshAutoDates\(\);/, 'dates des nouveaux codes relues');
 });

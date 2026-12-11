@@ -1,13 +1,18 @@
 /* Moodle dans le Hub : accueil « Moodle » et page d'un cours (repris de la maquette v8, 09/10). */
 .npill--warn { background: var(--warn-soft); color: var(--warn); }
 
-/* Motifs de bandeau (équivalent des images générées par Moodle), couleur ISIS */
-.pat-0 { background: radial-gradient(circle at 20% 30%, color-mix(in srgb, #fff 22%, transparent) 0 18%, transparent 19%), linear-gradient(135deg, var(--brand), color-mix(in srgb, var(--brand), #000 25%)); }
-.pat-1 { background: repeating-linear-gradient(45deg, color-mix(in srgb, #fff 12%, transparent) 0 10px, transparent 10px 22px), var(--brand); }
-.pat-2 { background: radial-gradient(circle at 85% 20%, color-mix(in srgb, #fff 20%, transparent) 0 30%, transparent 31%), linear-gradient(160deg, color-mix(in srgb, var(--brand), #2B5BD7 35%), var(--brand)); }
-.pat-3 { background: repeating-radial-gradient(circle at 0 100%, color-mix(in srgb, #fff 14%, transparent) 0 8px, transparent 8px 20px), color-mix(in srgb, var(--brand), #000 12%); }
-.pat-4 { background: linear-gradient(90deg, color-mix(in srgb, #fff 10%, transparent) 50%, transparent 50%) 0 0 / 28px 28px, linear-gradient(200deg, var(--brand), color-mix(in srgb, var(--brand), #6A2FC9 30%)); }
-.pat-5 { background: conic-gradient(from 210deg at 70% 60%, color-mix(in srgb, #fff 16%, transparent) 0 25%, transparent 25% 50%, color-mix(in srgb, #fff 8%, transparent) 50% 75%, transparent 75%), var(--brand); }
+/* Motifs de bandeau (équivalent des images générées par Moodle), couleur ISIS, texte blanc.
+   En sombre, la couleur ISIS est claire (#3BAFC1 : contraste 2,6 avec le blanc) ; les bandeaux, avatars et
+   le bouton « Ouvrir le cours » prennent une teinte foncée de la même couleur (contraste ≥ 4,5). */
+.app { --pat: var(--brand); }
+.app[data-theme="dark"] { --pat: color-mix(in srgb, var(--brand), #000 48%); }
+@media (prefers-color-scheme: dark) { .app[data-theme="auto"] { --pat: color-mix(in srgb, var(--brand), #000 48%); } }
+.pat-0 { background: radial-gradient(circle at 20% 30%, color-mix(in srgb, #fff 22%, transparent) 0 18%, transparent 19%), linear-gradient(135deg, var(--pat), color-mix(in srgb, var(--pat), #000 25%)); }
+.pat-1 { background: repeating-linear-gradient(45deg, color-mix(in srgb, #fff 12%, transparent) 0 10px, transparent 10px 22px), var(--pat); }
+.pat-2 { background: radial-gradient(circle at 85% 20%, color-mix(in srgb, #fff 20%, transparent) 0 30%, transparent 31%), linear-gradient(160deg, color-mix(in srgb, var(--pat), #2B5BD7 35%), var(--pat)); }
+.pat-3 { background: repeating-radial-gradient(circle at 0 100%, color-mix(in srgb, #fff 14%, transparent) 0 8px, transparent 8px 20px), color-mix(in srgb, var(--pat), #000 12%); }
+.pat-4 { background: linear-gradient(90deg, color-mix(in srgb, #fff 10%, transparent) 50%, transparent 50%) 0 0 / 28px 28px, linear-gradient(200deg, var(--pat), color-mix(in srgb, var(--pat), #6A2FC9 30%)); }
+.pat-5 { background: conic-gradient(from 210deg at 70% 60%, color-mix(in srgb, #fff 16%, transparent) 0 25%, transparent 25% 50%, color-mix(in srgb, #fff 8%, transparent) 50% 75%, transparent 75%), var(--pat); }
 .mcourse {
   position: fixed; z-index: 45; container: mc / inline-size;
   top: calc(var(--head-h) + 8px); left: 24px; right: 24px; bottom: 24px;
@@ -34,7 +39,9 @@
 .mc-kicker { font: 650 12px/1.3 var(--font); letter-spacing: .06em; text-transform: uppercase; opacity: .85; }
 .mc-hero h2 { margin: 6px 0 14px; font: 740 26px/1.2 var(--font); letter-spacing: -.025em; max-width: 30ch; }
 .mc-facts { display: flex; flex-wrap: wrap; gap: 8px; }
-.mc-hero .mc-fact { background: color-mix(in srgb, #fff 18%, transparent); color: #fff; height: 30px; }
+/* Pastilles du bandeau : passent à la ligne au téléphone (320 px) au lieu d'être coupées par le bandeau. */
+.mc-hero .mc-fact { background: color-mix(in srgb, #fff 18%, transparent); color: #fff; height: auto; min-height: 30px; padding-block: 5px; white-space: normal; line-height: 1.3; border-radius: 15px; max-width: 100%; }
+.mc-hero .mc-fact > .ic, .mc-hero .mc-fact > .live-dot { flex: none; }
 .mc-hero .mc-fact.is-live { background: #fff; color: var(--brand); }
 .mc-hero .mc-fact--plain { background: transparent; padding: 0 4px; }
 .mc-fact--btn { border: 0; cursor: pointer; }
@@ -206,7 +213,9 @@ ol.mc-list { padding-left: 24px; }
 .mc-r { width: 100%; display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 48px; padding: 7px 10px; border: 0; border-radius: 12px; background: transparent; text-align: left; }
 .mc-r:hover, .mc-r.is-active { background: var(--brand-soft); }
 .mc-r .fx { width: 32px; height: 32px; border-radius: 8px; font-size: 8.5px; }
-.mc-r-t { font: 600 14px/1.3 var(--font); color: var(--text); overflow-wrap: anywhere; }
+/* Le titre d'un résultat est un <span> enfant de .mc-it-t : sans « .mc-r .mc-it-t > », la règle des
+   sous-titres (.mc-it-t > span, gris, 12,5 px) l'emportait et noyait le titre. */
+.mc-r-t, .mc-r .mc-it-t > .mc-r-t { font: 600 14px/1.3 var(--font); color: var(--text); overflow-wrap: anywhere; white-space: normal; }
 .mc-r mark { background: color-mix(in srgb, var(--warn) 24%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
 .mc-r .mc-it-t > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mc-r-none { padding: 14px 12px; font: 500 13.5px/1.45 var(--font); color: var(--text-2); }
@@ -220,16 +229,22 @@ ol.mc-list { padding-left: 24px; }
 .mh-av--sm { width: 32px; height: 32px; border-radius: 9px; font-size: 10px; }
 .mh-now { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; box-shadow: var(--shadow-2); }
 .mh-now-h { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 6px 16px; padding: 18px 22px 20px; color: #fff; }
-.mh-now-k { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 8px; justify-self: start; height: 28px; padding: 0 12px; border-radius: 999px; background: color-mix(in srgb, #fff 18%, transparent); font: 620 12.5px/1 var(--font); }
+.mh-now-k { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 8px; justify-self: start; min-height: 28px; padding: 6px 12px; border-radius: 14px; background: color-mix(in srgb, #fff 18%, transparent); font: 620 12.5px/1.25 var(--font); }
+.mh-now-k .live-dot, .mh-now-k .ic { flex: none; }
 .mh-now-k .live-dot { background: #fff; }
 .mh-now-h h2 { font: 740 24px/1.2 var(--font); letter-spacing: -.025em; }
-.mh-now-open { background: #fff; color: var(--brand); border-color: transparent; }
-.mh-now-open:hover { background: color-mix(in srgb, #fff 88%, var(--brand)); }
+.mh-now-open { background: #fff; color: var(--pat); border-color: transparent; }
+.mh-now-open:hover { background: color-mix(in srgb, #fff 88%, var(--pat)); }
 .mh-now-b { padding: 14px 12px 10px; }
 .mh-now-sec { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 10px 8px; font: 500 12.5px/1.35 var(--font); color: var(--text-3); }
 .mh-now-sec > span { font-weight: 650; letter-spacing: .06em; text-transform: uppercase; font-size: 11px; color: var(--brand); }
 .mh-now-sec b { font: 620 14px/1.35 var(--font); color: var(--text); }
 .mh-now-items { margin: 0; }
+/* Téléphone étroit : la pastille d'échéance passe sous le titre au lieu de l'écraser sur quatre lignes. */
+@container mc (max-width: 360px) {
+  .mh-now-items .mc-ext { grid-template-columns: 38px minmax(0, 1fr); row-gap: 4px; }
+  .mh-now-items .mc-ext > .npill { grid-column: 2; justify-self: start; }
+}
 .mh-now-more { margin: 4px 10px 4px; font-size: 13px; }
 .mh-list-h { display: flex; align-items: center; gap: 10px; margin: 0 4px 10px; }
 .mh-list-h h2 { font: 720 18px/1.2 var(--font); letter-spacing: -.02em; }
@@ -398,11 +413,22 @@ ol.mc-list { padding-left: 24px; }
 @media (max-width: 759.98px) {
   .mcourse { top: 58px; left: 0; right: 0; bottom: 0; border-radius: 22px 22px 0 0; }
 }
-.has-overlay.course-open .reader { display: none; }
+/* Le lecteur de mail se cache sous la vue Moodle ; pas le compositeur : « Écrire à l'enseignant » (cours
+   sans auto-inscription) l'ouvre par-dessus, et la vue Moodle revient quand on le ferme. */
+.has-overlay.course-open .reader:not(.composer) { display: none; }
 .mc-bar .fs-x { flex: none; }
 @container mc (max-width: 640px) { .mc-bar .fs-x { padding: 0 10px; } .mc-bar .fs-x-l { display: none; } .mc-moodle .label-md { display: none; } }
 
 /* Tuile Moodle : bouton plein écran, pastille « nouveau » */
+/* Raccourci « / » : rien à taper sur un écran tactile (comme dans la vue Moodle au téléphone). */
+@media (hover: none), (max-width: 759.98px) { .tile--moodle .search .kbd { display: none; } }
+/* Tuile étroite (toute la tuile défile, app.css) : la liste déborde de 2 px de chaque côté (marges
+   négatives) ; sans ceci, la zone défilait aussi de 2 px à l'horizontale. */
+@container moodle (max-width: 620px) { .tile--moodle .moodle-layout { overflow-x: hidden; } }
+/* Lignes pleine largeur dans un bloc qui coupe ce qui dépasse (overflow: hidden ou défilant) : l'anneau
+   de focus, tracé à l'extérieur, n'en montrait qu'un trait. Il passe à l'intérieur. */
+.mh-row:focus-visible, .mc-sec-h:focus-visible, .mh-other-s:focus-visible, .mc-r:focus-visible, .mc-todo1-i:focus-visible,
+.tile--moodle .course:focus-visible, .dl-row:focus-visible, .dl-hide:focus-visible { outline-offset: -2px; }
 .moodle-expand { flex: none; margin-left: auto; }
 .course-ic { position: relative; }
 .course-new { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 2px var(--surface); }

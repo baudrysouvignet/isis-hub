@@ -72,12 +72,16 @@ export function createFranceMap(host, geo, { onPick, onUp }) {
     const r = svg.getBoundingClientRect();
     const W = r.width || 600;
     const H = r.height || 600;
+    // En haut, la zone passe sous le fil d'Ariane (et, au téléphone, la rangée outre-mer, étranger) :
+    // elle est centrée dans la bande en dessous (le nord de la France n'est plus caché).
+    const crumbs = host.parentElement?.querySelector('.stg-crumbs')?.getBoundingClientRect();
+    const top = Math.max(padPx, crumbs?.height && r.height ? crumbs.bottom - r.top + 6 : 0);
     const w = Math.max(x1 - x0, 30);
     const hh = Math.max(y1 - y0, 30);
-    const s = Math.min((W - 2 * padPx) / w, (H - 2 * padPx) / hh);
+    const s = Math.min((W - 2 * padPx) / w, (H - top - padPx) / hh);
     const vw = W / s;
     const vh = H / s;
-    return [(x0 + x1) / 2 - vw / 2, (y0 + y1) / 2 - vh / 2, vw, vh];
+    return [(x0 + x1) / 2 - vw / 2, (y0 + y1) / 2 - (top - padPx) / 2 / s - vh / 2, vw, vh];
   }
   function setView(v) {
     view = v;
@@ -111,24 +115,46 @@ export function createFranceMap(host, geo, { onPick, onUp }) {
       b.c.setAttribute('r', r.toFixed(2));
       b.ring?.setAttribute('r', (r + 2.6 * k).toFixed(2));
       b.hit.setAttribute('r', Math.max(r, 11 * k).toFixed(2));
-      if (b.t) {
-        b.t.setAttribute('font-size', (12 * k).toFixed(2));
-        b.t.setAttribute('x', (b.x + r + 4 * k).toFixed(2));
-        b.t.setAttribute('y', (b.y + 4 * k).toFixed(2));
-      }
+      b.r = r;
     }
     for (const t of gLab.querySelectorAll('.sm-rlab')) t.setAttribute('font-size', (13 * k).toFixed(2));
+    // Étiquettes des villes : à droite de la pastille, ou à gauche si elle sortait de la carte ou
+    // passait sous un bouton posé dessus (fil d'Ariane, outre-mer et étranger, légende). Une étiquette
+    // qui chevauche une autre (plus petite ville) ou reste sous un bouton est cachée.
+    const fs = 12 * k;
+    const over = obstacles();
+    const hits = (box, list) => list.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1]);
+    const fits = (box) => box[0] >= view[0] + 2 * k && box[2] <= view[0] + view[2] - 2 * k && !hits(box, over);
     const boxes = [];
-    for (const b of [...bubbles].sort((x, y) => y.n - x.n)) {
-      if (!b.t) continue;
-      const fs = 12 * k;
-      const x0 = Number(b.t.getAttribute('x'));
-      const y1 = Number(b.t.getAttribute('y')) + 3 * k;
-      const box = [x0, y1 - fs * 1.15, x0 + b.t.textContent.length * fs * 0.58, y1];
-      const hit = boxes.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1]);
-      b.t.setAttribute('visibility', hit ? 'hidden' : 'visible');
-      if (!hit) boxes.push(box);
+    for (const b of [...bubbles].sort((x, y) => (y.id === selPlace) - (x.id === selPlace) || y.n - x.n)) {
+      if (!b.t) continue; // la ville choisie d'abord : son nom reste visible
+      const w = b.t.textContent.length * fs * 0.58;
+      const y1 = b.y + 7 * k;
+      const right = [b.x + b.r + 4 * k, y1 - fs * 1.15, b.x + b.r + 4 * k + w, y1];
+      const leftBox = [b.x - b.r - 4 * k - w, right[1], b.x - b.r - 4 * k, y1];
+      const left = !fits(right) && fits(leftBox);
+      const box = left ? leftBox : right;
+      b.t.setAttribute('font-size', fs.toFixed(2));
+      b.t.setAttribute('text-anchor', left ? 'end' : 'start');
+      b.t.setAttribute('x', (left ? leftBox[2] : right[0]).toFixed(2));
+      b.t.setAttribute('y', (b.y + 4 * k).toFixed(2));
+      const hidden = hits(box, boxes) || hits(box, over);
+      b.t.setAttribute('visibility', hidden ? 'hidden' : 'visible');
+      if (!hidden) boxes.push(box);
     }
+  }
+
+  /** Boutons posés sur la carte (fil d'Ariane, outre-mer et étranger, légende), dans le repère de la carte. */
+  function obstacles() {
+    const wrap = host.parentElement;
+    const r = svg.getBoundingClientRect();
+    if (!wrap || !r.width || !r.height) return [];
+    const sx = view[2] / r.width;
+    const sy = view[3] / r.height;
+    return [...wrap.querySelectorAll('.stg-crumbs, .stg-away > *, .stg-legend')]
+      .map((e) => e.getBoundingClientRect())
+      .filter((b) => b.width && b.height)
+      .map((b) => [view[0] + (b.left - r.left) * sx, view[1] + (b.top - r.top) * sy, view[0] + (b.right - r.left) * sx, view[1] + (b.bottom - r.top) * sy]);
   }
 
   const inLevel = (p) => (level.kind === 'reg' ? p.reg === level.code : level.kind === 'dep' ? p.dep === level.code : true);
@@ -148,7 +174,7 @@ export function createFranceMap(host, geo, { onPick, onUp }) {
         'data-place': p.id,
         role: focusable ? 'button' : null,
         tabindex: focusable ? '0' : null,
-        'aria-label': focusable ? `${p.name} : ${said(p)}` : null,
+        'aria-label': focusable ? `${p.name} : ${said(p)}` : null,
         'aria-hidden': focusable ? null : 'true',
       });
       const hit = svgEl('circle', { class: 'sm-hit', cx: p.x, cy: p.y });
@@ -159,7 +185,9 @@ export function createFranceMap(host, geo, { onPick, onUp }) {
       let t = null;
       if (labelled.has(p.id)) {
         t = svgEl('text', { class: `sm-plab${p.id === selPlace ? ' is-sel' : ''}${p.o ? ' has-offer' : ''}` });
-        t.textContent = level.kind === 'fr' ? p.name : [p.name, p.n || null, p.o ? `${p.o} offre${p.o > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ');
+        // « Toulouse · 69 » seul ; avec des offres, chaque nombre dit ce qu'il compte (« 1 · 5 offres » prêtait à confusion).
+        const stages = p.n && p.o ? `${p.n} stage${p.n > 1 ? 's' : ''}` : p.n || null;
+        t.textContent = level.kind === 'fr' ? p.name : [p.name, stages, p.o ? `${p.o} offre${p.o > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ');
         gLab.append(t);
       }
       return { ...p, c, ring, hit, t, g };
@@ -190,7 +218,7 @@ export function createFranceMap(host, geo, { onPick, onUp }) {
       g.setAttribute('class', `sm-reg${out ? ' is-out' : ''}`);
       g.setAttribute('tabindex', active ? '0' : '-1');
       g.setAttribute('role', active ? 'button' : 'group');
-      g.setAttribute('aria-label', `${r.n} : ${n ? `${n} stage${n > 1 ? 's' : ''}` : 'aucun stage avec ces filtres'}`);
+      g.setAttribute('aria-label', `${r.n} : ${n ? `${n} stage${n > 1 ? 's' : ''}` : 'aucun stage avec ces filtres'}`);
     }
     for (const d of DEPTS) {
       const p = depP.get(d.c);
@@ -202,7 +230,7 @@ export function createFranceMap(host, geo, { onPick, onUp }) {
       if (focusable) {
         p.setAttribute('tabindex', '0');
         p.setAttribute('role', 'button');
-        p.setAttribute('aria-label', `${d.n} (${d.c}) : ${n ? `${n} stage${n > 1 ? 's' : ''}` : 'aucun stage'}`);
+        p.setAttribute('aria-label', `${d.n} (${d.c}) : ${n ? `${n} stage${n > 1 ? 's' : ''}` : 'aucun stage'}`);
       } else {
         p.removeAttribute('tabindex');
         p.removeAttribute('role');
@@ -245,13 +273,23 @@ export function createFranceMap(host, geo, { onPick, onUp }) {
   new ResizeObserver(() => setView(targetFor(level))).observe(host);
 
   return {
-    update(counts, lv, { place = null, instant = false } = {}) {
+    update(counts, lv, { place = null, instant = false, focus = false } = {}) {
       data = counts;
       selPlace = place;
       const changed = lv.kind !== level.kind || lv.code !== level.code;
+      const prev = level;
+      const hadFocus = focus || (host.parentElement ?? svg).contains(document.activeElement); // carte, fil d'Ariane, boutons posés dessus (focus : ils viennent d'être refaits)
       level = lv;
       paint();
       if (changed || instant) animateTo(targetFor(lv), instant);
+      // Clavier : la zone qui avait le focus n'est plus un bouton à ce niveau (Entrée, Échap). Le focus
+      // va à la zone d'où l'on vient (en remontant), sinon à la première zone du nouveau niveau, sinon
+      // au bouton « Remonter d'un niveau ».
+      if (hadFocus && changed) {
+        const back = prev.kind === 'reg' ? regG.get(prev.code) : prev.kind === 'dep' ? depP.get(prev.code) : null;
+        const to = [back, svg.querySelector('[tabindex="0"]')].find((e) => e?.getAttribute('tabindex') === '0');
+        (to ?? host.parentElement?.querySelector('.stg-crumbs-back'))?.focus({ preventScroll: true }); // rien à toucher ici : « Remonter »
+      }
     },
     refit: () => setView(targetFor(level)),
   };

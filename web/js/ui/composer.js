@@ -13,7 +13,7 @@ import * as MP from '../core/mailprefs.js';
 import { createMeeting } from '../portals/bbb.js';
 import { meetingBlock, meetingWhen, withMeeting } from '../core/meeting.js';
 
-const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
+const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(n / 1024))} Ko`);
 const initials = (name) =>
   name
     .split(/[\s@._-]+/)
@@ -54,10 +54,21 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   text.addEventListener('input', growText);
 
   let files = []; // { name, type, size, bytes?, source? }
-  let context = {}; // { inReplyTo, references, quoted, forwardOf }
+  let context = {}; // { inReplyTo, references, quoted, forwardOf, draft, outboxCopy (envoi raté : voir mail.send) }
   let acState = { items: [], index: -1, input: null, box: null };
   let searchTimer = null;
   let searchToken = 0;
+  // Adresse refusée (Entrée, Envoyer) : dite sous l'objet, effacée dès qu'on corrige le champ.
+  let addrError = false;
+  const showError = (msg) => {
+    error.textContent = msg;
+    error.hidden = false;
+    addrError = true;
+  };
+  const clearError = () => {
+    if (addrError) error.hidden = true;
+    addrError = false;
+  };
 
   // ------------------------------------------------------------ destinataires
 
@@ -98,12 +109,17 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   }
 
   function closeAc() {
+    clearTimeout(searchTimer); // une recherche encore en route ne rouvre pas la liste
+    searchToken++;
     ac.hidden = true;
     acState = { items: [], index: -1, input: null, box: null };
     $$('[data-recip-input]', comp).forEach((i) => i.setAttribute('aria-expanded', 'false'));
   }
 
   function renderAc(input, box, items, note) {
+    // Réponse de l'annuaire arrivée après qu'on a quitté le champ : la liste ne s'ouvre plus par-dessus
+    // l'objet (un clic sur l'objet y ajoutait un destinataire).
+    if (document.activeElement !== input) return;
     acState = { items, index: items.length ? 0 : -1, input, box };
     ac.replaceChildren(
       ...items.map((p, k) =>
@@ -136,6 +152,14 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
     input.setAttribute('aria-expanded', 'true');
   }
 
+  /** Aide sous le champ quand l'annuaire ne propose personne : ce que fera Entrée, ou pourquoi rien. */
+  function addressNote(q, box) {
+    if (!/@/.test(q)) return 'Aucun contact trouvé';
+    if (!mail.EMAIL_RE.test(q)) return 'Adresse incomplète : prenom.nom@univ-jfc.fr, par exemple';
+    if (chips(box).some((c) => c.address === q.toLowerCase())) return 'Déjà dans les destinataires';
+    return 'Entrée pour ajouter cette adresse';
+  }
+
   /** Destinataires récents (boîte « Envoyés ») qui correspondent à ce qui est tapé. */
   let recents = [];
   const loadRecents = () =>
@@ -163,7 +187,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
         const dir = (await mail.searchContacts(q, 8)).filter((p) => !chips(box).some((c) => c.address === p.email) && !mine.some((r) => r.email === p.email));
         const found = [...mine, ...dir].slice(0, 10);
         if (token !== searchToken || input.value.trim() !== q) return;
-        renderAc(input, box, found, /@/.test(q) ? 'Entrée pour ajouter cette adresse' : 'Aucun contact trouvé');
+        renderAc(input, box, found, addressNote(q, box));
       } catch (err) {
         if (token === searchToken) renderAc(input, box, [], `Annuaire indisponible (${err.message})`);
       }
@@ -193,10 +217,15 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
       e.preventDefault();
       takeList(input, box, `${input.value} ${text}`);
     });
-    // Collage sans événement « paste » (certains claviers de téléphone), ou dépôt de texte.
-    input.addEventListener('input', () => (looksLikeList(input.value) && /[,;\n<]/.test(input.value) ? takeList(input, box, input.value) : suggest(input, box)));
+    // Collage sans événement « paste » (certains claviers de téléphone), ou dépôt de texte. « Nom <adr »
+    // tapé à la main attend le « > » : l'adresse n'est pas coupée en route.
+    input.addEventListener('input', () => {
+      clearError();
+      return looksLikeList(input.value) && /[,;\n>]/.test(input.value) ? takeList(input, box, input.value) : suggest(input, box);
+    });
     input.addEventListener('focus', () => !input.value && suggest(input, box));
-    input.addEventListener('blur', () => setTimeout(closeAc, 150));
+    // Retour dans le champ entre-temps (× d'une puce) : la liste reste ouverte.
+    input.addEventListener('blur', () => setTimeout(() => document.activeElement !== input && closeAc(), 150));
     input.addEventListener('keydown', (e) => {
       const { items } = acState;
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) {
@@ -211,9 +240,14 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
         e.preventDefault();
         if (acState.index >= 0 && items[acState.index]) addChip(box, items[acState.index]);
         else if (mail.EMAIL_RE.test(v)) addChip(box, { email: v, name: v });
-        else return;
+        else {
+          // Ni contact choisi, ni adresse complète : on le dit, au lieu de ne rien faire.
+          if (e.key === 'Enter') showError(/@/.test(v) ? `« ${v} » n’est pas une adresse complète.` : `Aucun contact « ${v} » : choisis-le dans la liste ou tape son adresse.`);
+          return;
+        }
         input.value = '';
         closeAc();
+        clearError();
       }
       if (e.key === 'Backspace' && !input.value) $$('.rchip', box).pop()?.remove();
       if (e.key === 'Escape' && !ac.hidden) {
@@ -244,9 +278,10 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
       sum = h('button.recips-sum', { type: 'button', on: { click: () => (foldBox(box, false), $('[data-recip-input]', box).focus()) } });
       box.prepend(sum);
     }
-    const others = more > 0 ? `et ${more} autre${more > 1 ? 's' : ''}` : '';
-    sum.replaceChildren(h('span.rs-names', { text: names.slice(0, shown).join(', ') }), others ? h('span.rs-more', { text: `+${more}` }) : null); // « +4 » : le nom garde la place
-    sum.setAttribute('aria-label', `${field} : ${names.length} destinataires, ${names.slice(0, shown).join(', ')} ${others}. Modifier`);
+    const others = more > 0 ? ` et ${more} autre${more > 1 ? 's' : ''}` : '';
+    // « +4 » : le nom garde la place. (replaceChildren écrivait « null » quand il n'y avait pas de « +N ».)
+    sum.replaceChildren(...[h('span.rs-names', { text: names.slice(0, shown).join(', ') }), others && h('span.rs-more', { text: `+${more}` })].filter(Boolean));
+    sum.setAttribute('aria-label', `${field} : ${names.length > 1 ? `${names.length} destinataires` : '1 destinataire'}, ${names.slice(0, shown).join(', ')}${others}. Modifier`);
     box.classList.add('is-folded');
   }
   const unfoldAll = () => Object.values(boxes).forEach((b) => foldBox(b, false));
@@ -288,7 +323,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
       ...files.map((f, i) =>
         h(
           'span.cmp-file',
-          {},
+          { title: f.name }, // nom long coupé (…) : en entier au survol
           icon('clip', 'ic ic--sm'),
           h('span', { text: f.name }),
           h('small', { text: f.source ? `${kb(f.size)} · d’origine` : kb(f.size) }),
@@ -356,19 +391,40 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   // « Retour » du téléphone : ferme l'éditeur (et garde le brouillon, comme « Fermer »), sans quitter
   // le Hub. Le mail en dessous, s'il y en a un, reste ouvert et n'est plus atteignable au clavier.
   let layer = null;
+  // Ouvert ou fermé, dès la décision (l'animation de fermeture laisse `comp.hidden` à false un instant :
+  // « Retour » remettait alors une étape dans l'historique, et le « Retour » suivant ne faisait rien).
+  let visible = false;
   const pushLayer = () => {
     layer ??= openLayer(() => {
       layer = null;
-      close().finally(() => !comp.hidden && pushLayer()); // resté ouvert (session perdue) : de nouveau « Retour »
+      close().finally(() => visible && pushLayer()); // resté ouvert (session perdue) : de nouveau « Retour »
     });
   };
   // État de la page à l'ouverture de l'éditeur, remis tel quel à sa fermeture. Ne pas le déduire du
   // mail ouvert : à côté de la liste (messagerie plein écran, ordinateur), un mail ouvert ne cache
   // pas la liste ; « Répondre » puis « Fermer » la laissait cachée et inerte.
   let before = null;
+  // Ce qui a ouvert l'éditeur (bouton « Écrire », « Répondre », brouillon…) : le focus clavier y revient
+  // à la fermeture ; sinon (bouton disparu entre-temps) à un repère proche. Il n'allait nulle part.
+  let opener = null;
+  const focusable = (el) => el?.isConnected && !el.disabled && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0;
+  function giveFocusBack(from) {
+    const active = document.activeElement;
+    if (active && active !== document.body && !comp.contains(active)) return; // le focus est déjà ailleurs, voulu
+    const mailFab = $('[data-compose]');
+    const replyBtn = reader.hidden ? null : $('[data-reply="one"]', reader);
+    const login = $('[data-login-open]'); // session perdue pendant l'écriture : « Se connecter », en haut
+    const target = [from, replyBtn, mailFab, login].find(focusable);
+    target?.focus({ preventScroll: true });
+  }
   function show() {
-    if (comp.hidden) before = { overlay: app.classList.contains('has-overlay'), inert: $('[data-bento]').inert };
+    if (comp.hidden) {
+      before = { overlay: app.classList.contains('has-overlay'), inert: $('[data-bento]').inert, reader: !reader.hidden && !reader.classList.contains('is-docked') };
+      const active = document.activeElement;
+      opener = active && active !== document.body && !comp.contains(active) ? active : null;
+    }
     comp.hidden = false;
+    visible = true;
     pushLayer();
     reader.inert = !reader.hidden;
     app.classList.add('has-overlay');
@@ -377,6 +433,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
     if (motionOK()) comp.animate([{ opacity: 0, transform: 'translateY(24px) scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 380, easing: EASE });
   }
   function hide() {
+    visible = false;
     if (layer) {
       const id = layer;
       layer = null;
@@ -385,12 +442,17 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
     reader.inert = false;
     const prev = before ?? { overlay: !reader.hidden && !reader.classList.contains('is-docked'), inert: false };
     before = null;
+    // Le mail d'en dessous a été fermé entre-temps (session perdue) : plus de voile ni de page figée.
+    if (prev.reader && reader.hidden) prev.overlay = prev.inert = false;
+    const from = opener;
+    opener = null;
     const done = () => {
       comp.hidden = true;
       files = [];
       app.classList.toggle('has-overlay', prev.overlay);
       $('[data-bento]').inert = prev.inert;
       if (!prev.overlay && !app.classList.contains('has-expanded')) lockScroll(false); // messagerie plein écran : reste figée
+      if (!visible) giveFocusBack(from); // (rouvert pendant l'animation : le focus reste dans l'éditeur)
     };
     if (motionOK()) comp.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(24px) scale(.985)' }], { duration: 260, easing: EASE_IO }).onfinish = done;
     else done();
@@ -454,8 +516,12 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   }
   /** Session de la messagerie perdue : le message reste ouvert, rien n'est perdu. */
   function keepOnLostSession() {
-    error.textContent = 'Session de la messagerie expirée : reconnecte-toi au Hub ; ton message reste ici, envoie-le ou ferme-le ensuite.';
+    error.textContent = 'Session de la messagerie expirée : reconnecte-toi au Hub (« Se connecter », en haut) ; ton message reste ici, envoie-le ou ferme-le ensuite.';
     error.hidden = false;
+    addrError = false;
+    // Le Hub passe en « Se connecter » (sans rien effacer ici) : sinon rien ne permettait de se
+    // reconnecter sans se déconnecter, ce qui efface le message.
+    onSessionLost?.('mail');
   }
   $('[data-cmp-draft]', comp).addEventListener('click', () =>
     saveDraft().catch((err) => {
@@ -497,7 +563,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   /** Fermer : un message modifié est d'abord gardé dans « Brouillons » (rien ne se perd). */
   let closing = false;
   async function close() {
-    if (comp.hidden || closing) return;
+    if (!visible || closing) return; // déjà en train de se refermer : un deuxième Échap ou « Retour » ne refait rien
     closing = true;
     try {
       // Ce qui a été tapé pendant un enregistrement en cours est enregistré à son tour.
@@ -554,6 +620,8 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
   async function open({ to = [], cc = [], bcc = [], subject: subj = '', body = '', quoted = null, title = 'Nouveau message', inReplyTo = null, references = [], forwardOf = null, draft = null, focusRecipient = '' } = {}) {
     unfoldAll();
     $$('.rchip', comp).forEach((c) => c.remove());
+    $$('[data-recip-input]', comp).forEach((i) => (i.value = '')); // rien de tapé dans le message d'avant
+    closeAc();
     to.forEach((p) => addChip(boxes.to, p, { quiet: true }));
     cc.forEach((p) => addChip(boxes.cc, p, { quiet: true }));
     bcc.forEach((p) => addChip(boxes.bcc, p, { quiet: true }));
@@ -566,6 +634,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
     const sig = MP.signature();
     text.value = sig.on && !draft ? MP.withSignature(body, sig.text) : body;
     error.hidden = true;
+    addrError = false;
     quote.hidden = !quoted;
     // Message cité (jusqu'à 400 lignes) : replié derrière son en-tête, comme Gmail ; il part en entier.
     if (quoted) {
@@ -726,10 +795,18 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
     const cc = ccRow.hidden ? [] : chips(boxes.cc);
     const bcc = bccRow.hidden ? [] : chips(boxes.bcc);
     error.hidden = true;
+    addrError = false;
+    // Texte resté dans À, Cc ou Cci qui n'est pas une adresse : le message ne part pas sans lui (une
+    // faute de frappe faisait partir le mail aux autres seulement, sans prévenir).
+    const left = Object.values(boxes).map((b) => $('[data-recip-input]', b)).find((i) => i.value.trim() && !i.closest('[hidden]'));
+    if (left) {
+      left.focus();
+      showError(`« ${left.value.trim()} » n’est pas une adresse : corrige-la, choisis un contact ou efface-la.`);
+      return;
+    }
     if (!to.length && !cc.length && !bcc.length) {
       $('[data-recip-input]', boxes.to).focus();
-      error.textContent = 'Ajoute au moins un destinataire.';
-      error.hidden = false;
+      showError('Ajoute au moins un destinataire.');
       return;
     }
     if (!subject.value.trim() && !confirm('Envoyer sans objet ?')) return;
@@ -737,6 +814,13 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
     sendBtn.disabled = true;
     const label = $('span', sendBtn);
     label.textContent = 'Envoi…';
+    // Recharger ou fermer l'onglet pendant l'envoi le coupait en route (message resté dans la boîte
+    // d'envoi, sans que le Hub le dise) : le navigateur demande d'abord confirmation.
+    const stay = (ev) => {
+      ev.preventDefault();
+      ev.returnValue = '';
+    };
+    addEventListener('beforeunload', stay);
     try {
       if (saving) await saving.catch(() => {}); // brouillon en cours d'enregistrement : connu avant l'envoi
       const { files: ready, text: body } = await collect();
@@ -746,7 +830,10 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
         const me = await mail.me();
         if (me.address) to = [{ address: me.address, name: me.name || me.address }];
       }
-      const result = await mail.send({ to, cc, bcc, subject: subject.value, text: body, files: ready, inReplyTo: context.inReplyTo, references: context.references });
+      // replace : copie laissée dans la boîte d'envoi par un premier envoi refusé ou pas encore parti,
+      // retirée avant d'en créer une autre (jamais deux copies, jamais deux envois).
+      const result = await mail.send({ to, cc, bcc, subject: subject.value, text: body, files: ready, inReplyTo: context.inReplyTo, references: context.references, replace: context.outboxCopy });
+      context.outboxCopy = null;
       files = [];
       const sentDraft = context.draft;
       context.draft = null;
@@ -756,13 +843,22 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
       const all = [...cc, ...bcc].length ? [...to, ...cc, ...bcc].filter((p, i, a) => a.findIndex((q) => q.address === p.address) === i) : to;
       const first = all[0].name || all[0].address;
       const who = all.length > 1 ? `${first} et ${all.length - 1} autre${all.length > 2 ? 's' : ''}` : first;
-      toast(result.confirmed ? `Message envoyé à ${who}` : `Message confié à la messagerie pour ${who} (expédition en cours)`, 'check');
+      toast(
+        result.earlier
+          ? `Ton premier envoi à ${who} est finalement parti : rien n’a été renvoyé.`
+          : result.confirmed
+          ? `Message envoyé à ${who}`
+          : `Message confié à la messagerie pour ${who} (expédition en cours)`,
+        'check',
+      );
     } catch (err) {
+      if (err && 'copy' in err) context.outboxCopy = err.copy; // copie restée dans la boîte d'envoi (ou plus aucune)
       if (err.name === 'NotSignedIn') return keepOnLostSession();
       error.textContent = `Envoi impossible : ${err.message}`;
       error.hidden = false;
       error.scrollIntoView({ block: 'nearest', behavior: motionOK() ? 'smooth' : 'auto' }); // jamais hors de l'écran
     } finally {
+      removeEventListener('beforeunload', stay);
       sendBtn.disabled = false;
       label.textContent = 'Envoyer';
     }
@@ -886,7 +982,7 @@ export function createComposer({ app, onSessionLost, onDrafts }) {
     });
   }
 
-  return { open, respond, close, reset, editDraft, isOpen: () => !comp.hidden };
+  return { open, respond, close, reset, editDraft, isOpen: () => visible };
 }
 
 export { normalize };

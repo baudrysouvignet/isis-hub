@@ -46,14 +46,18 @@ export function createLogin({ onSubmit, onSkip }) {
   pw.addEventListener('keyup', checkCaps);
   pw.addEventListener('blur', () => (caps.hidden = true));
 
-  // ---- Afficher ou masquer le mot de passe (sur cet écran seulement).
+  // ---- Afficher ou masquer le mot de passe (sur cet écran seulement). L'écran quitté, il est de
+  // nouveau masqué : après « Se déconnecter », la personne suivante ne tape pas le sien en clair.
   let plain = false;
-  toggle.addEventListener('click', () => {
-    plain = !plain;
+  function setPlain(on) {
+    plain = on;
     pw.type = plain ? 'text' : 'password';
     toggle.setAttribute('aria-pressed', String(plain));
-    toggle.setAttribute('aria-label', plain ? 'Masquer le mot de passe' : 'Afficher le mot de passe (sur cet écran seulement)');
+    toggle.setAttribute('aria-label', plain ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
     toggle.replaceChildren(icon(plain ? 'eyeOff' : 'eye'));
+  }
+  toggle.addEventListener('click', () => {
+    setPlain(!plain);
     pw.focus();
   });
 
@@ -89,7 +93,13 @@ export function createLogin({ onSubmit, onSkip }) {
       if (error.name === 'LoginRefused') {
         [id, pw].forEach((f) => f.setAttribute('aria-invalid', 'true'));
         showError(error.message);
-      } else showError(`Connexion impossible : ${error.message}`);
+      } else if (navigator.onLine === false) showError('Pas de connexion à Internet : reconnecte-toi au réseau, puis réessaie.');
+      // Le moteur de connexion chiffrée (WebAssembly) ne démarre pas dans ce navigateur : le CAS n'y est
+      // pour rien, et réessayer ne change rien. La raison exacte reste affichée.
+      else if (error.name === 'PortalUnreachable' && error.code === 'engine')
+        showError(`Ce navigateur n’arrive pas à lancer la connexion chiffrée d’ISIS Hub (${error.message.replace(/^Portail injoignable \((?:moteur indisponible : )?|\)$/g, '')}). Recharge la page ; si ça recommence, mets ton navigateur à jour ou essaie-en un autre.`);
+      else if (error.name === 'PortalUnreachable') showError('Le CAS de l’université ne répond pas. Vérifie ta connexion, puis réessaie dans un instant.');
+      else showError(`Connexion impossible : ${error.message}`);
       pw.focus();
     } finally {
       pw.value = '';
@@ -109,6 +119,15 @@ export function createLogin({ onSubmit, onSkip }) {
     },
     hide() {
       pw.value = '';
+      setPlain(false);
+    },
+    /** « Se déconnecter » : rien du compte d'avant ne reste dans le formulaire (poste partagé). */
+    reset() {
+      id.value = '';
+      pw.value = '';
+      setPlain(false);
+      err.hidden = true;
+      [id, pw].forEach((f) => f.removeAttribute('aria-invalid'));
     },
   };
 }

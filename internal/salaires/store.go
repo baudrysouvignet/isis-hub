@@ -1,6 +1,8 @@
 package salaires
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"os"
@@ -37,6 +39,12 @@ type Store struct {
 	dir string
 	now func() time.Time
 
+	// write : tenu par chaque écriture de l'administration (Put, Delete, SetEnabled) du début à la
+	// fin. Put apprend le modèle hors de mu (quelques secondes : les étudiants ne l'attendent pas),
+	// mais une suppression ou un autre dépôt arrivés pendant ce temps passent après lui, dans
+	// l'ordre : une suppression confirmée n'est plus défaite par un dépôt qui finit après elle.
+	write sync.Mutex
+
 	mu   sync.Mutex
 	data *Dataset
 	eng  *engine
@@ -70,7 +78,8 @@ func Open(dir string) (*Store, error) {
 		if err := d.Validate(); err != nil {
 			return nil, err
 		}
-		s.install(&d)
+		eng, info := prepare(&d, b)
+		s.install(&d, eng, info)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
@@ -91,12 +100,20 @@ type Info struct {
 	Adv       []string            `json:"adv"`
 	Regions   map[string]string   `json:"regions"` // catégorie → code INSEE (carte)
 	Tips      []string            `json:"tips"`
+	// Stamp : empreinte du fichier en place, rendue aussi par chaque calcul. Un fichier remplacé
+	// pendant qu'un étudiant a la page ouverte change ses catégories : la page les relit.
+	Stamp string `json:"stamp"`
 }
 
-func (s *Store) install(d *Dataset) {
-	s.data, s.eng = d, newEngine(d)
+// prepare apprend le modèle et encode Info, sans toucher au Store : quelques secondes pour un gros
+// fichier (le modèle est appris en mettant chaque réponse de côté), calculées hors du verrou pour
+// que les étudiants ne restent pas bloqués pendant un dépôt.
+func prepare(d *Dataset, raw []byte) (*engine, []byte) {
+	eng := newEngine(d)
+	sum := sha256.Sum256(raw)
+	eng.stamp = hex.EncodeToString(sum[:6])
 	in := Info{N: len(d.Rows), Source: d.Source, Extracted: d.Extracted, Promos: d.Promos, Grouped: d.Grouped, Min: MinShow, Spread: MinSpread,
-		Mdae: float64(int(s.eng.models[0].mdae*1000+0.5)) / 1000, Dims: map[string][]string{}, Adv: d.Adv, Regions: map[string]string{}, Tips: []string{}}
+		Mdae: float64(int(eng.models[0].mdae*1000+0.5)) / 1000, Dims: map[string][]string{}, Adv: d.Adv, Regions: map[string]string{}, Tips: []string{}, Stamp: eng.stamp}
 	for dim := 0; dim < nDims; dim++ {
 		in.Dims[dimNames[dim]] = d.Dims.of(dim)
 	}
@@ -110,7 +127,13 @@ func (s *Store) install(d *Dataset) {
 			in.Tips = append(in.Tips, t.T)
 		}
 	}
-	s.info, _ = json.Marshal(in)
+	info, _ := json.Marshal(in)
+	return eng, info
+}
+
+// install met en place des réponses déjà préparées (verrou tenu, ou Store pas encore partagé).
+func (s *Store) install(d *Dataset, eng *engine, info []byte) {
+	s.data, s.eng, s.info = d, eng, info
 }
 
 func (s *Store) saveState() error {
@@ -131,12 +154,15 @@ func (s *Store) Put(d *Dataset) error {
 	if err != nil {
 		return err
 	}
+	s.write.Lock()
+	defer s.write.Unlock()
+	eng, info := prepare(d, b)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := disk.WriteFile(filepath.Join(s.dir, dataFile), b); err != nil {
 		return err
 	}
-	s.install(d)
+	s.install(d, eng, info)
 	s.st.Uploaded = s.now()
 	return s.saveState()
 }
@@ -156,6 +182,8 @@ func (s *Store) Data() *Dataset {
 
 // Delete efface les réponses et ferme le simulateur.
 func (s *Store) Delete() error {
+	s.write.Lock()
+	defer s.write.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := os.Remove(filepath.Join(s.dir, dataFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -169,6 +197,8 @@ func (s *Store) Delete() error {
 
 // SetEnabled ouvre ou ferme le simulateur aux étudiants.
 func (s *Store) SetEnabled(on bool) error {
+	s.write.Lock()
+	defer s.write.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if on && s.data == nil {

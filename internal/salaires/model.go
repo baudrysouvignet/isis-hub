@@ -435,7 +435,7 @@ func FromSurvey(raw []byte, now time.Time) (*Dataset, Report, error) {
 		p.cat[dPoste], p.cat[dSecteur], p.cat[dStructure] = r.Poste, r.Secteur, r.Structure
 		p.cat[dRegion], p.cat[dSexe] = regionName(r.Region), r.Sexe
 		rows = append(rows, p)
-		if strings.Contains(norm(r.Statut), "groupe") {
+		if strings.Contains(norm(r.Statut), "group") { // « Groupe de 2 profils… », « Groupé (moyenne…) »
 			grouped++
 		}
 		var y int
@@ -640,17 +640,43 @@ func indexOf(list []string, s string) int {
 	return -1
 }
 
+// jsonProblem : l'erreur du décodeur JSON, en français (montrée à l'administration).
+func jsonProblem(err error) string {
+	var typ *json.UnmarshalTypeError
+	var syn *json.SyntaxError
+	switch {
+	case errors.As(err, &typ):
+		return fmt.Sprintf("valeur inattendue pour « %s »", typ.Field)
+	case errors.As(err, &syn):
+		return fmt.Sprintf("JSON invalide (caractère %d)", syn.Offset)
+	case strings.HasPrefix(err.Error(), "json: unknown field "):
+		return fmt.Sprintf("champ inconnu « %s »", strings.Trim(strings.TrimPrefix(err.Error(), "json: unknown field "), `"`))
+	}
+	return "contenu invalide"
+}
+
 // Decode lit un fichier déposé : export brut du sondage ou format du Hub.
 func Decode(raw []byte, now time.Time) (*Dataset, *Report, error) {
 	if IsSurvey(raw) {
 		d, rep, err := FromSurvey(raw, now)
 		return d, &rep, err
 	}
+	// Ni l'un ni l'autre : le dire en clair à l'administration (et non l'erreur du décodeur JSON).
+	var probe struct {
+		Format  string `json:"format"`
+		Version int    `json:"version"`
+	}
+	if json.Unmarshal(raw, &probe) != nil || probe.Format != Format {
+		return nil, nil, fmt.Errorf("ce n’est ni l’export du sondage (« reponses_individuelles »), ni un fichier « %s »", Format)
+	}
+	if probe.Version != Version {
+		return nil, nil, fmt.Errorf("fichier « %s » en version %d : version %d attendue", Format, probe.Version, Version)
+	}
 	var d Dataset
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&d); err != nil {
-		return nil, nil, fmt.Errorf("fichier illisible : %w", err)
+		return nil, nil, fmt.Errorf("fichier « %s » illisible : %s", Format, jsonProblem(err))
 	}
 	if err := d.Validate(); err != nil {
 		return nil, nil, err

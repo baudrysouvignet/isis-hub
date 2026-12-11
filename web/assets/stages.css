@@ -242,6 +242,7 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 .stg-panel { min-width: 0; }
 .stg-res-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 4px 2px 12px; scroll-margin-top: calc(var(--head-h) + 12px); }
 .stg-res-title { font: 750 22px/1.15 var(--font); letter-spacing: -.02em; scroll-margin-top: calc(var(--head-h) + 16px); }
+.stg-res-title:focus { outline: none; } /* focus posé par le changement de page, pour le clavier */
 .stg-res-sub { margin-top: 4px; font: 500 13px/1.4 var(--font); color: var(--text-2); }
 .stg-sort-sel {
   height: 34px; padding: 0 30px 0 12px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text);
@@ -258,6 +259,9 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 .stg-card:hover { transform: translateY(-1px); box-shadow: var(--shadow-2); border-color: var(--line-2); }
 .stg-c-main { display: grid; gap: 5px; min-width: 0; }
 .stg-c-name { font: 680 15px/1.25 var(--font); letter-spacing: -.01em; }
+/* Nom ou titre très long : 3 lignes sur la carte (en entier sur la fiche et dans le libellé du bouton). */
+.stg-c-name, .off-card .stg-c-place b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.off-card .stg-c-place b { -webkit-line-clamp: 2; }
 .stg-c-place { display: inline-flex; align-items: center; gap: 5px; font: 500 12.5px/1.2 var(--font); color: var(--text-2); }
 .stg-c-place .ic { color: var(--text-3); }
 .stg-c-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
@@ -299,6 +303,7 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 .stg-f-head { align-items: center; }
 .stg-f-id { min-width: 0; }
 .stg-f-id h2 { overflow-wrap: anywhere; }
+.stg-f-full { margin: 6px 0 2px; font: 650 15px/1.35 var(--font); color: var(--text); overflow-wrap: anywhere; }
 .stg-stages { display: grid; gap: 8px; }
 .stg-stages > li.is-dim { opacity: .78; }
 .stg-stage { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; padding: 12px 12px 12px 14px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); text-align: left; font: inherit; cursor: pointer; transition: border-color .15s, background-color .15s; }
@@ -392,8 +397,17 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
   .stg-card { grid-template-columns: auto minmax(0, 1fr); padding: 12px; gap: 12px; }
   .stg-c-side { grid-column: 2; grid-row: 2; display: flex; justify-items: start; gap: 10px; margin-top: -2px; }
   .stg-sheet { inset: auto 0 0 0; width: 100%; max-height: 92dvh; border-radius: 22px 22px 0 0; }
+  /* Un titre très long (offre, structure) ne prend plus la moitié de l'écran : 4 lignes dans l'en-tête,
+     le titre entier en tête de la fiche (kit.js, fullTitle). */
+  .stg-f-id h2 { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .stg-f-id p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .stg-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .stg-fact--wide { grid-column: 1 / -1; }
+}
+/* Téléphone étroit (320 px) : la légende de la carte, sans son titre (gardé pour les lecteurs d'écran),
+   ne couvre plus le sud-ouest (Pyrénées-Atlantiques, Landes). */
+@media (max-width: 359.98px) {
+  .stg-legend-l { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -459,6 +473,7 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 /* Volet Offres */
 .off-state:empty { display: none; }
 .off-state { margin: 0 0 14px; }
+.off-state:focus { outline: none; } /* focus posé par « Réessayer » (offres.js, retryLoad) */
 .off-intro { display: flex; gap: 14px; align-items: flex-start; padding: 18px; border: 1px solid color-mix(in srgb, var(--stg-offer) 28%, var(--line)); border-radius: 18px; background: color-mix(in srgb, var(--stg-offer-soft) 60%, var(--surface)); }
 .off-intro b { display: block; font: 720 16px/1.25 var(--font); }
 .off-intro p { margin-top: 4px; font: 450 13.5px/1.5 var(--font); color: var(--text-2); max-width: 70ch; }
@@ -478,6 +493,9 @@ button.stg-crumb:hover { background: var(--hover); color: var(--text); }
 .off-new { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 99px; background: var(--stg-offer); color: var(--brand-ink); font: 700 11px/1 var(--font); letter-spacing: .02em; }
 .off-when { font: 550 11.5px/1 var(--font); color: var(--text-3); }
 .off-card .stg-c-place b { font-weight: 620; color: var(--text); }
+/* Structure, puis lieu : un nom long passe à la ligne, la ville reste entière (jamais coupée en deux). */
+.off-c-place { flex-wrap: wrap; column-gap: 10px; row-gap: 3px; }
+.off-c-where { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 
 /* Fiche d'une offre (même fenêtre que celle d'une structure) */
 .off-go { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }

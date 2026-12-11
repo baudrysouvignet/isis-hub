@@ -48,6 +48,8 @@ test('pastilles : retard, aujourd’hui, demain, jours, semaines, rendu', () => 
   assert.deepEqual(badge(at(72), NOW), { tone: 'near', text: 'Dans 3 j' });
   assert.equal(badge(at(5 * 24), NOW).tone, 'later');
   assert.equal(badge(at(16 * 24), NOW).text, 'Dans 2 sem.');
+  assert.equal(badge(at(10 * 24), NOW).text, 'Dans 10 j', 'comme la page du cours (relLabel), jusqu’à deux semaines');
+  assert.equal(badge(at(70 * 24), NOW).text, 'Dans 2 mois');
   assert.deepEqual(badge({ at: NOW + 1e8, status: 'done' }, NOW), { tone: 'done', text: 'Rendu' });
 });
 

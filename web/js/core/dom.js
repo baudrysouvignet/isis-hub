@@ -49,7 +49,16 @@ export function clipFrom(from, to, r = 16) {
   return `inset(${t}px ${rr}px ${b}px ${l}px round ${r}px)`;
 }
 
-export const lockScroll = (on) => document.documentElement.style.setProperty('overflow', on ? 'hidden' : '');
+/**
+ * Défilement de la page figé tant qu'une vue la recouvre (mail, Mes notes, Moodle, éditeur, plein
+ * écran). Une vue qui finit de se fermer ne le libère pas si une autre, ouverte entre-temps, recouvre
+ * encore la page (le plein écran replié par l'ouverture de Moodle libérait la page sous Moodle).
+ * force : changement d'écran (connexion, classes), libéré quoi qu'il reste ouvert dessous.
+ */
+export const lockScroll = (on, force = false) => {
+  if (!on && !force && document.querySelector('.app.has-overlay, .app.has-expanded')) return;
+  document.documentElement.style.setProperty('overflow', on ? 'hidden' : '');
+};
 
 export const isTyping = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
@@ -119,14 +128,32 @@ export function icon(name, cls = 'ic') {
   return svg;
 }
 
-/** Message bref en bas d'écran (erreurs non bloquantes). */
+/**
+ * Message bref en bas d'écran (erreurs non bloquantes). Il passe dans la couche du dessus (popover
+ * « manual »), au-dessus des fenêtres modales ouvertes, qui le cachaient ; sans popover (Safari avant
+ * 17), il reste dans la page, comme avant.
+ */
 let toastTimer;
+const popover = (el, show) => {
+  if (typeof el.showPopover !== 'function') return;
+  try {
+    if (!el.popover) el.popover = 'manual'; // ni fermé par Échap ou un clic ailleurs, ni bloquant
+    if (el.matches(':popover-open')) el.hidePopover(); // remis au-dessus d'une fenêtre ouverte entre-temps
+    if (show) el.showPopover();
+  } catch {
+    // couche du dessus refusée : le toast reste dans la page
+  }
+};
 export function toast(message, iconName) {
   const el = $('[data-toast]');
   if (!el) return;
   el.replaceChildren(iconName ? icon(iconName, 'ic ic--sm') : '', message);
   el.hidden = false;
+  popover(el, true);
   restartClass(el, 'is-in');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (el.hidden = true), 5000);
+  toastTimer = setTimeout(() => {
+    el.hidden = true;
+    popover(el, false);
+  }, 5000);
 }

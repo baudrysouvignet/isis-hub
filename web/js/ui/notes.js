@@ -5,11 +5,12 @@
 // Interface et comportements repris de la maquette « 08-notes ».
 
 import { $, $$, h, icon, toast, restartClass, clipFrom, lockScroll, motionOK, EASE, EASE_IO } from '../core/dom.js';
-import { createGrades, f2, fN, f1up, pw, shortDate, semesterByDate, semesterSpans, withPastTracks, splitBack, adeCode } from '../core/grades.js';
+import { createGrades, f2, fN, f1up, pw, shortDate, semesterByDate, semesterSpans, withPastTracks, splitBack, adeCode, parseNum, gradeOn20, plural, andList } from '../core/grades.js';
 import * as UD from '../core/userdata.js';
 import * as D from '../core/dates.js';
 import { classOf, trackLabel } from '../portals/classes.js';
 import { modal, closeMenus } from './layout.js';
+import { openLayer, closeLayer } from '../core/nav.js';
 
 /** el('span', 'classe', 'texte') : raccourci de la maquette. */
 const el = (tag, cls = '', text) => {
@@ -28,8 +29,13 @@ const SYNC_TEXT = {
 let bookPromise = null;
 function loadBook(force = false) {
   if (!bookPromise || force) {
+    // Serveur injoignable ou en erreur : null (et nouvel essai au prochain appel), jamais « aucune
+    // maquette », qui ferait croire à l'étudiant que ses notes ne sont pas encore prévues.
     bookPromise = fetch('api/grades', { credentials: 'omit', cache: 'no-cache' })
-      .then((r) => (r.ok ? r.json() : {}))
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .catch(() => {
         bookPromise = null;
         return null;
@@ -50,6 +56,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   let promo = null;
   let def = null;
   let waitMessage = ''; // notes désactivées pour la classe : message de l'administration
+  let bookError = false; // maquettes illisibles (serveur injoignable) : pas « bientôt », mais « réessaie »
   let N = null; // carnet (core/grades.js)
   let semId = null;
   let autoSemester = false; // semestre en cours donné par les dates : pas de « Terminer le … »
@@ -116,8 +123,11 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
    * Classe et options de l'étudiant → maquette : celle de son parcours (« FIE4:ia ») si elle
    * existe, sinon celle de la classe. Les notes sont rangées sous cette même clé.
    */
+  let lastLoad = [null, {}];
   async function load(newPromo, choice = {}) {
+    lastLoad = [newPromo, choice];
     book = await loadBook();
+    bookError = book === null;
     const trackKey = choice?.track ? `${newPromo}:${choice.track}` : null;
     promo = trackKey && book?.[trackKey] ? trackKey : newPromo;
     const entry = book?.[promo] ?? null;
@@ -183,7 +193,11 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   function access() {
     if (!isSignedIn()) return 'out';
     if (!UD.isConnected()) return UD.syncStatus() === 'syncing' ? 'loading' : 'nosync';
-    if (!UD.isReady()) return UD.syncStatus() === 'error' ? 'error' : 'loading';
+    // Pas encore lue : « Récupération… » seulement pendant un échange avec le serveur. Sinon (lecture
+    // ratée, puis un envoi réussi qui remet l'état à « ok »), la tuile restait bloquée sans bouton.
+    // « off » ici : la sauvegarde se branche (clés en cours de calcul, core/userdata.js connect), la
+    // lecture n'a pas encore commencé. Ce n'est pas une panne : « Sauvegarde injoignable » clignotait.
+    if (!UD.isReady()) return ['syncing', 'off'].includes(UD.syncStatus()) ? 'loading' : 'error';
     return 'ok';
   }
   const GATE = {
@@ -243,6 +257,18 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   function renderEmptyTile() {
     $('[data-nt-sem]', nTile).hidden = true;
     $('[data-open-notes]', nTile).hidden = true;
+    if (bookError && promo) {
+      return tileBody.replaceChildren(
+        h(
+          'div.empty.nt-empty',
+          {},
+          h('span.empty-ic', {}, icon('alert', 'ic ic--lg')),
+          h('h3', { text: 'Maquette de notes injoignable' }),
+          h('p', { text: 'Le serveur d’ISIS Hub n’a pas répondu. Tes notes sont toujours là : vérifie ta connexion puis réessaie.' }),
+          h('button.btn.btn--sm.btn--primary', { type: 'button', text: 'Réessayer', on: { click: () => load(...lastLoad) } }),
+        ),
+      );
+    }
     tileBody.replaceChildren(
       h(
         'div.empty.nt-empty.nt-wait',
@@ -252,7 +278,9 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
         h('p', {
           text:
             waitMessage ||
-            'Ta maquette de notes n’a pas encore été saisie. Le système de notes sera disponible très bientôt : merci de ta patience !',
+            (promo
+              ? 'Ta maquette de notes n’a pas encore été saisie. Le système de notes sera disponible très bientôt : merci de ta patience !'
+              : 'Ta classe donne ta maquette de notes : UE, matières et coefficients.'),
         }),
         promo ? h('span.chip.nt-wait-chip', {}, icon('lock', 'ic ic--xs'), 'Tes notes resteront privées et chiffrées') : null,
       ),
@@ -284,7 +312,16 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     top.append(big, pill(st.kind, st.label));
     // une ligne par UE : état, nom en clair, moyenne ; la raison du rattrapage dessous
     const ues = el('span', 'nt-ues');
-    S.ues.forEach((U) => {
+    // Beaucoup d'UE : la tuile n'en montre que quelques-unes (celles en rattrapage d'abord, dans
+    // l'ordre de la maquette), le reste est dans Mes notes. Sans limite, la liste débordait de la tuile.
+    const LIMIT = 5;
+    let list = S.ues;
+    if (S.ues.length > LIMIT) {
+      const keep = new Set(S.ues.filter((U) => N.stU(U) === 'fail').slice(0, LIMIT - 1));
+      for (const U of S.ues) if (keep.size < LIMIT - 1) keep.add(U);
+      list = S.ues.filter((U) => keep.has(U));
+    }
+    list.forEach((U) => {
       const a = N.avgU(U);
       const su = N.stU(U);
       const r = el('span', `nt-ue is-${su}`);
@@ -298,6 +335,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       r.append(nm, el('b', `nt-ue-v${a !== null && a < N.RULE_UE ? ' is-low' : ''}`, su === 'none' ? '—' : f2(a)));
       ues.append(r);
     });
+    if (list.length < S.ues.length) ues.append(el('span', 'nt-ue-more', `et ${S.ues.length - list.length} autres UE`));
     const last = N.lastGrades(S, 3);
     const lt = el('span', 'nt-last');
     if (last.length) {
@@ -457,7 +495,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     if (st.kind !== 'none') sum.append(v);
     const pr = el('p', 'nv-prog');
     const tot = N.allEvals(S).length;
-    pr.append(el('span', '', `${tot - st.rest} notes sur ${tot}`), el('span', '', `${Math.round(p * 100)} % du semestre noté`));
+    pr.append(el('span', '', `${plural(tot - st.rest, 'note')} sur ${tot}`), el('span', '', `${Math.round(p * 100)} % du semestre noté`));
     sum.append(pr);
     const out = [sum];
 
@@ -561,7 +599,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
           : ys.allDone
             ? 'Année validée'
             : ys.anyNone
-              ? `En cours : ${notStarted.join(', ')} ${notStarted.length > 1 ? 'n’ont' : 'n’a'} pas commencé`
+              ? `En cours : ${andList(notStarted)} ${notStarted.length > 1 ? 'n’ont' : 'n’a'} pas commencé`
               : 'En cours',
       ),
     );
@@ -597,14 +635,30 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     seg.dataset.active = semId === sems[0].id ? 'day' : 'week';
   }
 
+  // Bouton qui avait le focus clavier : retrouvé après un nouveau rendu (note enregistrée, sauvegarde
+  // terminée, autre appareil…), au lieu de renvoyer le clavier en haut de la page.
+  const FOCUS_KEYS = { evalEdit: 'eval-edit', slot: 'slot', addMat: 'add-mat', sem: 'sem', simScenario: 'sim-scenario', adeProp: 'ade-prop', semFinish: 'sem-finish', semBack: 'sem-back' };
+  function focusKey() {
+    const ae = document.activeElement;
+    if (!ae || !nView.contains(ae) || ae.dataset.simIn !== undefined) return null;
+    const k = Object.keys(FOCUS_KEYS).find((x) => ae.dataset[x] !== undefined);
+    const root = k && [main, aside, $('[data-nv-sem]', nView)].find((r) => r.contains(ae));
+    if (!root) return null;
+    const v = CSS.escape(ae.dataset[k]);
+    return { root, sel: k === 'evalEdit' || k === 'slot' ? `[data-eval-edit="${v}"], [data-slot="${v}"]` : `[data-${FOCUS_KEYS[k]}="${v}"]` };
+  }
   function renderView() {
     if (!N) return;
     const S = N.semById(semId);
+    const keep = focusKey();
     nView.classList.toggle('is-sim', N.simOn);
     $('[data-sim-bar]', nView).hidden = !N.simOn;
     $('[data-sim-toggle]', nView).checked = N.simOn;
     renderSems();
-    const focusSim = document.activeElement?.dataset?.simIn ?? null;
+    // Case de simulation en cours de frappe : son texte reste tel quel (« 12, » ne devient pas « 12 »).
+    const typing = document.activeElement?.dataset?.simIn ? document.activeElement : null;
+    const focusSim = typing?.dataset.simIn ?? null;
+    const typed = typing ? { raw: typing.value, caret: typing.selectionStart ?? typing.value.length, bad: typing.hasAttribute('aria-invalid') } : null;
     renderMain(S);
     renderAside(S);
     renderSync();
@@ -621,11 +675,20 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     if (focusSim) {
       const f = $(`[data-sim-in="${focusSim}"]`, nView);
       if (f) {
+        f.value = typed.raw;
+        if (typed.bad) f.setAttribute('aria-invalid', 'true');
         f.focus();
-        const n = f.value.length;
-        f.setSelectionRange(n, n);
+        f.setSelectionRange(typed.caret, typed.caret);
       }
     }
+    if (keep && !keep.root.contains(document.activeElement)) $(keep.sel, keep.root)?.focus({ preventScroll: true });
+  }
+  /** Cartes qui montent à l'ouverture ou au changement de semestre ; pas à chaque nouveau rendu. */
+  let riseTimer = 0;
+  function riseIn() {
+    restartClass(nView, 'nv-anim');
+    clearTimeout(riseTimer);
+    riseTimer = setTimeout(() => nView.classList.remove('nv-anim'), 700);
   }
   const renderAll = () => {
     renderTile();
@@ -650,19 +713,33 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       const first = nTile.getBoundingClientRect();
       const last = nView.getBoundingClientRect();
       nView.animate([{ clipPath: clipFrom(first, last, 22), opacity: 0.85 }, { clipPath: 'inset(0px 0px 0px 0px round 22px)', opacity: 1 }], { duration: 520, easing: EASE });
-      restartClass(nView, 'nv-anim');
+      riseIn();
     } else if (animate) nView.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
     $('[data-notes-close]', nView).focus({ preventScroll: true });
+    // « Retour » du navigateur ou du téléphone : ferme Mes notes au lieu de quitter le Hub.
+    layer ??= openLayer(() => {
+      layer = null; // son étape vient de quitter l'historique
+      closeView();
+    });
   }
+  let layer = null;
 
   function closeView() {
     if (!viewOpen) return;
     viewOpen = false;
+    if (layer) {
+      const id = layer;
+      layer = null;
+      closeLayer(id);
+    }
     const done = () => {
+      if (viewOpen) return; // rouverte pendant l'animation de fermeture
       nView.hidden = true;
       lockScroll(false);
       app.classList.remove('notes-open');
       if (N?.simOn) N.simOn = false;
+      // La tuile montre le semestre en cours : « Note » et la prochaine ouverture repartent de lui.
+      if (N) semId = N.currentSem().id;
       renderAll();
       const back = $('.nt-open', nTile);
       if (back && !nTile.hidden) back.focus({ preventScroll: true });
@@ -692,7 +769,19 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   // ------------------------------------------------------------ saisie d'une note
 
   const nadd = $('[data-nadd]');
-  const addM = modal(nadd);
+  // Après l'enregistrement, le rendu est refait : le clavier reprend sur la note (ou le bouton
+  // « Note » de la tuile) au lieu de repartir du haut de la page.
+  let refocus = null;
+  const focusEval = (id) => (viewOpen ? `[data-eval-edit="${CSS.escape(id)}"], [data-slot="${CSS.escape(id)}"]` : '[data-note-add]');
+  const addM = modal(nadd, {
+    onClose: () => {
+      const sel = refocus;
+      refocus = null;
+      const ae = document.activeElement;
+      if (!sel || (ae && ae !== document.body && ae.isConnected && !nadd.contains(ae))) return;
+      $(sel, viewOpen ? nView : nTile)?.focus({ preventScroll: true });
+    },
+  });
   const form = $('[data-nadd-form]', nadd);
   const selM = $('[data-nadd-mat]', nadd);
   const slots = $('[data-nadd-slots]', nadd);
@@ -704,10 +793,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   const err = $('[data-nadd-error]', nadd);
   const del = $('[data-nadd-del]', nadd);
   const okLab = $('[data-nadd-ok]', nadd);
-  const num = (s) => {
-    const n = parseFloat(String(s).replace(',', '.').replace(/\s/g, ''));
-    return Number.isFinite(n) ? n : null;
-  };
+  const num = parseNum;
   let coef = 1;
   let slot = null;
   let editId = null;
@@ -751,6 +837,11 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     );
     slots.hidden = !free.length || Boolean(editId);
   }
+  // Simulation : rien de ce qui existe ne change (nom, coefficient), sinon ce serait enregistré plus tard.
+  const lockCoef = (on) => {
+    $$('[data-coef]', nadd).forEach((b) => (b.disabled = on));
+    coefOut.disabled = on;
+  };
   const proposalById = (id) => (id?.startsWith('ade:') ? N.proposalsOf(N.MAT[id.split(':')[1]] ?? { id: '' }).find((p) => p.id === id) : null);
   function pickSlot(id) {
     slot = id;
@@ -760,7 +851,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       label.value = prop.label;
       setCoef(1);
       $$('[data-slot-pick]', slots).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.slotPick === id)));
-      $$('[data-coef]', nadd).forEach((b) => (b.disabled = false));
+      lockCoef(false);
       nadd.classList.remove('is-slot');
       return preview();
     }
@@ -770,27 +861,41 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       setCoef(e.coef);
     }
     $$('[data-slot-pick]', slots).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.slotPick === id)));
-    $$('[data-coef]', nadd).forEach((b) => (b.disabled = Boolean(e) && !e.extra && N.simOn));
+    lockCoef(Boolean(e) && N.simOn);
     nadd.classList.toggle('is-slot', Boolean(e) && !e.extra);
     preview();
   }
-  function candidate() {
-    const v = num(vIn.value);
-    const out = num(outIn.value) || 20;
-    if (v === null || v < 0 || v > out || out <= 0 || out > 1000) return null;
-    return Math.round((v / out) * 20 * 100) / 100;
-  }
-  // Bouton : « Ajouter l'évaluation » quand aucune note n'est tapée (nouvelle évaluation prévue).
+  // « 15 » sur 40, ou « 15/40 » tapé dans le champ Note ; null si la note n'est pas valable.
+  const candidate = () => gradeOn20(vIn.value, outIn.value);
+  /** Évaluation de la maquette choisie, sans note : nom ou coefficient changés par l'étudiant ? */
+  const slotTouched = () => {
+    const e = !N.simOn && slot && !proposalById(slot) ? N.EV[slot] : null;
+    return Boolean(e) && ((label.value.trim() && label.value.trim() !== e.label) || coef !== e.coef);
+  };
+  // Bouton : « Ajouter l'évaluation » quand aucune note n'est tapée (nouvelle évaluation prévue),
+  // « Enregistrer » pour une évaluation de la maquette seulement renommée ou recoefficientée.
   function syncOk() {
     if (editId) okLab.textContent = 'Enregistrer';
-    else okLab.textContent = !N.simOn && !vIn.value.trim() && !(slot && N.EV[slot]) ? 'Ajouter l’évaluation' : 'Ajouter';
+    else if (!N.simOn && !vIn.value.trim()) okLab.textContent = !(slot && N.EV[slot]) ? 'Ajouter l’évaluation' : slotTouched() ? 'Enregistrer' : 'Ajouter';
+    else okLab.textContent = 'Ajouter';
   }
   function preview() {
     syncOk();
     const v = candidate();
     const M = N.MAT[selM.value];
     if (!M || v === null) {
-      prev.replaceChildren(el('span', 'nadd-hint', N.simOn ? 'Tape la note : tu verras tout de suite l’effet sur tes moyennes.' : 'Tape la note : tu verras tout de suite l’effet sur tes moyennes. Sans note, l’évaluation est gardée avec son coefficient, pour plus tard.'));
+      const typedBad = vIn.value.trim() !== '';
+      prev.replaceChildren(
+        el(
+          'span',
+          `nadd-hint${typedBad ? ' is-bad' : ''}`,
+          typedBad
+            ? `Note à écrire entre 0 et ${fN(parseNum(outIn.value) ?? 20)}, par exemple 14,5 (ou 15/40 pour une note sur 40).`
+            : N.simOn
+              ? 'Tape la note : tu verras tout de suite l’effet sur tes moyennes.'
+              : 'Tape la note : tu verras tout de suite l’effet sur tes moyennes. Sans note, l’évaluation est gardée avec son coefficient, pour plus tard.',
+        ),
+      );
       return;
     }
     const U = N.UE_OF[M.id];
@@ -836,7 +941,8 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       row(`UE ${U.id}`, before[1], after[1], stAfterU === 'fail'),
       row(S.short, before[2], after[2], false),
     );
-    if (stBeforeU !== stAfterU && stAfterU !== 'none') {
+    // Rattrapage gagné ou évité : seulement quand l'UE change vraiment d'état (pas depuis « aucune note »).
+    if ((stBeforeU === 'fail' && stAfterU === 'ok') || (stBeforeU !== 'fail' && stAfterU === 'fail')) {
       const msg = el('p', `nadd-flip is-${stAfterU}`);
       msg.append(icon(stAfterU === 'ok' ? 'check' : 'alert', 'ic ic--sm'), stAfterU === 'ok' ? `L’UE ${U.id} sort du rattrapage.` : `L’UE ${U.id} passerait en rattrapage.`);
       prev.append(msg);
@@ -848,6 +954,9 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   };
   function openAdd(o = {}) {
     if (!N || access() !== 'ok') return;
+    // Feuille encore en train de se fermer (tap rapide sur une autre note) : rouverte juste après.
+    // (Seule fiche ouverte, elle n'est déjà plus « open » pendant sa sortie : rouverte tout de suite, ui/layout.js.)
+    if (nadd.open && nadd.classList.contains('is-leaving')) return nadd.addEventListener('close', () => openAdd(o), { once: true });
     if (o.semId) semId = o.semId;
     fillMats();
     fillSim();
@@ -874,15 +983,16 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     $('[data-nadd-title]', nadd).textContent = editId ? (noGrade ? 'Modifier l’évaluation' : 'Modifier la note') : N.simOn ? 'Ajouter une note simulée' : 'Ajouter une note';
     $('[data-nadd-sub]', nadd).textContent = editId ? `${e.label} · ${nameOf(e)}${noGrade ? ' · pas encore de note' : ''}` : 'Elle compte tout de suite dans tes moyennes, ou ajoute seulement l’évaluation et son coefficient.';
     okLab.textContent = editId ? 'Enregistrer' : 'Ajouter';
-    del.hidden = !editId;
+    // En simulation, « Supprimer » retire seulement la note simulée (la vraie reste).
+    del.hidden = !editId || (N.simOn && !N.has(N.sim[editId]));
     fillSlots();
     if (e) {
       label.value = e.label;
       setCoef(e.coef);
       vIn.value = N.has(N.val(e)) ? fN(N.val(e)) : '';
-      $$('[data-coef]', nadd).forEach((b) => (b.disabled = !e.extra && N.simOn)); // coefficient personnel, pas en simulation
+      lockCoef(N.simOn); // coefficient personnel : pas en simulation
       nadd.classList.toggle('is-slot', !e.extra);
-      label.disabled = N.simOn && !e.extra; // renommer est personnel : pas en simulation
+      label.disabled = N.simOn; // renommer est personnel : pas en simulation
     } else {
       label.disabled = false;
       // En simulation, les évaluations prévues se remplissent dans leurs cases : « + » ajoute une
@@ -918,6 +1028,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   // En simulation, rien n'est enregistré : un autre intitulé ajoute une note simulée à part.
   label.addEventListener('input', () => {
     if (N.simOn && slot && N.EV[slot] && label.value !== N.EV[slot].label) pickSlot(null);
+    else syncOk();
   });
   [vIn, outIn].forEach((i) =>
     i.addEventListener('input', () => {
@@ -944,6 +1055,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   coefOut.addEventListener('blur', () => setCoef(num(coefOut.value) > 0 ? num(coefOut.value) : coef));
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
+    if (nadd.classList.contains('is-leaving')) return; // double clic sur « Ajouter » : une seule note
     const v = candidate();
     // Évaluation de la maquette renommée sans note (pas encore passée) : seul le nom change.
     const named = !N.simOn && (editId || (slot && !proposalById(slot))) && N.EV[editId || slot];
@@ -951,6 +1063,14 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     // coefficient changent.
     if (v === null && named && !vIn.value.trim() && !N.has(N.val(named))) {
       const renamed = label.value.trim() && label.value.trim() !== named.label;
+      const changed = (label.value.trim() || (named.extra ? named.label : named.tpl)) !== named.label || coef !== named.coef;
+      if (!changed) {
+        if (editId) return addM.close(); // rien n'a changé
+        // « Ajouter » sur une évaluation prévue, sans note : c'est la note qui manque.
+        err.hidden = false;
+        vIn.setAttribute('aria-invalid', 'true');
+        return vIn.focus();
+      }
       if (named.extra) {
         named.label = label.value.trim().slice(0, 40) || named.label;
         named.coef = coef;
@@ -959,6 +1079,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
         N.recoefEval(named, coef);
       }
       save();
+      refocus = focusEval(named.id);
       addM.close();
       renderAll();
       toast(renamed ? `Renommée : ${named.label}` : `${named.label} · coefficient ${fN(named.coef)}`);
@@ -970,6 +1091,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       const prop = proposalById(slot);
       const e = N.addEval({ id: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, mat: M.id, label: label.value.trim() || prop?.label || 'Évaluation', coef, date: prop?.date ?? '' });
       save();
+      refocus = focusEval(e.id);
       addM.close();
       renderAll();
       toast(`Évaluation ajoutée : ${e.label} ×${fN(e.coef)} en ${M.name}, sans note pour l’instant`);
@@ -988,7 +1110,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     if (editId) {
       const e = N.EV[editId];
       target[editId] = v;
-      if (e.extra) {
+      if (e.extra && !N.simOn) {
         e.label = label.value.trim().slice(0, 40) || e.label;
         e.coef = coef;
       } else if (!N.simOn) {
@@ -1010,22 +1132,27 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
       const prop = proposalById(slot);
       const e = N.addEval({ id: `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, mat: M.id, label: label.value.trim() || 'Note', coef, date: prop?.date ?? D.todayKey() }, N.simOn);
       target[e.id] = v;
+      refocus = focusEval(e.id);
     }
+    refocus ??= focusEval(editId || slot);
     if (!N.simOn) save();
     addM.close();
     renderAll();
     toast(`${N.simOn ? 'Note simulée' : editId ? 'Note modifiée' : 'Note ajoutée'} · ${U.id} ${f2(N.avgU(U))} · ${S.short} ${f2(N.avgS(S))}`);
   });
   del.addEventListener('click', () => {
-    if (!editId) return;
+    if (!editId || nadd.classList.contains('is-leaving')) return;
     const e = N.EV[editId];
-    if (N.simOn && N.has(N.sim[editId])) delete N.sim[editId];
+    const graded = N.has(N.real[editId]);
+    // En simulation : seule la note simulée part ; la vraie note et l'évaluation ne bougent pas.
+    if (N.simOn) delete N.sim[editId];
     else if (e.extra) N.removeEval(e);
     else N.real[editId] = null;
     if (!N.simOn) save();
+    refocus = `[data-add-mat="${CSS.escape(e.mat)}"]`;
     addM.close();
     renderAll();
-    toast('Note supprimée');
+    toast(N.simOn ? 'Note simulée retirée' : graded ? 'Note supprimée' : `Évaluation retirée : ${e.label}`);
   });
 
   // ------------------------------------------------------------ viser une moyenne
@@ -1072,7 +1199,7 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     lastNeed = n;
     const box = [];
     const now = el('p', 'ngoal-now');
-    now.append(el('span', '', 'Aujourd’hui'), el('b', '', f2(n.now)));
+    now.append(el('span', '', N.simOn ? 'Avec la simulation' : 'Aujourd’hui'), el('b', '', f2(n.now)));
     box.push(now);
     const verdict = el('div', `ngoal-v is-${n.state}`);
     if (n.state === 'need') {
@@ -1109,6 +1236,13 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
   });
   function openGoal(key, t) {
     fillScopes();
+    // Repères de la réglette : les seuils de la maquette (pas toujours 7 et 10).
+    [['.t7', N.RULE_M], ['.t10', N.RULE_UE]].forEach(([sel, v]) => {
+      const tick = $(sel, ngoal);
+      tick.textContent = fN(v);
+      tick.style.setProperty('left', `${v * 5}%`);
+      tick.hidden = sel === '.t7' && v === N.RULE_UE;
+    });
     scopeSel.value = key || `S:${semId}`;
     setT(t || N.RULE_UE);
     gm.open();
@@ -1131,7 +1265,9 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     build(); // les semestres passés d'un autre parcours se recalculent avec le nouveau semestre en cours
     semId = target.id;
     renderAll();
-    if (motionOK()) restartClass(nView, 'nv-anim');
+    $('.nv-scroll', nView).scrollTop = 0; // le nouveau semestre se lit depuis le haut
+    $('[data-sem-back], [data-sem-finish]', aside)?.focus({ preventScroll: true }); // le bouton cliqué a été remplacé
+    if (motionOK()) riseIn();
     toast(step > 0 ? `${sems[i].short} terminé : ${target.label} en cours` : `${target.label} de nouveau en cours`, 'check');
   }
 
@@ -1162,9 +1298,10 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     }
     const sb = t.closest('[data-sem]');
     if (sb) {
+      if (semId !== sb.dataset.sem) $('.nv-scroll', nView).scrollTop = 0; // autre semestre : depuis le haut
       semId = sb.dataset.sem;
       renderView();
-      if (motionOK()) restartClass(nView, 'nv-anim');
+      if (motionOK()) riseIn();
       return;
     }
     if (t.closest('[data-goal-open]')) return openGoal();
@@ -1181,9 +1318,9 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     const id = e.target.dataset?.simIn;
     if (!id) return;
     const raw = e.target.value.trim();
-    const n = parseFloat(raw.replace(',', '.'));
+    const n = parseNum(raw);
     if (raw === '') delete N.sim[id];
-    else if (Number.isFinite(n) && n >= 0 && n <= 20) N.sim[id] = n;
+    else if (n !== null && n <= 20) N.sim[id] = Math.round(n * 100) / 100;
     else {
       e.target.setAttribute('aria-invalid', 'true');
       return;
@@ -1207,6 +1344,6 @@ export function createNotes({ app, beforeOpen, isSignedIn = () => false, onLogin
     refresh: () => renderAll(),
     /** Un examen marqué ou retiré dans l'emploi du temps : dates et propositions relues. */
     refreshExams: () => loadAdeExams(),
-    reload: () => loadBook(true).then(() => load(promo)),
+    reload: () => loadBook(true).then(() => load(...lastLoad)),
   };
 }

@@ -18,6 +18,31 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.6',
+    date: '2026-12-11',
+    title: 'Tout le Hub revu, des centaines de petits défauts corrigés',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      'Chaque rubrique a été testée bouton par bouton, au téléphone et sur ordinateur : près de 300 défauts corrigés.',
+      'Le bouton Retour ferme toujours la fenêtre du dessus, sans jamais quitter le Hub.',
+      'Simulateur de salaire : « trop peu de réponses » se distingue de « aucune réponse », et la discrétion est renforcée.',
+    ],
+    details: [
+      'Navigation : le bouton Retour du navigateur ferme la fenêtre ouverte (mail, éditeur, Mes notes, cours Moodle, plein écran), dans l’ordre, et ne fait plus quitter le Hub après « Se connecter » ou « Changer de classe ». La page défile de nouveau après chacune de ces actions.',
+      'Connexion : se déconnecter vide le formulaire (plus d’identifiant prérempli ni de mot de passe visible) et déconnecte les autres onglets ; si le CAS ne répond pas, la déconnexion se termine en quelques secondes et le dit.',
+      'Mails : « Supprimer » vise toujours le mail affiché, même pendant une mise à jour de la liste ; une adresse invalide bloque l’envoi au lieu d’être ignorée ; un mail renvoyé après un refus ne part qu’une fois ; une session expirée garde le message en cours.',
+      'Mails : la pastille « À jour » reste visible au téléphone et dit « Indisponible » quand la messagerie est en panne ; les suggestions d’adresses ne recouvrent plus l’objet ; le focus revient au bon bouton à la fermeture de l’éditeur.',
+      'Emploi du temps : trois ou quatre cours sur le même créneau sont tous visibles ; les cours de 15 à 45 minutes tiennent sur une ligne ; une panne d’ADE garde les cours déjà lus, avec leur date de lecture.',
+      'Choix de la classe : le bouton du bas mène à la question qui manque ; on peut revenir au tableau de bord sans rien changer.',
+      'Moodle : les éléments restreints ne s’ouvrent plus comme des fichiers ; « Écrire à l’enseignant » marche ; les nouveautés restent signalées au-delà de 20 cours ; un fichier qu’on ne lit que sur Moodle propose « Ouvrir sur Moodle ».',
+      'Notes : en simulation, « Supprimer » ne touche plus aux vraies notes ; « 15/40 » compte 7,5 sur 20 et une saisie invalide est refusée ; une panne affiche « Réessayer » au lieu de « Tes notes arrivent bientôt ».',
+      'Stages : la fiche d’une offre ne mélange plus deux structures aux noms proches ; une session expirée se rétablit seule ; la carte et les filtres se pilotent au clavier ; la légende et la recherche tiennent à 320 px.',
+      'Simulateur de salaire : une case qu’on ne peut pas cocher dit pourquoi (« < 5 » : trop peu de réponses, cachées pour la discrétion ; « 0 » : aucune réponse). Les tranches et les médianes qui permettraient de deviner des réponses cachées sont maintenant masquées elles aussi.',
+      'Espace BDE : deux comptes ne s’écrasent plus leurs modifications ; un événement en cours d’écriture n’est plus perdu ; les dates et liens invalides sont signalés pendant la saisie.',
+      'Partout : les notifications passent au-dessus des fenêtres ; les tuiles et fenêtres ne débordent plus à 320 px ; le mode sombre est plus lisible ; « Une idée ? » est accessible au téléphone et dit quand l’envoi échoue.',
+    ],
+  },
+  {
     version: '4.3.5',
     date: '2026-12-10',
     title: 'Moodle au semestre en cours, examens toujours visibles',

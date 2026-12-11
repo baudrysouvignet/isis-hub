@@ -19,6 +19,8 @@ async function post(path, body) {
     body: JSON.stringify(body),
     credentials: 'omit',
     cache: 'no-store',
+  }).catch(() => {
+    throw new Error('pas de connexion au serveur, réessaie dans un instant'); // et non « Failed to fetch »
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -184,6 +186,10 @@ export function setupFeedback({ version }) {
     } catch (ex) {
       $('span', err).textContent = `Envoi impossible : ${ex.message}`;
       err.hidden = false;
+      restartClass(err, 'alert--error');
+      // L'alerte est en bas du formulaire, souvent sous les boutons : sans ça, « Envoyer » semblait
+      // ne rien faire (trop d'envois, serveur indisponible, hors ligne).
+      err.scrollIntoView({ block: 'nearest', behavior: motionOK() ? 'smooth' : 'auto' });
     } finally {
       submit.disabled = false;
       label.textContent = 'Envoyer';

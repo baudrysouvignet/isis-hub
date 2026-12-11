@@ -13,6 +13,7 @@
 import { $, $$, h, icon, toast, motionOK, EASE } from '../core/dom.js';
 import { prefs } from '../core/store.js';
 import { api, SalairesError } from './api.js';
+import { replaceStep } from '../core/nav.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const FACTORS = ['xp', 'poste', 'secteur', 'structure', 'region'];
@@ -105,7 +106,11 @@ export function createSalaires(o) {
           info = await api.info();
         } catch (err) {
           if (!(err instanceof SalairesError) || err.status !== 401) throw err;
-          await api.join(await o.getTicket());
+          // Ticket refusé ou CAS injoignable : une phrase pour l'étudiant (pas « ticket CAS »).
+          const ticket = await o.getTicket().catch(() => {
+            throw new SalairesError('L’université n’a pas confirmé ta connexion : réessaie dans un instant, ou reconnecte-toi au Hub.', 0);
+          });
+          await api.join(ticket);
           info = await api.info();
         }
         geo ??= await import('../stages/geo.js');
@@ -124,38 +129,66 @@ export function createSalaires(o) {
   /** Calcul pour le profil courant (léger délai : plusieurs cases cochées d'affilée = un appel). */
   function request(delay = 90) {
     clearTimeout(timer);
-    const key = JSON.stringify([st.f, st.target]);
+    // Numéro pris tout de suite (pas au départ de l'appel) : une réponse arrivée pendant le délai
+    // d'une case cochée ensuite n'écrase plus cette case.
+    const id = ++reqId;
+    const target = st.target;
+    const key = JSON.stringify([st.f, target]);
     const want = structuredClone(st.f);
-    if (cache.has(key)) return apply(cache.get(key), want);
+    if (cache.has(key)) {
+      ctl?.abort();
+      return apply(cache.get(key), want);
+    }
     els.result?.setAttribute('aria-busy', 'true');
     timer = setTimeout(async () => {
-      const id = ++reqId;
       ctl?.abort();
       ctl = new AbortController();
       try {
-        const res = await api.estimate(st.f, st.target, ctl.signal);
+        const res = await api.estimate(want, target, ctl.signal);
         if (cache.size > 60) cache.delete(cache.keys().next().value);
         cache.set(key, res);
-        cache.set(JSON.stringify([res.f, st.target]), res);
+        cache.set(JSON.stringify([res.f, target]), res);
         if (id === reqId) apply(res, want);
       } catch (err) {
         if (err?.name === 'AbortError' || id !== reqId) return;
         els.result?.removeAttribute('aria-busy');
         if (err instanceof SalairesError && err.status === 401) {
+          // Session oubliée par le serveur : nouveau ticket, puis la page est reconstruite (show()
+          // remplace son contenu par l'attente ; sans ceci, elle restait sur « Chargement… »).
           info = null;
-          return show();
+          built = false;
+          cache.clear();
+          return open ? show() : undefined;
         }
-        toast(err?.message || 'Calcul impossible pour l’instant.', 'alert');
+        const msg = err?.message || 'Calcul impossible pour l’instant.';
+        toast(msg, 'alert');
+        // Les cases reviennent au dernier calcul affiché : rien ne reste coché sans son résultat.
+        if (est) {
+          st.f = { ...blank(), ...est.f };
+          st.target = est.target === 'total' ? 'total' : 'base';
+          syncForm();
+        } else if (built) els.result.replaceChildren(h('div.sal-wait', {}, h('p', { text: msg }), h('button.btn.btn--sm', { type: 'button', text: 'Réessayer', on: { click: () => request(0) } })));
       }
     }, delay);
   }
 
   function apply(res, want) {
+    // Fichier remplacé par l'administration pendant que la page est ouverte : les catégories ont pu
+    // changer (mêmes numéros, autres noms). On les relit et le profil repart de zéro.
+    if (info?.stamp && res.stamp && res.stamp !== info.stamp) {
+      info = est = null;
+      built = false;
+      cache.clear();
+      st.f = blank();
+      els.result?.removeAttribute('aria-busy');
+      toast('Les réponses du sondage ont été mises à jour : ton profil repart de zéro.', 'restore');
+      return open ? show() : undefined;
+    }
     est = res;
     st.f = { ...blank(), ...res.f };
     // Une case devenue trop rare (une autre a été cochée) a été décochée par le serveur : on le dit.
     const dropped = want ? FACTORS.flatMap((k) => (want[k] || []).filter((v) => !st.f[k].includes(v)).map((v) => short(nameOf(k, v)))) : [];
-    if (dropped.length) toast(`${dropped.join(', ')} : décoché, moins de ${MIN()} réponses avec le reste de ton profil.`, 'alert');
+    if (dropped.length) toast(`${dropped.join(', ')} : décoché${dropped.length > 1 ? 's' : ''}, moins de ${MIN()} réponses avec le reste de ton profil.`, 'alert');
     els.result?.removeAttribute('aria-busy');
     render();
   }
@@ -172,7 +205,13 @@ export function createSalaires(o) {
     },
     onLeave(to) {
       open = false;
-      if (to === 'hub') requestAnimationFrame(() => lastFocus?.focus?.({ preventScroll: true }));
+      // Ouverte par « #salaires » (lien, rechargement) ou par la barre des volets (cachée sur le Hub) :
+      // le bouton d'origine n'est plus visible, le focus va à l'onglet Hub.
+      if (to === 'hub')
+        requestAnimationFrame(() => {
+          const back = lastFocus?.isConnected && lastFocus !== document.body && lastFocus.getClientRects().length ? lastFocus : $('#tab-hub');
+          back?.focus?.({ preventScroll: true });
+        });
     },
   });
 
@@ -181,8 +220,8 @@ export function createSalaires(o) {
     if (!available) return;
     if (!o.isSignedIn()) {
       toast('Connecte-toi pour ouvrir le simulateur : les réponses des alumni sont réservées aux étudiants d’ISIS.', 'lock');
-      history.replaceState(null, '', `${location.pathname}${location.search}#salaires`);
-      return o.onLogin();
+      o.onLogin(); // puis l'adresse, sur l'étape de l'écran de connexion (core/nav.js)
+      return replaceStep(`${location.pathname}${location.search}#salaires`);
     }
     if (open) return;
     lastFocus = document.activeElement;
@@ -240,7 +279,7 @@ export function createSalaires(o) {
       });
     if (!info) els.seg.hidden = true;
     const lead = info
-      ? `Ce que gagnent vraiment les ISIS, d’après ${info.n} alumni${info.promos?.[0] ? ` (promos ${info.promos[0]} à ${info.promos[1]})` : ''}. Salaires bruts annuels.`
+      ? `Ce que gagnent vraiment les ISIS, d’après ${nf.format(info.n)} alumni${info.promos?.[0] ? ` (promos ${info.promos[0]} à ${info.promos[1]})` : ''}. Salaires bruts annuels.`
       : 'D’après le sondage des alumni d’ISIS.';
     const back = h('button.btn.btn--ghost.btn--sm.sal-back', { type: 'button', attrs: { 'aria-label': 'Retour au tableau de bord' }, on: { click: close } }, icon('back', 'ic ic--sm'), h('span', { text: 'Hub' }));
     return h('header.sal-head', {}, h('div.sal-head-l', {}, back, h('div', {}, els.title, h('p.sal-lead', { text: lead }))), els.seg);
@@ -284,7 +323,7 @@ export function createSalaires(o) {
       names(k).forEach((n, v) => {
         const c = h('span.sal-chip-n');
         const b = h('button.sal-chip', { type: 'button', data: { k, v: String(v) }, on: { click: () => toggle(k, v) } }, h('span', { text: short(n) }), c);
-        els.chips[k].items.push({ b, c, v });
+        els.chips[k].items.push({ b, c, v, n });
         list.append(b);
       });
       const val = h('span.sal-crit-v');
@@ -300,6 +339,11 @@ export function createSalaires(o) {
       return row;
     };
     els.reset = h('button.btn.btn--ghost.btn--sm.sal-reset', { type: 'button', hidden: true, on: { click: reset } }, icon('restore', 'ic ic--sm'), 'Tout effacer');
+    // Légende des cases qu'on ne peut pas cocher : « trop peu de réponses » (cachées pour la
+    // discrétion) n'est pas « aucune réponse ». Une case désactivée ne montre pas son infobulle.
+    els.keyFew = h('span.sal-ck');
+    els.keyNone = h('span.sal-ck.sal-ck--none');
+    els.chipKey = h('p.sal-chip-key', { hidden: true }, els.keyFew, els.keyNone);
     els.moreRows = h('div.sal-crits.sal-crits--more', {}, group('secteur', 'Secteur'), group('structure', 'Type de structure'));
     els.moreBtn = h('button.sal-more-t', { type: 'button', attrs: { 'aria-expanded': 'false' }, on: { click: () => showMore(!els.moreRows.classList.contains('is-shown')) } }, 'Plus de critères');
     const form = h(
@@ -308,7 +352,7 @@ export function createSalaires(o) {
       h(
         'div.sal-card-h',
         {},
-        h('div.sal-form-t', {}, h('h2.sal-h2', { id: 'sal-form-t', text: 'Ton profil' }), h('p.sal-hint', { text: `Coche autant de cases que tu veux, ou aucune. Une case qui n’aurait pas ${MIN()} réponses avec le reste de ton profil est grisée.` })),
+        h('div.sal-form-t', {}, h('h2.sal-h2', { id: 'sal-form-t', text: 'Ton profil' }), h('p.sal-hint', { text: 'Coche autant de cases que tu veux, ou aucune.' }), els.chipKey),
         els.reset,
       ),
       h('div.sal-crits', {}, group('xp', 'Expérience après le diplôme'), group('poste', 'Poste'), group('region', 'Lieu de travail')),
@@ -383,7 +427,7 @@ export function createSalaires(o) {
           'p',
           {},
           h('b', { text: 'Les réponses. ' }),
-          `${info.n} alumni ont répondu au sondage « Panorama des Carrières »${promos}. Le salaire était demandé par tranche (par exemple 40 à 45 k€) : chaque réponse compte pour le milieu de sa tranche, et « plus de 100 k€ » pour 101 k€. L’expérience aussi est par tranche.${info.grouped ? ` ${info.grouped} réponses ont été reconstituées comme moyenne de 2 ou 3 profils identiques.` : ''}`,
+          `${nf.format(info.n)} alumni ont répondu au sondage « Panorama des Carrières »${promos}. Le salaire était demandé par tranche (par exemple 40 à 45 k€) : chaque réponse compte pour le milieu de sa tranche, et « plus de 100 k€ » pour 101 k€. L’expérience aussi est par tranche.${info.grouped ? ` ${plural(info.grouped, 'réponse')} ${info.grouped > 1 ? 'ont été reconstituées' : 'a été reconstituée'} comme moyenne de 2 ou 3 profils identiques.` : ''}`,
         ),
         h(
           'p',
@@ -401,7 +445,7 @@ export function createSalaires(o) {
           'p',
           {},
           h('b', { text: 'La discrétion. ' }),
-          `Les réponses restent sur le serveur du Hub : ton appareil n’en reçoit aucune, seulement des groupes. Un groupe de moins de ${info.min} réponses est masqué, ses quartiles n’apparaissent qu’à partir de ${info.spread} réponses, et une case ne se coche que si elle garde ${info.min} réponses à elle seule : impossible d’isoler quelqu’un. Les catégories trop rares sont fusionnées ; l’année de diplôme, les anecdotes et les détails des conseils ne sont jamais gardés. Ton profil part au serveur le temps du calcul, il n’est ni gardé ni relié à toi.`,
+          `Les réponses restent sur le serveur du Hub : ton appareil n’en reçoit aucune, seulement des groupes. Un groupe de moins de ${info.min} réponses est masqué, ses quartiles n’apparaissent qu’à partir de ${info.spread} réponses, et une case ne se coche que si elle garde ${info.min} réponses à elle seule : impossible d’isoler quelqu’un. Médianes et quartiles sont des réponses du groupe, jamais la moyenne de deux. Dans la répartition, une tranche de moins de ${info.min} réponses est masquée avec sa voisine, pour qu’aucune ne se déduise du total ; une médiane qui la trahirait est masquée aussi. Les catégories trop rares sont fusionnées ; l’année de diplôme, les anecdotes et les détails des conseils ne sont jamais gardés. Ton profil part au serveur le temps du calcul, il n’est ni gardé ni relié à toi.`,
         ),
       ),
     );
@@ -424,7 +468,7 @@ export function createSalaires(o) {
         'p.sal-foot',
         {},
         ic('shield'),
-        h('span', {}, `Données : ${info.source}, ${info.n} réponses${extracted ? `, extraites le ${extracted}` : ''}. Les réponses restent sur le serveur ; ton profil n’est ni gardé ni relié à toi. Carte : Natural Earth (domaine public), régions INSEE.`),
+        h('span', {}, `Données : ${info.source}, ${nf.format(info.n)} réponses${extracted ? `, extraites le ${extracted}` : ''}. Les réponses restent sur le serveur ; ton profil n’est ni gardé ni relié à toi. Carte : Natural Earth (domaine public), régions INSEE.`),
       ),
     );
     buildMap();
@@ -473,17 +517,38 @@ export function createSalaires(o) {
   }
 
   function syncForm() {
+    let anyFew = false;
+    let anyNone = false;
     for (const [k, g] of Object.entries(els.chips)) {
       g.any.setAttribute('aria-pressed', String(!(st.f[k] || []).length));
-      for (const { b, c, v } of g.items) {
+      for (const { b, c, v, n } of g.items) {
         const on = has(k, v);
         const ch = chip(k, v);
+        const off = !on && !ch.ok;
+        const few = off && Boolean(ch.few); // 1 à MIN-1 réponses : elles existent, cachées
+        const none = off && !ch.few; // aucune réponse avec ce profil
+        anyFew ||= few;
+        anyNone ||= none;
         b.setAttribute('aria-pressed', String(on));
-        b.disabled = !on && !ch.ok;
-        c.textContent = ch.n ? String(ch.n) : '';
-        b.title = ch.n ? plural(ch.n, 'réponse') : on ? 'Dans ton profil' : `Moins de ${MIN()} réponses avec ton profil`;
+        b.disabled = off;
+        b.classList.toggle('is-few', few);
+        b.classList.toggle('is-none', none);
+        c.textContent = ch.n ? nf.format(ch.n) : few ? `< ${MIN()}` : none ? '0' : '';
+        b.title = ch.n
+          ? plural(ch.n, 'réponse')
+          : on
+            ? 'Dans ton profil'
+            : few
+              ? `Moins de ${MIN()} réponses avec ton profil : cachées pour la discrétion`
+              : 'Aucune réponse avec ton profil';
+        b.setAttribute('aria-label', `${short(n)} : ${b.title}`);
       }
     }
+    els.keyFew.replaceChildren(h('b', { text: `< ${MIN()}` }), `Trop peu de réponses avec ton profil : cachées pour la discrétion`);
+    els.keyNone.replaceChildren(h('b', { text: '0' }), 'Aucune réponse avec ton profil');
+    els.keyFew.hidden = !anyFew;
+    els.keyNone.hidden = !anyNone;
+    els.chipKey.hidden = !anyFew && !anyNone;
     for (const [k, c] of Object.entries(els.crit)) {
       const s = st.f[k] || [];
       c.val.textContent = s.length ? listOf(k, s) : ANY[k];
@@ -534,7 +599,15 @@ export function createSalaires(o) {
       );
     });
     let conf;
-    if (ex.median != null && ex.n >= GOOD)
+    // Aucune case cochée : c'est l'ensemble des alumni, pas « exactement ce profil ».
+    if (ex.median != null && !FACTORS.some((k) => (st.f[k] || []).length))
+      conf = h(
+        'p.sal-conf',
+        {},
+        ic('people'),
+        h('span', {}, 'Aucun critère coché : ', h('b', { text: `les ${nf.format(ex.n)} alumni` }), `, médiane ${euro(ex.median)}${ex.q1 != null ? `, la moitié entre ${kE(ex.q1)} et ${kE(ex.q3)}` : ''}. Coche ton profil pour affiner.`),
+      );
+    else if (ex.median != null && ex.n >= GOOD)
       conf = h(
         'p.sal-conf.is-good',
         {},
@@ -542,12 +615,15 @@ export function createSalaires(o) {
         h(
           'span',
           {},
-          h('b', { text: `${ex.n} alumni` }),
-          ` ont exactement ce profil : médiane ${euro(ex.median)}${ex.q1 != null ? (ex.q1 === ex.q3 ? ', la moitié d’entre eux pile sur ce montant (même tranche du sondage)' : `, la moitié entre ${kE(ex.q1)} et ${kE(ex.q3)}`) : ''}.`,
+          h('b', { text: `${nf.format(ex.n)} alumni` }),
+          ` ont exactement ce profil : médiane ${euro(ex.median)}${ex.q1 != null ? (ex.q1 === ex.q3 ? ', la moitié d’entre eux pile sur ce montant (même tranche du sondage)' : `, la moitié entre ${kE(ex.q1)} et ${kE(ex.q3)}`) : ex.held ? ' (quartiles masqués pour la discrétion)' : ''}.`,
         ),
       );
-    else if (ex.median != null) conf = h('p.sal-conf', {}, ic('people'), h('span', {}, h('b', { text: `${ex.n} alumni` }), ` ont exactement ce profil (médiane ${euro(ex.median)}). C’est peu : fie-toi plutôt à la fourchette.`));
-    else conf = h('p.sal-conf.is-warn', {}, ic('info'), h('span', {}, `Moins de ${MIN()} alumni ont exactement ce profil : leurs réponses restent cachées. L’estimation s’appuie sur les `, h('b', { text: `${info.n} réponses` }), ', critère par critère.'));
+    else if (ex.median != null) conf = h('p.sal-conf', {}, ic('people'), h('span', {}, h('b', { text: `${nf.format(ex.n)} alumni` }), ` ont exactement ce profil (médiane ${euro(ex.median)}). C’est peu : fie-toi plutôt à la fourchette.`));
+    // Médiane retenue (internal/salaires, guard) : elle dirait où tombent des réponses masquées
+    // dans « Comment ça se répartit ».
+    else if (ex.held) conf = h('p.sal-conf', {}, ic('shield'), h('span', {}, h('b', { text: `${nf.format(ex.n)} alumni` }), ` ont exactement ce profil. Leur médiane est masquée pour la discrétion : elle trahirait une tranche masquée de la répartition. Fie-toi à la fourchette.`));
+    else conf = h('p.sal-conf.is-warn', {}, ic('info'), h('span', {}, `Moins de ${MIN()} alumni ont exactement ce profil : leurs réponses restent cachées. L’estimation s’appuie sur les `, h('b', { text: `${nf.format(info.n)} réponses` }), ', critère par critère.'));
     // Deux colonnes sur grand écran : le montant et sa fourchette, puis ce qui joue.
     els.result.replaceChildren(
       h(
@@ -615,10 +691,10 @@ export function createSalaires(o) {
       const lab = W < 420 ? XP_SHORT[d.v].replace(' ans', ' a').replace(' an', ' a').replace(' et +', '+') : XP_SHORT[d.v];
       s.append(
         svg('text', { class: `sal-ax sal-ax-x${on ? ' is-sel' : ''}`, x: X(d.v), y: H - B + 18, 'text-anchor': 'middle' }, lab),
-        svg('text', { class: 'sal-ax sal-ax-n', x: X(d.v), y: H - B + 32, 'text-anchor': 'middle' }, d.obs.n ? `n = ${d.obs.n}` : d.obs.few ? `< ${MIN()}` : '—'),
+        svg('text', { class: 'sal-ax sal-ax-n', x: X(d.v), y: H - B + 32, 'text-anchor': 'middle' }, d.obs.n ? `n = ${nf.format(d.obs.n)}` : d.obs.few ? `< ${MIN()}` : '—'),
       );
     }
-    const desc = pts.map((d) => `${XP_SHORT[d.v]} : ${euro(round500(d.p.value))} estimés${d.obs.median != null ? `, médiane mesurée ${euro(d.obs.median)} sur ${d.obs.n} réponses` : ''}`).join(' ; ');
+    const desc = pts.map((d) => `${XP_SHORT[d.v]} : ${euro(round500(d.p.value))} estimés${d.obs.median != null ? `, médiane mesurée ${euro(d.obs.median)} sur ${d.obs.n} réponses` : d.obs.held ? `, médiane mesurée masquée pour la discrétion (${d.obs.n} réponses)` : ''}`).join(' ; ');
     s.prepend(svg('desc', { id: 'sal-xp-desc' }, `Salaire ${what()} selon l’expérience. ${desc}.`));
     const legend = h(
       'p.sal-chart-k',
@@ -699,12 +775,12 @@ export function createSalaires(o) {
       const name = info.dims.region[v];
       if (d.median != null) {
         el.classList.add(`q${q(d.median)}`);
-        t.append(svg('tspan', { x: t.getAttribute('x'), dy: 0, class: 'sal-fr-v' }, kE(d.median)), svg('tspan', { x: t.getAttribute('x'), dy: 30, class: 'sal-fr-n' }, `n = ${d.n}`));
+        t.append(svg('tspan', { x: t.getAttribute('x'), dy: 0, class: 'sal-fr-v' }, kE(d.median)), svg('tspan', { x: t.getAttribute('x'), dy: 30, class: 'sal-fr-n' }, `n = ${nf.format(d.n)}`));
         el.setAttribute('aria-label', `${name} : médiane ${euro(d.median)}, ${plural(d.n, 'réponse')}${mine ? ', dans ton profil' : locked ? `, moins de ${MIN()} réponses avec ton profil` : ''}`);
       } else {
         el.classList.add('is-few');
-        t.append(svg('tspan', { x: t.getAttribute('x'), dy: 0, class: 'sal-fr-n' }, d.few ? `< ${MIN()}` : '—'));
-        el.setAttribute('aria-label', `${name} : ${d.few ? `moins de ${MIN()} réponses, masqué` : 'aucune réponse'} pour ce profil`);
+        t.append(svg('tspan', { x: t.getAttribute('x'), dy: 0, class: 'sal-fr-n' }, d.held ? 'masqué' : d.few ? `< ${MIN()}` : '—'));
+        el.setAttribute('aria-label', `${name} : ${d.held ? `${plural(d.n, 'réponse')}, médiane masquée pour la discrétion` : d.few ? `moins de ${MIN()} réponses, masqué` : 'aucune réponse'} pour ce profil`);
       }
     }
     const off = info.dims.region.map((n, v) => [n, v]).filter(([n]) => !info.regions?.[n]);
@@ -712,16 +788,25 @@ export function createSalaires(o) {
       ...off.map(([n, v]) => {
         const d = by[v] ?? {};
         const on = has('region', v);
+        const ch = chip('region', v);
+        const off = !on && !ch.ok;
+        // Impossible à cocher : trop peu de réponses (cachées) n'est pas aucune réponse.
+        const state = off ? (ch.few ? '.is-few' : '.is-none') : '';
         return h(
           'li',
           {},
           h(
-            `button.sal-away-b${on ? '.is-sel' : ''}`,
-            { type: 'button', disabled: !on && !chip('region', v).ok, attrs: { 'aria-pressed': String(on) }, on: { click: () => toggle('region', v) } },
+            `button.sal-away-b${on ? '.is-sel' : ''}${state}`,
+            {
+              type: 'button',
+              disabled: off,
+              attrs: { 'aria-pressed': String(on), title: off ? (ch.few ? `Moins de ${MIN()} réponses avec ton profil : cachées pour la discrétion` : 'Aucune réponse avec ton profil') : null },
+              on: { click: () => toggle('region', v) },
+            },
             ic(n === 'International' ? 'globe' : n === 'Full Télétravail' ? 'home' : 'dots'),
             h('span.sal-away-n', { text: n === 'Full Télétravail' ? 'Télétravail complet' : n === 'International' ? 'À l’étranger' : short(n) }),
-            h('span.sal-away-v', { text: d.median != null ? kE(d.median) : d.few ? `< ${MIN()} rép.` : '—' }),
-            d.median != null ? h('span.sal-away-c', { text: `n = ${d.n}` }) : null,
+            h('span.sal-away-v', { text: d.median != null ? kE(d.median) : d.held ? 'masqué' : d.few ? `< ${MIN()} rép.` : '0 rép.' }),
+            d.median != null ? h('span.sal-away-c', { text: `n = ${nf.format(d.n)}` }) : null,
           ),
         );
       }),
@@ -730,7 +815,7 @@ export function createSalaires(o) {
       h('span.sal-legend-t', { text: 'Médiane' }),
       h('span.sal-legend-s', {}, ...[1, 2, 3, 4, 5].map((i) => h(`i.q${i}`))),
       h('span.sal-legend-r', {}, h('span', { text: shown.length ? kE(lo) : '' }), h('span', { text: shown.length ? kE(hi) : '' })),
-      h('span.sal-legend-few', {}, h('i'), `Moins de ${MIN()} réponses`),
+      h('span.sal-legend-few', {}, h('i'), by.some((d) => d.held) ? `Moins de ${MIN()} réponses, ou masqué` : `Moins de ${MIN()} réponses`),
     );
   }
 
@@ -749,7 +834,8 @@ export function createSalaires(o) {
     els.cmpScope.textContent = `Salaire ${what()} · ${scopeText(g.f, k)}${g.dropped.length ? ' (élargi pour avoir assez de réponses)' : ''}. Le point est la médiane ; la barre va du premier au troisième quart, à partir de ${info.spread} réponses.`;
     const list = info.dims[k].map((n, v) => ({ n, v, d: panel.groups[v] ?? {} })).filter((x) => x.d.n || x.d.few);
     const shown = list.filter((x) => x.d.median != null).sort((a, b) => b.d.median - a.d.median || b.d.n - a.d.n);
-    const hidden = list.filter((x) => x.d.median == null);
+    const hidden = list.filter((x) => x.d.median == null && !x.d.held);
+    const held = list.filter((x) => x.d.median == null && x.d.held);
     const lo = 25e3;
     const hi = Math.max(8e4, ...shown.map((x) => x.d.q3 ?? x.d.median)) * 1.02;
     const x = (v) => `${(((Math.min(Math.max(v, lo), hi) - lo) / (hi - lo)) * 100).toFixed(2)}%`;
@@ -762,19 +848,21 @@ export function createSalaires(o) {
           h(
             `li.sal-row${mine.includes(it.v) ? '.is-mine' : ''}`,
             {},
-            h('span.sal-row-k', {}, h('b', { text: short(it.n) }), h('span', { text: `n = ${it.d.n}` })),
+            h('span.sal-row-k', {}, h('b', { text: short(it.n) }), h('span', { text: `n = ${nf.format(it.d.n)}` })),
             h(
               'span.sal-row-bar',
               { attrs: { 'aria-hidden': 'true' } },
               it.d.q1 != null ? h('span.sal-row-iqr', { style: { '--a': x(it.d.q1), '--b': x(it.d.q3) } }) : null,
               h('span.sal-row-m', { style: { '--a': x(it.d.median) } }),
             ),
-            h('span.sal-row-v', {}, h('b', { text: kE(it.d.median) }), h('span', { text: it.d.q1 != null ? `${kE(it.d.q1)} – ${kE(it.d.q3)}` : 'médiane seule' })),
-            h('span.sr-only', { text: `${it.n} : médiane ${euro(it.d.median)}${it.d.q1 != null ? `, la moitié entre ${euro(it.d.q1)} et ${euro(it.d.q3)}` : ''}, ${plural(it.d.n, 'réponse')}.` }),
+            h('span.sal-row-v', {}, h('b', { text: kE(it.d.median) }), h('span', { text: it.d.q1 != null ? `${kE(it.d.q1)} – ${kE(it.d.q3)}` : it.d.held ? 'quartiles masqués' : 'médiane seule' })),
+            h('span.sr-only', { text: `${it.n} : médiane ${euro(it.d.median)}${it.d.q1 != null ? `, la moitié entre ${euro(it.d.q1)} et ${euro(it.d.q3)}` : it.d.held ? ', quartiles masqués pour la discrétion' : ''}, ${plural(it.d.n, 'réponse')}.` }),
           ),
         ),
       ),
       ...(hidden.length ? [h('p.sal-hidden', {}, ic('shield'), `${hidden.map((h2) => short(h2.n)).join(', ')} : moins de ${MIN()} réponses ici, masqué.`)] : []),
+      // Médiane retenue par le serveur (guard) : elle trahirait une tranche masquée de la répartition.
+      ...(held.length ? [h('p.sal-hidden', {}, ic('shield'), `${held.map((h2) => short(h2.n)).join(', ')} : médiane masquée pour la discrétion, elle trahirait une tranche masquée de « Comment ça se répartit ».`)] : []),
     );
     if (k === 'sexe') {
       const [hm, fm] = [0, 1].map((v) => panel.groups[v]);
@@ -791,6 +879,14 @@ export function createSalaires(o) {
     els.histScope.textContent = `${scopeText(hs.scope.f)}${hs.scope.dropped.length ? ' (élargi)' : ''} · ${plural(hs.n, 'réponse')}, salaire ${what()} en k€.`;
     const counts = hs.bins.map((c) => (c == null ? null : c));
     const max = Math.max(...counts.map((c) => c ?? MIN()), 1);
+    // Tranche masquée : moins de MIN réponses, ou une voisine masquée avec elle pour que le total ne
+    // la trahisse pas (internal/salaires, maskBins) : ni « < 5 » ni pourcentage, un tiret et la
+    // légende. Toutes masquées : trop l'auraient été, la répartition est retenue entière.
+    const few = counts.some((c) => c == null);
+    if (hs.n && counts.every((c) => c == null))
+      return els.hist.replaceChildren(
+        h('p.sal-hist-none', {}, ic('shield'), h('span', { text: `Répartition masquée pour ce profil : trop de réponses tombent dans des tranches à cacher (moins de ${MIN()} réponses, ou leurs voisines). Retire un critère pour la voir.` })),
+      );
     els.hist.replaceChildren(
       h(
         'ol.sal-bins',
@@ -799,14 +895,19 @@ export function createSalaires(o) {
           h(
             `li.sal-bin${i === hs.est ? '.is-est' : ''}${c == null ? '.is-few' : ''}`,
             {},
-            h('span.sal-bin-v', { text: c == null ? `<${MIN()}` : c ? `${Math.round((c / hs.n) * 100)} %` : '' }),
+            h('span.sal-bin-v', { text: c == null ? '–' : c ? `${Math.round((c / hs.n) * 100)} %` : '', attrs: { 'aria-hidden': 'true' } }),
             h('span.sal-bin-b', { style: { '--h': `${(((c ?? MIN() / 2) / max) * 100).toFixed(1)}%` }, attrs: { 'aria-hidden': 'true' } }),
             h('span.sal-bin-k', { text: BIN_LABEL[i] }),
-            h('span.sr-only', { text: ` k€ : ${c == null ? `moins de ${MIN()} réponses` : c ? `${Math.round((c / hs.n) * 100)} % des réponses` : 'aucune réponse'}${i === hs.est ? ', ton estimation' : ''}` }),
+            h('span.sr-only', { text: ` k€ : ${c == null ? 'masqué pour la discrétion' : c ? `${Math.round((c / hs.n) * 100)} % des réponses` : 'aucune réponse'}${i === hs.est ? ', ton estimation' : ''}` }),
           ),
         ),
       ),
-      h('p.sal-chart-k', { attrs: { 'aria-hidden': 'true' } }, h('span', {}, h('i.sal-key.sal-key--est'), 'Tranche de ton estimation')),
+      h(
+        'p.sal-chart-k',
+        { attrs: { 'aria-hidden': 'true' } },
+        h('span', {}, h('i.sal-key.sal-key--est'), 'Tranche de ton estimation'),
+        few ? h('span', {}, h('i.sal-key.sal-key--few'), 'Masqué pour la discrétion') : null,
+      ),
     );
   }
 
@@ -866,7 +967,15 @@ export function createSalaires(o) {
     whenReady: () => Promise.race([statusReady ?? Promise.resolve(), new Promise((r) => setTimeout(r, 3000))]),
     enter,
     close,
-    escape: close,
+    /** Échap : replie « Comment c'est calculé » s'il a le focus, sinon ramène au tableau de bord. */
+    escape() {
+      const d = document.activeElement?.closest?.('details[open]');
+      if (d && page.contains(d)) {
+        d.open = false;
+        return d.querySelector('summary')?.focus();
+      }
+      close();
+    },
     isOpen: () => open,
     available: () => available,
     handleHash() {

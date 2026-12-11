@@ -52,7 +52,10 @@ function sanitizeLocal(raw) {
   return out;
 }
 
-const persist = () => vault?.saveUserData(local);
+// Déconnexion faite dans un autre onglet (disconnect, stored = false) : cet onglet n'écrit plus la copie
+// de l'appareil jusqu'à la prochaine connexion. Elle appartient peut-être déjà au compte suivant.
+let detached = false;
+const persist = () => !detached && vault?.saveUserData(local);
 
 /** Charge la copie de l'appareil. `migrate` : données anciennes à reprendre si la rubrique est vide. */
 export async function initUserData(v, migrate = {}) {
@@ -110,7 +113,10 @@ const needsPush = (remote) => SECTIONS.some((k) => local.sections[k] && (!remote
 function schedulePush() {
   if (!cred) return;
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => pushNow().catch(() => {}), 1500);
+  pushTimer = setTimeout(() => {
+    pushTimer = null;
+    pushNow().catch(() => {});
+  }, 1500);
 }
 
 async function pushNow() {
@@ -170,6 +176,7 @@ function erased() {
  * sauvegarde effacée, et elle repart vide.
  */
 export async function connect(secret, { fresh = false, create = null } = {}) {
+  detached = false; // nouvelle connexion dans cet onglet : il retrouve la copie de l'appareil
   cred = await sync.credentials(secret);
   createProof = create;
   visitKey = await sync.visitKey(secret).catch(() => null);
@@ -210,8 +217,26 @@ export async function refresh() {
   }
 }
 
-/** Déconnexion : la copie de l'appareil est effacée ; la sauvegarde reste (chiffrée) sur le serveur. */
-export function disconnect({ wipeLocal = true } = {}) {
+/**
+ * Envoie tout de suite ce qui attendait son envoi (1,5 s après une modification) : à appeler avant
+ * disconnect(), sinon une note saisie juste avant « Se déconnecter » n'atteignait pas la sauvegarde.
+ */
+export async function flush() {
+  if (!cred) return;
+  if (pushTimer) {
+    clearTimeout(pushTimer);
+    pushTimer = null;
+    return pushNow().catch(() => {});
+  }
+  if (pushing) await pushing.catch(() => {});
+}
+
+/**
+ * Déconnexion : la copie de l'appareil est effacée ; la sauvegarde reste (chiffrée) sur le serveur.
+ * stored = false : seulement la copie en mémoire de cet onglet (déconnexion faite dans un autre onglet,
+ * qui efface lui-même l'appareil).
+ */
+export function disconnect({ wipeLocal = true, stored = true } = {}) {
   clearTimeout(pushTimer);
   cred = null;
   visitKey = null;
@@ -221,9 +246,10 @@ export function disconnect({ wipeLocal = true } = {}) {
   mayCreate = false;
   createProof = null;
   setStatus('off');
+  detached = !stored;
   if (wipeLocal) {
     local = { sections: {} };
-    vault?.saveUserData(null);
+    if (stored) vault?.saveUserData(null);
     listeners.forEach((fn) => fn([...SECTIONS]));
   }
 }

@@ -148,3 +148,61 @@ test('choix de la classe (4.3.4) : un tableau, les options en clair, un bouton q
   assert.match(read('js/main.js'), /const guessPromo = \(\) => state\.promo \?\? \(classOf\(savedPromo\) \? savedPromo : null\);/, 'rien de coché d’avance pour un nouveau venu');
   assert.match(read('assets/hub.css'), /\.pf-bar \{\s*position: sticky; bottom: 0;/, 'téléphone : le bouton toujours en vue');
 });
+
+test('emploi du temps, audit 4.3.5 : chevauchements, cours courts, chargement, pannes, focus', () => {
+  const js = read('js/ui/schedule.js');
+  const hub = read('assets/hub.css');
+  // Trois cours ou plus en même temps : autant de pistes (la 3e et la 4e étaient larges de 0 px).
+  assert.match(js, /col\.style\.setProperty\('grid-template-columns', cols\.length > 1 \|\| n > 2 \? cols\.join\(' '\) : ''\);/);
+  // Cours de 15 à 45 min : une ligne lisible, sans le fondu du bas qui l'effaçait.
+  assert.match(hub, /@container ev \(max-height: 44px\) \{\s*\.ev \.ev-in \{[^}]*mask-image: none;/);
+  assert.match(hub, /\.ev \.room > span, \.next-up \.room > span \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/, 'salle au nom long coupée proprement');
+  // L'heure de la marge seulement à côté d'aujourd'hui.
+  assert.match(js, /nowTag\.hidden = !visible \|\| !cols\[col\]\.getClientRects\(\)\.length;/);
+  // Semaine en cours de lecture : la roue sur une grille vide, jamais la tuile blanche.
+  assert.match(js, /tile\.classList\.toggle\('is-free', fetchedAt\.has\(chunkOf\(monday\)\) && empty\);/);
+  assert.match(js, /const loaded = fetchedAt\.has\(chunkOf\(monday\)\);/);
+  // ADE en panne pendant une actualisation : les cours lus restent, la pastille ne reste pas bloquée.
+  assert.match(js, /renderSync\(\); \/\/ la pastille ne reste pas « Mise à jour… »/);
+  assert.match(js, /if \(at\) showStatus\(`ADE ne répond pas pour le moment : emploi du temps lu \$\{D\.ago\(at, true\)\}\. `/);
+  // Focus clavier gardé sur le même cours quand la grille est redessinée (fiche ouverte ou non).
+  assert.match(js, /function keepFocus\(draw\)/);
+  assert.match(js, /on: \{ click: \(\) => opened\(ev\.uid, \(\) => onOpen\?\.\(ev\)\) \}/);
+  // Plein écran : « Retour » le quitte au lieu de quitter le Hub.
+  assert.match(js, /layer = openLayer\(\(\) => \{\s*layer = null;\s*collapse\(\);/);
+  // Fiche d'un cours : la pastille « En cours » (sa règle avait disparu) et « 15 min » plutôt que « 0 h 15 ».
+  assert.match(hub, /\.cs-when \.live \{\s*flex: none; display: inline-flex;/);
+  // Dernière piste sans événement du BDE : elle prend aussi le couloir (resté vide à droite du repas).
+  assert.match(js, /lane === n - 1 && !crossed\(lanePs, ev\) && !crossed\(shareParts, ev\) \? `\$\{lane \+ 1\} \/ -1` : String\(lane \+ 1\)/);
+  // Onglet gardé ouvert : la semaine affichée, lue il y a plus d'une heure, est relue d'elle-même.
+  assert.match(js, /Date\.now\(\) - at < 60 \* 60_000 \|\| Date\.now\(\) - autoAt < 5 \* 60_000/);
+  assert.match(js, /document\.addEventListener\('visibilitychange', refreshIfOld\);/);
+  // Compteur de rendus du téléphone : à cheval sur le coin du bouton, jamais sur « LUN ».
+  assert.match(read('assets/app.css'), /\.ds-rendus \{[^}]*position: absolute; top: -5px; right: -3px;/);
+  // Plein écran, Mes notes, Moodle, messagerie ouverts : la page des classes, la connexion et la
+  // déconnexion les referment d'abord (closeViews), et un autre écran que le tableau de bord n'est
+  // jamais figé (revue du 10/12, M2).
+  const main = read('js/main.js');
+  assert.match(main, /function closeViews\(\) \{\s*closeMenus\(\);\s*if \(!dashboardReady\) return;\s*mails\.closeAll\(\);\s*notes\.close\(\);\s*moodleView\.close\(\);\s*if \(schedule\.isExpanded\(\)\) schedule\.collapse\(\);/);
+  assert.match(main, /b\.addEventListener\('click', \(\) => \{\s*closeViews\(\);[^\n]*\n\s*promo\.show\(\{ mode: 'change'/, '« Changer de classe »');
+  assert.match(main, /function openLogin\(\) \{\s*const fromDash = state\.screen === 'dash';\s*closeViews\(\);/, '« Se connecter »');
+  assert.match(main, /prefs\.set\('logout-at', Date\.now\(\)\);\s*closeViews\(\);/, '« Se déconnecter »');
+  assert.match(main, /lockScroll\(screen === 'dash' && \(app\.classList\.contains\('has-overlay'\) \|\| app\.classList\.contains\('has-expanded'\)\), screen !== 'dash'\);/);
+  // Fiche d'un cours : la liste « Examens » suit « Marquer comme examen ».
+  assert.match(read('js/ui/course.js'), /toggleEval\(current, promo\(\)\);\s*renderKicker\(current\);\s*renderExams\(\);/);
+  assert.match(read('js/ui/course.js'), /dur < 60 \? `\$\{dur\}(?: |\\u00a0)min`/);
+});
+
+test('choix de la classe, audit : bouton touchable avant la fin, retour au tableau de bord, choix minimal', () => {
+  const hub = read('assets/hub.css');
+  assert.match(hub, /\.pf-go\.is-waiting \{ opacity: \.55; pointer-events: auto; \}/, '.btn[aria-disabled] coupait les clics');
+  assert.match(hub, /\.onb-head \.pill-note \{ justify-self: start; \}/, 'une pastille, pas une barre');
+  const js = read('js/ui/promo.js');
+  assert.match(js, /back\.hidden = mode !== 'change' \|\| !onCancel \|\| !canCancel\(\);/, '« Retour au tableau de bord » en changeant de classe');
+  assert.match(js, /const kept = Object\.fromEntries\(choicesFor\(promo\)\.map\(\(k\) => \[k, choice\[k\]\]\)\);/, 'seulement les réponses de la classe choisie');
+  assert.match(read('js/main.js'), /onCancel: \(\) => enterDashboard\(false\),/);
+  // Téléphone : « Hub · outil étudiant non officiel » reste sur la connexion et le choix de la classe.
+  assert.match(hub, /\.top \.brand \.brand-name \{ display: none; \}/);
+  assert.doesNotMatch(hub, /\n  \.brand \.brand-name \{ display: none; \}/);
+
+});

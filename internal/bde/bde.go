@@ -194,14 +194,14 @@ func (s *Store) IsMember(user string) (string, bool) {
 func (s *Store) AddMember(user, role string) (Member, error) {
 	user = strings.TrimSpace(user)
 	if user == "" || len(user) > 64 || strings.ContainsAny(user, " @/\\") {
-		return Member{}, errors.New("identifiant universitaire attendu (ex. lmartin), sans adresse e-mail")
+		return Member{}, errors.New("Identifiant universitaire attendu (ex. lmartin), sans adresse e-mail.")
 	}
-	role, err := text(role, 40, "le rôle")
+	role, err := text(role, 40, "Le rôle")
 	if err != nil {
 		return Member{}, err
 	}
 	if role == "" {
-		return Member{}, errors.New("indique un rôle (ex. Pôle soirées)")
+		return Member{}, errors.New("Indique un rôle (ex. Pôle soirées).")
 	}
 	id := s.Fingerprint(user)
 	s.mu.Lock()
@@ -213,7 +213,7 @@ func (s *Store) AddMember(user, role string) (Member, error) {
 		}
 	}
 	if len(s.st.Members) >= maxMembers {
-		return Member{}, fmt.Errorf("%d comptes du BDE au plus", maxMembers)
+		return Member{}, fmt.Errorf("%d comptes du BDE au plus.", maxMembers)
 	}
 	m := Member{ID: id, Role: role, Added: s.now().UTC().Truncate(time.Second)}
 	s.st.Members = append(s.st.Members, m)
@@ -231,7 +231,7 @@ func (s *Store) RemoveMember(id string) error {
 		}
 	}
 	if len(kept) == len(s.st.Members) {
-		return errors.New("compte inconnu")
+		return errors.New("Compte inconnu : déjà retiré ?")
 	}
 	s.st.Members = kept
 	for h, x := range s.st.Sessions {
@@ -333,10 +333,10 @@ func invisible(v string, newline bool) bool {
 func text(v string, max int, what string) (string, error) {
 	v = strings.Join(strings.Fields(v), " ")
 	if !utf8.ValidString(v) || strings.ContainsAny(v, "<>") || invisible(v, false) {
-		return "", fmt.Errorf("%s contient des caractères refusés", what)
+		return "", fmt.Errorf("%s contient des caractères refusés (< ou >, caractères invisibles).", what)
 	}
 	if utf8.RuneCountInString(v) > max {
-		return "", fmt.Errorf("%s : %d caractères au plus", what, max)
+		return "", fmt.Errorf("%s : %d caractères au plus.", what, max)
 	}
 	return v, nil
 }
@@ -471,7 +471,7 @@ func (s *Store) Remove(id string) error {
 		}
 	}
 	if len(kept) == len(s.st.Events) {
-		return errors.New("événement introuvable")
+		return errors.New("Événement introuvable : déjà retiré ou passé ?")
 	}
 	s.st.Events = kept
 	return s.save()
@@ -626,7 +626,7 @@ func (s *Service) write(w http.ResponseWriter, r *http.Request, p string) {
 			return
 		}
 		if !idRE.MatchString(in.ID) || s.Store.Remove(in.ID) != nil {
-			httpx.Fail(w, http.StatusNotFound, "événement introuvable")
+			httpx.Fail(w, http.StatusNotFound, "Événement introuvable : déjà retiré ou passé ?")
 			return
 		}
 		httpx.Reply(w, http.StatusOK, map[string]bool{"ok": true})

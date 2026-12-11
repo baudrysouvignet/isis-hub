@@ -20,6 +20,11 @@ export function seen(key) {
 
 export function markSeen(key, value = true) {
   prefs.set(LOCAL[key], value);
+  // Sans sauvegarde branchée (sans compte, ou avant la connexion) : l'appareil seul s'en souvient.
+  // Écrite dans les données personnelles, la rubrique entière, plus récente, aurait remplacé à la
+  // connexion suivante celle du compte (nouveautés et installation de nouveau proposées) ;
+  // adoptLocal() reprend la marque de l'appareil, clé par clé.
+  if (!UD.isConnected()) return;
   const s = UD.get('seen');
   const cur = s && typeof s === 'object' && !Array.isArray(s) ? s : {};
   if (cur[key] === value) return;

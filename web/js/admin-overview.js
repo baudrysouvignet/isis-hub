@@ -171,7 +171,8 @@ export function setupOverview({ root, api, onError }) {
     kpis.replaceChildren(
       kpi(m === 'accounts' ? 'Étudiants par jour' : 'Ouvertures par jour', fmt(avg), pavg ? `${pct(avg / pavg - 1)} vs les ${st.days} j d’avant` : `sur ${cc.length} j`, pavg ? avg >= pavg : undefined),
       kpi('Aujourd’hui', fmt(today ? modValue(all, today, m) : 0), today ? dfmt(today.date, { weekday: 'long', day: 'numeric', month: 'long' }) : ''),
-      kpi('Pic', fmt(peak ? modValue(all, peak, m) : 0), peak ? dfmt(peak.date, { weekday: 'short', day: 'numeric', month: 'short' }) : ''),
+      // Pic à 0 (rien de compté sur la période) : pas de jour à citer.
+      peak && modValue(all, peak, m) > 0 ? kpi('Pic', fmt(modValue(all, peak, m)), dfmt(peak.date, { weekday: 'short', day: 'numeric', month: 'short' })) : kpi('Pic', '—', 'rien de compté'),
       kpi('Sans connexion', share(guests, guests + accounts), 'des visiteurs distincts'),
     );
 
@@ -186,8 +187,12 @@ export function setupOverview({ root, api, onError }) {
         const tot = sumOf(cs, mod);
         const ptot = sumOf(ps, mod);
         const val = m === 'accounts' ? (cs.length ? tot / cs.length : 0) : tot;
-        const pval = m === 'accounts' ? (ps.length ? ptot / ps.length : 0) : ptot;
-        const trend = ps.length && pval ? val / pval - 1 : null;
+        // Tendance sur les moyennes par jour : la période d'avant peut être plus courte (rubrique
+        // comptée depuis peu), comparer deux totaux donnait « +684 % ».
+        const trend = cs.length && ps.length && ptot ? tot / cs.length / (ptot / ps.length) - 1 : null;
+        // « Nouveau » : rubrique comptée pour la première fois pendant la période. Sinon, sans période
+        // d'avant comparable (comptes comptés depuis le 18/11/2026) : un tiret, pas « Nouveau ».
+        const isNew = Boolean(firstDate && cur.length && firstDate >= cur[0].date);
         const on = st.mod === mod.id;
         return h(
           'li',
@@ -199,7 +204,10 @@ export function setupOverview({ root, api, onError }) {
             h('span.adm-mod-t', {}, h('b', { text: mod.name }), h('span', { text: firstDate ? mod.hint : `${mod.hint} · pas encore compté` })),
             spark(cur.map((d) => modValue(mod, d, m))),
             h('span.adm-mod-v', {}, h('b', { text: fmt(val) }), h('span', { text: m === 'accounts' ? 'par jour' : 'sur la période' })),
-            h(`span.adm-trend${trend == null ? '.is-new' : trend >= 0 ? '.is-up' : '.is-down'}`, { text: trend == null ? (firstDate ? 'Nouveau' : '—') : pct(trend) }),
+            h(`span.adm-trend${trend == null ? (isNew ? '.is-new' : '') : trend >= 0 ? '.is-up' : '.is-down'}`, {
+              text: trend == null ? (isNew ? 'Nouveau' : '—') : pct(trend),
+              attrs: trend == null && !isNew ? { title: 'Pas de période d’avant à comparer' } : {},
+            }),
           ),
         );
       }),
@@ -209,7 +217,7 @@ export function setupOverview({ root, api, onError }) {
     chartT.textContent = `${mod.name} · ${m === 'accounts' ? 'étudiants' : 'ouvertures'} par jour`;
     drawChart(
       cur.map((d) => [d.date, m === 'accounts' && d.date < since ? null : modValue(mod, d, m)]),
-      prev.map((d) => modValue(mod, d, m)),
+      prev.map((d) => (m === 'accounts' && d.date < since ? null : modValue(mod, d, m))), // pas encore compté : pas de courbe à 0
     );
     if (st.day && !cur.some((d) => d.date === st.day)) st.day = '';
     dayBar.replaceChildren(
@@ -220,7 +228,7 @@ export function setupOverview({ root, api, onError }) {
     );
     const scope = st.day ? cur.filter((d) => d.date === st.day) : cur;
     renderFunnel(scope);
-    renderSplit(scope, cur);
+    renderSplit(scope, counted(cur));
     renderTodo();
   }
 
@@ -238,7 +246,8 @@ export function setupOverview({ root, api, onError }) {
     const step = max > 400 ? 100 : max > 150 ? 50 : max > 40 ? 10 : max > 12 ? 5 : 2;
     const s = svg('svg', { class: 'adm-svg', viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `Courbe sur ${points.length} jours, de ${fmt(Math.min(...vals))} à ${fmt(Math.max(...vals))} par jour.` });
     for (let v = 0; v <= max; v += step) s.append(svg('line', { class: 'adm-gl', x1: L, x2: W - R, y1: Y(v), y2: Y(v) }), svg('text', { class: 'adm-ax', x: L - 6, y: Y(v) + 4, 'text-anchor': 'end' }, fmt(v)));
-    if (prev.length === points.length) s.append(svg('polyline', { class: 'adm-prev', points: prev.map((v, i) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ') }));
+    const prevPts = prev.length === points.length ? prev.map((v, i) => [v, i]).filter(([v]) => v != null) : [];
+    if (prevPts.length > 1) s.append(svg('polyline', { class: 'adm-prev', points: prevPts.map(([v, i]) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ') }));
     const shown = points.map((p, i) => [p, i]).filter(([p]) => p[1] != null);
     const pts = shown.map(([p, i]) => `${X(i).toFixed(1)},${Y(p[1]).toFixed(1)}`);
     if (shown.length) {
@@ -267,7 +276,7 @@ export function setupOverview({ root, api, onError }) {
       hit.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick()));
       s.append(hit);
     });
-    chart.replaceChildren(s, h('p.adm-chart-k', { attrs: { 'aria-hidden': 'true' } }, h('span', {}, h('i.adm-key'), 'Cette période'), h('span', {}, h('i.adm-key.adm-key--prev'), 'Période d’avant')));
+    chart.replaceChildren(s, h('p.adm-chart-k', { attrs: { 'aria-hidden': 'true' } }, h('span', {}, h('i.adm-key'), 'Cette période'), prevPts.length > 1 ? h('span', {}, h('i.adm-key.adm-key--prev'), 'Période d’avant') : null));
   }
 
   function renderFunnel(scope) {

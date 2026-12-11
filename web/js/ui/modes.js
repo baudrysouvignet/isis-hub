@@ -11,7 +11,7 @@
 
 import { $ } from '../core/dom.js';
 import { hubBarColor } from '../core/theme.js';
-import { openLayer, closeLayer } from '../core/nav.js';
+import { openLayer, closeLayer, replaceStep } from '../core/nav.js';
 
 /** Chaque rubrique s'enregistre : { el, color?(), onEnter?(from), onLeave?(to) }. */
 export function createModes({ app }) {
@@ -52,13 +52,13 @@ export function createModes({ app }) {
       layer = null;
       closeLayer(id);
     } else if (from === 'hub' && HASH[name]) {
-      if (location.hash === HASH[name]) history.replaceState(history.state, '', location.pathname + location.search);
+      if (location.hash === HASH[name]) replaceStep(location.pathname + location.search);
       layer = openLayer(() => {
         layer = null;
         set('hub');
       }, `${location.pathname}${location.search}${HASH[name]}`);
     } else if (HASH[name] && layer) {
-      history.replaceState(history.state, '', `${location.pathname}${location.search}${HASH[name]}`);
+      replaceStep(`${location.pathname}${location.search}${HASH[name]}`);
     }
     const apply = () => {
       current = name;
@@ -83,7 +83,7 @@ export function createModes({ app }) {
     const names = shownTabs();
     if (names.length < 2) return;
     e.preventDefault();
-    const at = Math.max(0, names.indexOf(current));
+    const at = Math.max(0, names.indexOf(tabOf(current))); // un volet d'Insertion pro est sur l'onglet « stages »
     const next = names[(at + (e.key === 'ArrowRight' ? 1 : names.length - 1)) % names.length];
     tabs[next].focus();
     go(next);

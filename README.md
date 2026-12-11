@@ -466,9 +466,17 @@ maquette « ISIS Hub · maquette Salaires ».
     quartiles qu'à partir de **10** (avec 5 réponses, médiane et quartiles donneraient 3 salaires) ;
   - une case ne se coche que si elle garde 5 réponses **à elle seule** avec le reste du profil :
     cocher deux postes ne peut pas isoler la seule personne du second ; le serveur revérifie chaque
-    profil reçu et décoche la case d'un autre critère devenue trop rare (la page dit laquelle) ;
-  - seulement des médianes, arrondies à 500 €, jamais la moyenne d'un groupe ; les répartitions et
-    parts d'avantages sous 5 réponses sont masquées ;
+    profil reçu et décoche la case d'un autre critère devenue trop rare (la page dit laquelle). Une
+    case qu'on ne peut pas cocher dit pourquoi : « < 5 » (entre 1 et 4 réponses, cachées) ou « 0 »
+    (aucune réponse), comme les groupes des panneaux ;
+  - seulement des médianes, arrondies à 500 €, jamais la moyenne d'un groupe ; les parts
+    d'avantages sous 5 réponses sont masquées ;
+  - répartitions : les tranches sont masquées par blocs de tranches voisines (au moins 2 tranches et
+    5 réponses), pour que le total ne trahisse aucune tranche ; si un quart des réponses ou plus
+    devait l'être, la répartition entière est retenue. Une médiane ou des quartiles qui changeraient
+    selon la tranche où tombe une réponse masquée sont retenus aussi (`guard`, tests exhaustifs
+    `TestMaskBins` et `TestHiddenBins`). Reste connu : recouper deux profils voisins (« tous les postes
+    sauf un ») ;
   - l'estimation vient d'un modèle appris sur toutes les réponses (régression ridge sur le
     logarithme du salaire, choisie en mettant chaque réponse de côté), sans le sexe.
 - **À l'import, seules les tranches sont gardées** : expérience, poste, secteur, structure, lieu,

@@ -36,7 +36,7 @@ const nameOfUrl = (u) => {
 };
 
 /** Lien : rendu dans le Hub quand il pointe vers Moodle, sinon nouvel onglet. */
-function linkFor(href) {
+export function linkFor(href) {
   const m = moodleUrl(href);
   if (m) {
     const path = new URL(m).pathname;

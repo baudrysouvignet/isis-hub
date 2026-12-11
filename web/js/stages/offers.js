@@ -117,7 +117,10 @@ export function sameCompanies(o, companies = []) {
   const k = coKey(o.company);
   if (k.length < 3) return [];
   const names = (c) => [c.n, ...(c.variants || []), ...(c.sites || [])].map(coKey).filter(Boolean);
-  const like = (n) => n === k || (n.length >= 6 && k.length >= 6 && (n.includes(k) || k.includes(n)));
+  // Un nom dans l'autre, par mots entiers : « entreprise demo 1 » n'est pas « entreprise demo 11 »,
+  // ni « pharma » la « pharmacie centrale ».
+  const within = (a, b) => ` ${a} `.includes(` ${b} `);
+  const like = (n) => n === k || (n.length >= 6 && k.length >= 6 && (within(n, k) || within(k, n)));
   return companies
     .filter((c) => names(c).some(like))
     .sort((a, b) => (b.p === o.p?.id) - (a.p === o.p?.id) || b.k.length - a.k.length);

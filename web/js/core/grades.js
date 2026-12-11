@@ -12,6 +12,31 @@ export const fN = (v) => (v === null || v === undefined ? '—' : String(r2(v)).
 export const f1up = (v) => (Math.ceil(v * 10 - 1e-9) / 10).toFixed(1).replace('.', ',').replace(',0', '');
 /** Classe de largeur de barre (pw-0 … pw-100) pour une note sur 20. */
 export const pw = (v) => `pw-${Math.max(0, Math.min(100, Math.round((v || 0) * 5)))}`;
+/** « 1 note », « 3 notes ». */
+export const plural = (n, one, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
+/** « S7 », « S7 et S8 », « S7, S8 et S9 ». */
+export const andList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} et ${l.at(-1)}` : l.join(''));
+
+/**
+ * Nombre tapé par l'étudiant : « 14,5 », « 14.5 », « 14 », « 14, » (en cours de frappe). null pour
+ * tout le reste (« 12abc », « 14,5,3 », « -1 »…), au lieu d'en garder silencieusement le début.
+ */
+export function parseNum(s) {
+  const t = String(s ?? '').replace(/\s/g, '').replace(',', '.');
+  return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(t) ? Number(t) : null;
+}
+/**
+ * Note sur 20 d'après le champ « Note » et le champ « sur » (vide : 20) ; « 15/40 » tapé dans le
+ * champ « Note » compte sur 40. null si invalide : hors de 0 … maximum, maximum hors de ]0 ; 1000].
+ */
+export function gradeOn20(value, outOf = '') {
+  const [a, b, extra] = String(value ?? '').split('/');
+  if (extra !== undefined) return null;
+  const v = parseNum(a);
+  const out = parseNum(b !== undefined ? b : String(outOf ?? '').trim() || '20');
+  if (v === null || out === null || out <= 0 || out > 1000 || v > out) return null;
+  return r2((v / out) * 20);
+}
 
 const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
 /** « 2027-01-14 » → « 14 janv. » */

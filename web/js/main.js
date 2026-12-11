@@ -1,6 +1,6 @@
 // ISIS Hub : démarrage et enchaînement des écrans (connexion → classe → tableau de bord).
 
-import { $, $$, toast } from './core/dom.js';
+import { $, $$, toast, lockScroll } from './core/dom.js';
 import * as D from './core/dates.js';
 import { prefs, dropObsolete, loginMark } from './core/store.js';
 import { applyTheme, setTheme, themeOf, onThemeChange } from './core/theme.js';
@@ -46,6 +46,7 @@ import { setupFeedback } from './ui/feedback.js';
 import { fetchContent, renderLinks } from './ui/content.js';
 import { setupTransparency, versionLabel } from './ui/transparency.js';
 import { startTour, tourActive } from './ui/tour.js';
+import { openLayer, closeLayer } from './core/nav.js';
 import { createStages } from './stages/app.js';
 import { createSalaires } from './salaires/app.js';
 import { createModes } from './ui/modes.js';
@@ -138,6 +139,8 @@ let rolesAt = 0; // dernière fois que les rôles ont été appris (ms)
 // Page prête (fin de ce module) : avant, les menus n'existent pas encore ; enterDashboard les montre
 // d'après les rôles déjà gardés.
 let booted = false;
+// Déconnecté depuis un autre onglet (signedOutElsewhere) : cet onglet ne réécrit plus l'appareil.
+let detachedHere = false;
 function rememberRoles({ admin, bde: bdeRole, login }) {
   rolesAt = Date.now();
   if (login) prefs.set('account-mark', loginMark(login));
@@ -213,6 +216,10 @@ function show(screen) {
     login.show();
     infinite.loginShown(); // connexion infinie : identifiant + passkey d'abord
   } else login.hide();
+  // Écran de connexion ou des classes : jamais figé par une vue restée ouverte sur le tableau de bord
+  // (l'éditeur, gardé pendant une reconnexion, ou une vue qui finit de se fermer). De retour au tableau
+  // de bord, une vue encore ouverte refige la page derrière elle.
+  lockScroll(screen === 'dash' && (app.classList.contains('has-overlay') || app.classList.contains('has-expanded')), screen !== 'dash');
   window.scrollTo(0, 0);
 }
 
@@ -222,6 +229,12 @@ const matcher = createMatcher({ search: (q) => moodle.searchCourses(q), enabled:
 async function completeLogin(username, password) {
   // Session perdue puis autre compte : le brouillon de mail du compte d'avant est oublié.
   if (state.username && state.username.toLowerCase() !== username.toLowerCase()) composer?.reset();
+  if (detachedHere) {
+    // Déconnecté depuis un autre onglet (signedOutElsewhere) : cet onglet réécrit de nouveau l'appareil.
+    detachedHere = false;
+    jar.onchange = () => vault.save(jar.toJSON());
+    initCache({}, (entries) => vault.saveCache(entries));
+  }
   await vault.save(jar.toJSON());
   state.signedIn = true;
   state.username = username;
@@ -299,6 +312,9 @@ const promo = createPromo({
     saveProfile(); // connecté : la classe est sauvegardée pour tous ses appareils
     enterDashboard(changed);
   },
+  // « Retour au tableau de bord » (changer de classe) : rien ne change. Seulement s'il y en a un.
+  canCancel: () => Boolean(state.promo && dashboardReady),
+  onCancel: () => enterDashboard(false),
 });
 
 // ------------------------------------------------------------- utilisateur
@@ -502,13 +518,7 @@ function setupDashboard() {
     onLogin: () => openLogin(),
     getTicket: adminTicket,
     promo: () => state.promo,
-    beforeOpen: () => {
-      closeMenus();
-      mails.close();
-      notes.close();
-      if (moodleView?.isOpen()) moodleView.close();
-      if (schedule.isExpanded()) schedule.collapse();
-    },
+    beforeOpen: closeViews, // messagerie plein écran comprise : la rubrique défile normalement
     onAvailable: () => (bento?.refresh(), insertion?.sync()),
     onOffers: () => insertion?.sync(),
     // Fréquentation de la rubrique, anonyme comme celle du Hub (jeton du jour, rien de consulté).
@@ -522,13 +532,7 @@ function setupDashboard() {
     isSignedIn: () => state.signedIn,
     onLogin: () => openLogin(),
     getTicket: adminTicket,
-    beforeOpen: () => {
-      closeMenus();
-      mails.close();
-      notes.close();
-      if (moodleView?.isOpen()) moodleView.close();
-      if (schedule.isExpanded()) schedule.collapse();
-    },
+    beforeOpen: closeViews, // messagerie plein écran comprise : la rubrique défile normalement
     onVisit: () => countPage('salaires'),
     onAvailable: () => insertion?.sync(),
   });
@@ -547,12 +551,13 @@ function setupDashboard() {
   $$('[data-login-open]').forEach((b) => b.addEventListener('click', openLogin));
   $$('[data-change-class]').forEach((b) =>
     b.addEventListener('click', () => {
-      closeMenus();
+      closeViews(); // plein écran, Mes notes, Moodle, messagerie : la page des classes défile normalement
       promo.show({ mode: 'change', current: state.promo, choice: state.choice });
       show('promo');
+      backToDash(); // « Retour » : le tableau de bord, sans rien changer
     }),
   );
-  $$('[data-logout]').forEach((b) => b.addEventListener('click', logout));
+  $$('[data-logout]').forEach((b) => b.addEventListener('click', () => logout()));
   $$('[data-start-tour]').forEach((b) => b.addEventListener('click', () => startTour(app)));
 }
 
@@ -611,21 +616,31 @@ const afterShow = () =>
 // Premiers pas, une fois par connexion : visite guidée et installation (une seule fois par
 // étudiant, tous appareils confondus), sinon « Quoi de neuf ? » après une mise à jour. On attend
 // d'avoir lu la sauvegarde : un nouvel appareil ne doit pas tout reproposer.
-let welcomed = false;
+// Session en cours (augmente à chaque déconnexion ou session perdue) : les premiers pas d'une
+// session finie ne s'affichent pas par-dessus la suivante, ni en mode sans compte.
+let sessionSeq = 0;
+// Session déjà accueillie. Un numéro plutôt qu'un oui/non : une session perdue pendant l'attente
+// (au démarrage) laissait « déjà accueilli », et la reconnexion n'avait plus ni visite, ni nouveautés.
+let welcomedSeq = -1;
 async function welcome() {
-  if (welcomed) return;
-  welcomed = true;
+  if (welcomedSeq === sessionSeq) return;
+  welcomedSeq = sessionSeq;
+  const seq = sessionSeq;
+  const alive = () => seq === sessionSeq && state.signedIn;
+  const here = () => alive() && state.screen === 'dash';
   await whenKnown(true);
-  if (!state.signedIn || state.screen !== 'dash') return void (welcomed = false);
+  if (!here()) return void (seq === sessionSeq && (welcomedSeq = -1));
   adoptLocal();
   const newcomer = !seen('tour');
   await afterShow();
-  if (newcomer) setTimeout(() => !document.querySelector('dialog[open]') && state.screen === 'dash' && startTour(app), 600);
+  if (newcomer) setTimeout(() => !document.querySelector('dialog[open]') && here() && startTour(app), 600);
   // Une version qui présente Stages ou le simulateur attend de savoir s'ils sont ouverts.
   await Promise.all([stages?.whenReady(), salaires?.whenReady()]);
   await afterShow();
-  changelog.maybeShow({ newcomer });
-  install.maybeOffer(); // après la visite guidée : installer l'application sur le téléphone
+  if (!alive()) return;
+  // Après la visite guidée : installer l'application sur le téléphone. Des nouveautés à présenter
+  // passent d'abord ; l'invitation attend alors la visite suivante (pas trois fenêtres d'affilée).
+  if (!changelog.maybeShow({ newcomer, still: alive })) install.maybeOffer(alive);
 }
 
 /**
@@ -645,6 +660,11 @@ function refreshRoles() {
 }
 
 async function enterDashboard(promoChanged = true) {
+  if (dashLayer) {
+    const id = dashLayer;
+    dashLayer = null;
+    closeLayer(id); // revenu par un bouton : l'étape de « Retour » quitte l'historique
+  }
   setupDashboard();
   renderHeader();
   show('dash');
@@ -688,8 +708,39 @@ async function enterDashboard(promoChanged = true) {
 }
 
 function openLogin() {
-  closeMenus();
+  const fromDash = state.screen === 'dash';
+  closeViews();
   show('login');
+  if (fromDash) backToDash(); // « Retour » : l'emploi du temps sans compte, comme avant
+}
+
+/**
+ * Avant un autre écran (connexion, classes, déconnexion) : ce qui recouvre le tableau de bord se ferme
+ * (menus, mail ouvert, messagerie plein écran, Mes notes, Moodle, emploi du temps plein écran). Leurs
+ * étapes d'historique partent avant celle du nouvel écran (core/nav.js). L'éditeur, lui, reste ouvert :
+ * « Se connecter » le retrouve tel quel après une session perdue (composer.js, keepOnLostSession).
+ */
+function closeViews() {
+  closeMenus();
+  if (!dashboardReady) return;
+  mails.closeAll();
+  notes.close();
+  moodleView.close();
+  if (schedule.isExpanded()) schedule.collapse();
+}
+
+/**
+ * Écran de connexion ou de classe ouvert depuis le tableau de bord : « Retour » (navigateur,
+ * geste du téléphone) y ramène au lieu de quitter le Hub (core/nav.js). Revenir au tableau de bord
+ * par un bouton retire cette étape de l'historique (enterDashboard).
+ */
+let dashLayer = null;
+function backToDash() {
+  if (dashLayer) return;
+  dashLayer = openLayer(() => {
+    dashLayer = null;
+    if (state.promo && state.screen !== 'dash') enterDashboard(false);
+  });
 }
 
 /** Un portail n'accepte plus la session : on repasse en mode déconnecté, sans rien perdre d'autre. */
@@ -709,6 +760,7 @@ function endServerSessions() {
 function sessionLost() {
   if (lostOnce) return;
   lostOnce = true;
+  sessionSeq++;
   state.signedIn = false;
   state.user = null;
   bde?.refresh(); // plus connecté : plus d'événements du BDE
@@ -732,14 +784,26 @@ function sessionLost() {
   setTimeout(() => (lostOnce = false), 2000);
 }
 
+let loggingOut = false;
 async function logout() {
-  closeMenus();
-  mails.close();
+  if (loggingOut) return;
+  loggingOut = true;
+  sessionSeq++;
+  // Les autres onglets ouverts du Hub se déconnectent aussi (seule une heure passe, rien du compte).
+  prefs.set('logout-at', Date.now());
+  closeViews();
+  // Portail ou serveur qui ne répond pas : la déconnexion ne l'attend pas plus de quelques secondes
+  // (sinon « Se déconnecter » semblait ne rien faire pendant une minute).
+  const atMost = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
+  const slow = setTimeout(() => toast('Déconnexion en cours…', 'lock'), 700); // réseau lent : on le dit
+  // Dernières modifications (une note, une étiquette…) envoyées à la sauvegarde avant de la débrancher.
+  await atMost(UD.flush(), 4000);
   try {
-    await casLogout(jar);
+    await atMost(casLogout(jar), 4000);
   } catch {
-    jar.clear(); // le CAS injoignable n'empêche pas d'oublier la session ici
+    // le CAS injoignable n'empêche pas d'oublier la session ici
   }
+  jar.clear();
   vault.clear();
   // Connexion infinie gardée si elle est active : au retour, l'identifiant et la passkey suffisent.
   // Elle s'efface par « Désactiver » (menu du compte, écran de connexion) ou « Supprimer mes données ».
@@ -750,8 +814,7 @@ async function logout() {
   forgetLocal();
   prefs.set('feedback', null); // « Mes propositions » : rien ne reste pour la personne suivante
   composer?.reset(); // brouillon, destinataires et pièces jointes oubliés sans demander
-  await endServerSessions(); // administration, Stages et simulateur : sessions fermées, pages vidées
-  welcomed = false;
+  await atMost(endServerSessions(), 4000); // administration, Stages et simulateur : sessions fermées, pages vidées
   resetMailPrefs();
   notes?.load(state.promo, state.choice);
   clearCache();
@@ -772,8 +835,68 @@ async function logout() {
   courses.showSignedOut(false);
   rendus.showSignedOut(false);
   notes?.refresh();
+  login.reset(); // identifiant du compte d'avant effacé du formulaire (poste partagé)
+  clearTimeout(slow);
+  if (!$('[data-toast]').hidden && $('[data-toast]').textContent === 'Déconnexion en cours…') $('[data-toast]').hidden = true;
+  closeViews(); // ouverte pendant l'attente : fermée aussi
   show('login');
+  loggingOut = false;
 }
+
+/**
+ * « Se déconnecter » touché dans un autre onglet de cet appareil. Cet onglet-là ferme les sessions
+ * (CAS, administration, BDE, Stages, simulateur) et efface l'appareil. Ici, seulement ce que cet
+ * onglet garde en mémoire, tout de suite, sans réseau ni effacement : refaire toute la déconnexion,
+ * parfois une minute plus tard dans un onglet en arrière-plan, pouvait effacer la session et la
+ * sauvegarde de l'étudiant suivant, reconnecté entre-temps dans l'autre onglet (poste partagé).
+ */
+function signedOutElsewhere() {
+  sessionSeq++;
+  state.signedIn = false;
+  state.user = null;
+  state.username = '';
+  rolesAt = 0;
+  // D'abord, plus rien n'est écrit sur l'appareil depuis cet onglet jusqu'à sa prochaine connexion :
+  // session (un cookie d'ADE la réécrivait), réponses des portails, données personnelles (fermer
+  // Moodle sur un cours le marque « vu »). L'autre onglet les a effacées ; l'étudiant suivant, peut-être
+  // déjà reconnecté, y a peut-être écrit les siennes.
+  detachedHere = true;
+  jar.onchange = () => {};
+  jar.replace([]); // cookies oubliés dans cet onglet seulement
+  initCache({}, () => {});
+  UD.disconnect({ wipeLocal: true, stored: false });
+  closeViews();
+  composer?.reset(); // brouillon oublié, comme dans l'onglet d'origine
+  stages?.signedOut({ here: true }); // rubrique quittée, données en mémoire oubliées
+  if (salaires?.isOpen()) modes.set('hub');
+  resetMailPrefs();
+  notes?.load(state.promo, state.choice);
+  moodle.reset();
+  moodleView?.reset();
+  mail.reset();
+  forgetVisio();
+  matcher.clear();
+  schedule?.rerender();
+  bde?.refresh();
+  renderHeader();
+  syncAdminMenu();
+  bde?.syncMenu();
+  if (dashboardReady) {
+    mails.showSignedOut(false);
+    courses.showSignedOut(false);
+    rendus.showSignedOut(false);
+  }
+  notes?.refresh();
+  login.reset();
+  show('login');
+  toast('Déconnecté dans un autre onglet du Hub.', 'lock');
+}
+
+// « Se déconnecter » dans un autre onglet : sur un poste partagé, un onglet resté ouvert gardait
+// sinon mails et Moodle lisibles (session en mémoire) et pouvait réécrire tes données sur l'appareil.
+addEventListener('storage', (e) => {
+  if (e.key === 'hub.logout-at' && e.newValue && state.signedIn && !loggingOut) signedOutElsewhere();
+});
 
 // ------------------------------------------------------------ Transparence
 
@@ -783,7 +906,17 @@ const transparency = setupTransparency({ sessionPlace: () => vault.place, syncId
 // garde une pierre tombale sans donnée : les autres appareils effacent leur copie à leur tour.
 $$('[data-erase-data]').forEach((b) =>
   b.addEventListener('click', async () => {
-    if (!confirm('Effacer tes notes saisies, séances marquées examen, étiquettes et règles de mails, sur cet appareil, dans la sauvegarde et sur tes autres appareils ? C’est définitif.')) return;
+    if (b.disabled) return;
+    // Sans sauvegarde branchée (pas connecté), le serveur n'est pas touché : on le dit avant, et après.
+    const everywhere = UD.isConnected();
+    const what = 'notes et moyennes saisies, notes de cours, examens marqués, étiquettes et règles de mails, rendus masqués, « J’ai postulé », et la connexion infinie de cet appareil';
+    const ask = everywhere
+      ? `Effacer tes données enregistrées dans ISIS Hub (${what}), sur cet appareil, dans ta sauvegarde et sur tes autres appareils ? C’est définitif.`
+      : state.signedIn
+        ? `Ta sauvegarde n’est pas branchée sur cet appareil (déjà effacée, ou injoignable) : seules les données gardées ici seront effacées (${what}). Continuer ?`
+        : `Tu n’es pas connecté : seules les données gardées sur cet appareil seront effacées (${what}). Ta sauvegarde reste sur le serveur : connecte-toi pour l’effacer aussi. Continuer ?`;
+    if (!confirm(ask)) return;
+    b.disabled = true; // un double clic ne relance pas l'effacement
     try {
       await withdrawVotes(state.promo); // votes anonymes des séances à venir retirés aussi
       await UD.eraseEverywhere();
@@ -791,9 +924,14 @@ $$('[data-erase-data]').forEach((b) =>
       vault.forgetSync();
       notes?.load(state.promo, state.choice);
       schedule?.rerender();
-      toast('Tes données sauvegardées ont été effacées.', 'check');
+      toast(
+        everywhere ? 'Tes données ont été effacées, ici et dans ta sauvegarde.' : state.signedIn ? 'Données de cet appareil effacées.' : 'Données de cet appareil effacées. Ta sauvegarde, elle, reste : connecte-toi pour l’effacer.',
+        'check',
+      );
     } catch (err) {
       toast(`Effacement impossible : ${err.message}`, 'alert');
+    } finally {
+      b.disabled = false;
     }
   }),
 );
@@ -810,7 +948,7 @@ document.addEventListener('keydown', (e) => {
   if (composer?.isOpen()) return; // géré par le compositeur
   if (stages?.isOpen() && !document.activeElement?.closest?.('details.stg-f')) return stages.escape();
   if (stages?.offres.isOpen() && !document.activeElement?.closest?.('details.stg-f')) return stages.offres.escape();
-  if (salaires?.isOpen() && !document.activeElement?.closest?.('details')) return salaires.escape();
+  if (salaires?.isOpen()) return salaires.escape(); // « Comment c'est calculé » ouvert et choisi : il se replie d'abord
   if (moodleView?.isOpen()) return moodleView.close();
   if (mails?.isOpen()) return mails.close();
   if (notes?.isOpen()) return notes.close();
@@ -870,7 +1008,11 @@ async function openAdminSession() {
     credentials: 'same-origin',
     cache: 'no-store',
   });
-  if (!res.ok) throw new Error('Session d’administration refusée.');
+  if (!res.ok) {
+    // 403 : refusée (hors ADMIN_USERS) ; 429, 503 : trop d'essais, CAS occupé, à réessayer.
+    const data = await res.json().catch(() => ({}));
+    throw Object.assign(new Error(data.error || 'Session d’administration refusée.'), { status: res.status });
+  }
 }
 
 // Menu du compte : « Accéder à l'administration », pour les seuls identifiants de l'administration.
@@ -891,7 +1033,9 @@ function setupAdminMenu() {
     try {
       await openAdminSession();
       location.assign('admin');
-    } catch {
+    } catch (err) {
+      // Seul un refus oublie l'entrée du menu ; trop d'essais ou CAS occupé : à réessayer.
+      if (err.status !== 403) return toast(`Administration indisponible pour l’instant : ${err.message}`, 'alert');
       prefs.set('admin-of', null);
       syncAdminMenu();
       toast('Administration refusée pour ce compte.', 'lock');
@@ -905,8 +1049,10 @@ async function openAdmin() {
     await openAdminSession();
     if (state.username) prefs.set('admin-of', loginMark(state.username));
     return location.assign('admin');
-  } catch {
-    // ticket indisponible ou refusé : on reste sur l'accueil, sans message
+  } catch (err) {
+    // Refusé (403) ou ticket indisponible : on reste sur l'accueil, sans message. Trop d'essais ou CAS
+    // occupé : l'administrateur le sait (rien n'y dit qui est administrateur).
+    if (err.status === 429 || err.status === 503) toast(`Administration indisponible pour l’instant : ${err.message}`, 'alert');
   }
   if (state.promo) enterDashboard();
   else {

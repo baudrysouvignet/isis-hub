@@ -18,22 +18,27 @@ const DAY_TITLE = (day) => D.dayTitle(day);
 
 export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }) {
   let events = [];
+  let syncSpace = () => {}; // Espace BDE ouvert : sa liste suit les événements relus (défini plus bas)
   const notify = () => {
     paintBanner();
+    syncToggle();
+    syncSpace();
     onChange?.();
   };
 
   // ------------------------------------------------------------ données
 
+  /** Relit la liste publique ; vrai si elle a pu être lue. */
   async function load() {
     try {
       const res = await fetch('api/bde/events', { credentials: 'omit', cache: 'no-store' });
-      if (!res.ok) return;
+      if (!res.ok) return false;
       const data = await res.json();
       events = Array.isArray(data.events) ? data.events : [];
       notify();
+      return true;
     } catch {
-      // hors ligne : les événements déjà lus restent
+      return false; // hors ligne : les événements déjà lus restent
     }
   }
   setInterval(load, 20 * 60_000);
@@ -57,9 +62,29 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
     notify();
   }
 
-  // Interrupteur « Événements du BDE » (menu Affichage) : allumé, tout est réaffiché.
+  // Interrupteur « Événements du BDE » (menu Affichage) : allumé, tout est réaffiché. Sans compte, il
+  // n'a pas de sens (pas d'événements) : caché. Des événements masqués un par un laissent l'interrupteur
+  // allumé : une ligne dessous les compte et les réaffiche d'un geste.
   const toggle = $('[data-bde-toggle]');
-  const syncToggle = () => toggle && (toggle.checked = !prefsOf().off);
+  const toggleRow = toggle?.closest('label');
+  const hiddenNote = h('p.bde-hidden-note', { hidden: true });
+  toggleRow?.after(hiddenNote);
+  function syncToggle() {
+    if (!toggle) return;
+    const p = prefsOf();
+    toggle.checked = !p.off;
+    if (toggleRow) toggleRow.hidden = !isSignedIn();
+    const n = p.off || !isSignedIn() ? 0 : events.filter((e) => (p.hidden ?? []).includes(e.id)).length;
+    hiddenNote.hidden = !n;
+    hiddenNote.replaceChildren(
+      ...(n
+        ? [
+            h('span', { text: `${n} événement${n > 1 ? 's' : ''} masqué${n > 1 ? 's' : ''}` }),
+            h('button.bde-unhide', { type: 'button', on: { click: () => setAll(true) } }, 'Réafficher'),
+          ]
+        : []),
+    );
+  }
   toggle?.addEventListener('change', () => setAll(toggle.checked));
   UD.onUserData((touched) => touched.includes('bde') && syncToggle());
   syncToggle();
@@ -75,7 +100,8 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
     const stamp = (t) => `${e.day.replace(/-/g, '')}T${t.replace(':', '')}00`;
     const lines = [
       'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ISIS Hub//BDE//FR', 'BEGIN:VEVENT',
-      `UID:bde-${e.id}@isis-hub`, `DTSTART:${stamp(e.start)}`, `DTEND:${stamp(e.end)}`,
+      `UID:bde-${e.id}@isis-hub`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '')}`,
+      `DTSTART:${stamp(e.start)}`, `DTEND:${stamp(e.end)}`,
       `SUMMARY:${esc(e.title)}`,
       e.place || e.address ? `LOCATION:${esc([e.place, e.address].filter(Boolean).join(', '))}` : '',
       e.desc ? `DESCRIPTION:${esc(e.desc)}` : '',
@@ -86,7 +112,9 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
   }
   function addToCalendar(e) {
     const url = URL.createObjectURL(new Blob([ics(e)], { type: 'text/calendar' }));
-    const a = h('a', { href: url, attrs: { download: `${e.title.replace(/[^\w\- ]+/g, '').trim() || 'evenement'}.ics` } });
+    // « Soirée de Noël » → « Soiree de Noel.ics » (les accents retirés, pas les lettres).
+    const name = e.title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\- ]+/g, '').trim();
+    const a = h('a', { href: url, attrs: { download: `${name || 'evenement'}.ics` } });
     document.body.append(a);
     a.click();
     a.remove();
@@ -191,26 +219,61 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
   // ------------------------------------------------------------ Espace BDE
 
   const spaceEl = $('[data-bde-space]');
-  // À l'ouverture : d'abord le récapitulatif (à venir), le formulaire seulement sur demande.
-  const space = modal(spaceEl, { onOpen: () => showSummary() });
+  // À l'ouverture : d'abord le récapitulatif (à venir), le formulaire seulement sur demande. La liste
+  // est relue à chaque ouverture : un autre compte du BDE a pu publier, modifier ou retirer depuis.
+  const space = modal(spaceEl, {
+    onOpen: () => {
+      flash.hidden = true;
+      showSummary();
+      load();
+    },
+  });
   const form = $('[data-bde-form]', spaceEl);
   const msg = $('[data-bde-msg]', spaceEl);
+  // Message du formulaire lu par les lecteurs d'écran, et relié au champ en défaut (showProblem).
+  msg.id ||= 'bde-msg';
+  msg.setAttribute('aria-live', 'polite');
   const preview = $('[data-bde-preview]', spaceEl);
   for (const leg of spaceEl.querySelectorAll('[data-ic]')) leg.prepend(icon(leg.dataset.ic, 'ic ic--sm'));
   const dateBlock = (day) => h('span.bde-date', { attrs: { 'aria-hidden': 'true' } }, h('b', { text: day ? String(D.dayNumber(day)) : '–' }), h('small', { text: day ? D.MONTHS_SHORT[Number(day.slice(5, 7)) - 1] : '' }));
+  const FIELDS = ['title', 'day', 'start', 'end', 'place', 'address', 'price', 'link', 'desc'];
+  const weekday = (day) => D.dayTitle(day).split(' ')[0]; // « Jeudi »
   let role = '';
   let editing = null; // id de l'événement modifié
-  let touched = false; // formulaire commencé (gardé si on revient au récapitulatif)
+  let base = null; // l'événement tel qu'il était quand on a commencé à le modifier
+  let touched = false; // formulaire commencé (gardé si on revient au récapitulatif ou si on ferme)
   const summaryEl = $('[data-bde-summary]', spaceEl);
   const editorEl = $('[data-bde-editor]', spaceEl);
-  function showSummary() {
+  // Dans l'Espace (fenêtre au premier plan), une confirmation s'écrit ici : un toast passerait dessous.
+  // Elle reste jusqu'au geste suivant : en disparaissant d'elle-même, elle ferait remonter la liste
+  // sous le doigt.
+  const flash = h('p.bde-flash', { hidden: true, attrs: { role: 'status' } });
+  $('.bde-sum-head', summaryEl)?.after(flash);
+  function say(text, kind = 'ok') {
+    if (!spaceEl.open) return toast(text, kind === 'ok' ? 'check' : 'alert');
+    flash.className = `bde-flash is-${kind}`;
+    flash.textContent = text;
+    flash.hidden = false;
+  }
+  // Récapitulatif et formulaire se partagent la zone qui défile : chacun s'ouvre en haut (sinon, après
+  // « Publier » en bas du formulaire, la liste s'affichait au milieu, sans la confirmation).
+  const scroller = $('.sheet-body', spaceEl);
+  function showSummary(focusNew = false) {
+    if (scroller) scroller.scrollTop = 0;
     editorEl.hidden = true;
     summaryEl.hidden = false;
     spaceEl.classList.remove('is-editing');
     renderSpace();
+    if (focusNew) $('[data-bde-new]', spaceEl).focus({ preventScroll: true }); // le bouton touché a disparu
   }
+  syncSpace = () => spaceEl.open && !summaryEl.hidden && renderSpace();
   function showEditor(e = null) {
-    if (e || editing || !touched) fill(e); // un nouvel événement commencé reste tel quel
+    // Un événement commencé reste tel quel : le nouveau, ou celui qu'on modifiait (fenêtre fermée par
+    // Échap, Retour ou un toucher à côté), tant qu'on rouvre le même.
+    const keep = touched && (e ? e.id === editing : !editing);
+    if (!keep) fill(e);
+    flash.hidden = true;
+    if (scroller) scroller.scrollTop = 0;
     summaryEl.hidden = true;
     editorEl.hidden = false;
     spaceEl.classList.add('is-editing');
@@ -219,19 +282,55 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
     setTimeout(() => field('title').focus({ preventScroll: true }), 60);
   }
   $('[data-bde-new]', spaceEl).addEventListener('click', () => showEditor());
-  $('[data-bde-back]', spaceEl).addEventListener('click', showSummary);
+  $('[data-bde-back]', spaceEl).addEventListener('click', () => showSummary(true));
 
   async function bdeApi(path, body) {
-    const res = await fetch(`api/bde/${path}`, {
-      method: body === undefined ? 'GET' : 'POST',
-      headers: { 'X-Hub-Bde': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: 'same-origin',
-      cache: 'no-store',
-    });
+    let res;
+    try {
+      res = await fetch(`api/bde/${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { 'X-Hub-Bde': '1', ...(body !== undefined && { 'Content-Type': 'application/json' }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+    } catch {
+      // Hors ligne, serveur arrêté : pas de « Failed to fetch » à l'écran.
+      throw Object.assign(new Error('ISIS Hub ne répond pas : vérifie ta connexion, puis réessaie.'), { status: 0 });
+    }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status, data });
+    if (!res.ok) throw Object.assign(new Error(data.error || `ISIS Hub ne répond pas (erreur ${res.status}) : réessaie dans un instant.`), { status: res.status, data });
     return data;
+  }
+  /**
+   * Publication, modification, retrait : si la session de l'Espace a expiré (30 jours, ou fermée sur un
+   * autre onglet), l'université confirme de nouveau l'identité, comme à l'ouverture, puis on réessaie
+   * une fois. Un compte retiré du BDE entre-temps reçoit 403 (« ne fait pas partie du BDE »).
+   */
+  async function write(path, body) {
+    try {
+      return await bdeApi(path, body);
+    } catch (err) {
+      if (err.status !== 401) throw err;
+      let ticket;
+      try {
+        ticket = await getTicket();
+      } catch {
+        throw err; // plus de session de l'université : l'Espace se rouvre depuis le menu
+      }
+      await bdeApi('join', { ticket });
+      return bdeApi(path, body);
+    }
+  }
+  /** Session perdue (401) ou compte retiré du BDE (403) : l'Espace se ferme, ce qui était écrit reste. */
+  function lost(err) {
+    space.close();
+    if (err.status === 403) {
+      prefs.set('bde-of', null);
+      syncMenu();
+      return toast(err.message, 'lock');
+    }
+    toast('Session de l’Espace BDE expirée : rouvre-le depuis ton menu, ce que tu as écrit est gardé.', 'lock');
   }
 
   /** Session de l'Espace BDE : celle de l'appareil, sinon un ticket CAS validé par l'université. */
@@ -256,7 +355,7 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
         prefs.set('bde-of', null);
         syncMenu();
       }
-      toast(err.status === 403 ? err.message : `Espace BDE indisponible : ${err.message}`, 'lock');
+      toast(err.status === 403 || err.status === 0 ? err.message : `Espace BDE indisponible : ${err.message}`, 'lock');
     }
   }
 
@@ -270,24 +369,46 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
     openSpace();
   });
   syncMenu();
+  // Lien « #bde » collé dans un onglet où le Hub est déjà ouvert : rien ne se rechargeait (main.js ne le
+  // lit qu'au chargement de la page).
+  addEventListener('hashchange', () => {
+    if (location.hash !== '#bde') return;
+    history.replaceState(null, '', location.pathname + location.search);
+    if (isSignedIn()) openSpace();
+  });
 
   function field(name) {
     return form.elements[name];
   }
-  function fill(e = null) {
-    editing = e?.id ?? null;
-    touched = false;
-    for (const k of ['title', 'day', 'start', 'end', 'place', 'address', 'price', 'link', 'desc']) field(k).value = e?.[k] ?? '';
-    if (!e) {
-      field('day').value = D.todayKey();
-      field('start').value = '20:00';
-      field('end').value = '23:00';
-    }
+  function setMode(e) {
     $('[data-bde-submit]', spaceEl).textContent = e ? 'Enregistrer les changements' : 'Publier';
     $('[data-bde-form-h]', spaceEl).textContent = e ? 'Modifier l’événement' : 'Nouvel événement';
     $('[data-bde-cancel]', spaceEl).hidden = !e;
+  }
+  function fill(e = null) {
+    editing = e?.id ?? null;
+    base = e ? { ...e } : null;
+    touched = false;
+    for (const k of FIELDS) field(k).value = e?.[k] ?? '';
+    const today = D.todayKey();
+    // Le calendrier du téléphone ne propose que les jours possibles (le serveur refuse les autres).
+    field('day').min = today;
+    field('day').max = B.yearAfter(today);
+    if (!e) {
+      field('day').value = today;
+      field('start').value = '20:00';
+      field('end').value = '23:00';
+    }
+    setMode(e);
     showMsg();
     renderPreview();
+  }
+  /** L'événement modifié n'existe plus (retiré par un autre compte, ou passé) : la saisie devient un nouvel événement. */
+  function becomeNew() {
+    editing = null;
+    base = null;
+    setMode(null);
+    showMsg('Cet événement n’existe plus : un autre compte du BDE l’a retiré, ou il est passé. Ce que tu as écrit est gardé : « Publier » le remet dans l’emploi du temps.', 'err');
   }
 
   /** Aperçu en direct : la carte telle que les étudiants la verront, et où elle apparaîtra. */
@@ -319,25 +440,43 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
   function showMsg(text = '', kind = '', fix = null) {
     msg.replaceChildren();
     msg.hidden = !text;
+    for (const k of FIELDS) {
+      field(k).removeAttribute('aria-invalid');
+      field(k).removeAttribute('aria-describedby');
+    }
     if (!text) return;
     msg.className = `bde-msg is-${kind}`;
     msg.append(h('span', { text }));
     if (fix) msg.append(h('button.btn.btn--sm.btn--ghost', { type: 'button', on: { click: fix } }, 'Proposer un créneau libre'));
   }
-  const values = () => Object.fromEntries(['title', 'day', 'start', 'end', 'place', 'address', 'price', 'link', 'desc'].map((k) => [k, field(k).value.trim()]));
+  /** Problème sur un champ : dit, le champ marqué (lecteurs d'écran) et, à l'envoi, le curseur dedans. */
+  function showProblem(p, focus = false) {
+    showMsg(p.msg, 'err');
+    field(p.field)?.setAttribute('aria-invalid', 'true');
+    field(p.field)?.setAttribute('aria-describedby', msg.id);
+    if (focus) field(p.field)?.focus();
+  }
+  const values = () => Object.fromEntries(FIELDS.map((k) => [k, field(k).value.trim()]));
 
-  /** Vérification immédiate (le serveur vérifie de toute façon) : jamais deux événements en même temps. */
+  /**
+   * Vérification immédiate de tout ce que le serveur refuserait (il vérifie de toute façon) : jour passé
+   * ou trop lointain, fin avant l'arrivée ou déjà passée, lien, description ; puis jamais deux événements
+   * du BDE en même temps.
+   */
   function check() {
     const v = { ...values(), id: editing };
+    const now = D.paris(new Date());
+    const bad = B.problem(v, now.key, now.minutes);
+    if (bad) return showProblem(bad);
     if (!v.day || !v.start || !v.end) return showMsg();
-    if (B.toMin(v.end) <= B.toMin(v.start)) return showMsg('La fin doit venir après l’arrivée, le même jour.', 'err');
     const clash = events.find((e) => e.id !== editing && B.overlaps(e, v));
     if (clash) {
       return showMsg(`Chevauche « ${clash.title} » (${B.rangeLabel(clash)}) : deux événements du BDE ne peuvent pas avoir lieu en même temps.`, 'err', () => {
-        const slot = B.freeSlot(events, v);
+        const slot = B.freeSlot(events, v, v.day === now.key ? now.minutes : 0);
         if (!slot) return showMsg('Aucun créneau libre de la même durée ce jour-là : choisis un autre jour.', 'err');
         field('start').value = slot.start;
         field('end').value = slot.end;
+        touched = true;
         check();
         renderPreview();
       });
@@ -350,7 +489,7 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
     check();
     renderPreview();
   });
-  $('[data-bde-cancel]', spaceEl).addEventListener('click', () => (fill(), showSummary()));
+  $('[data-bde-cancel]', spaceEl).addEventListener('click', () => (fill(), showSummary(true)));
 
   function renderSpace() {
     $('[data-bde-role]', spaceEl).textContent = role ? `Compte du BDE · ${role}` : 'Compte du BDE';
@@ -361,7 +500,12 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
         ? upcoming.map((e) =>
             h('li.bde-row', { class: e.id === editing ? 'is-editing' : '' },
               dateBlock(e.day),
-              h('div.bde-row-t', {}, h('b', { text: e.title }), h('small', { text: `${B.rangeLabel(e)}${e.place ? ` · ${e.place}` : ''}` })),
+              h('div.bde-row-t', {},
+                h('b', { text: e.title }),
+                // La pastille dit déjà le jour et le mois ; l'horaire ne se coupe jamais (« 23 h » puis « 30 » à la ligne).
+                h('small', {}, `${weekday(e.day)} · `, h('span.bde-nw', { text: B.rangeLabel(e) }), e.place ? ` · ${e.place}` : ''),
+                e.id === editing && touched ? h('small.bde-row-draft', { text: 'Modification en cours, pas encore enregistrée' }) : null,
+              ),
               h('span.bde-row-act', {},
                 h('button.icon-btn.icon-btn--sm', { type: 'button', title: 'Modifier', attrs: { 'aria-label': `Modifier « ${e.title} »` }, on: { click: () => showEditor(e) } }, icon('pen', 'ic ic--sm')),
                 h('button.icon-btn.icon-btn--sm.bde-del', { type: 'button', title: 'Retirer', attrs: { 'aria-label': `Retirer « ${e.title} »` }, on: { click: () => removeEvent(e) } }, icon('trash', 'ic ic--sm')),
@@ -375,35 +519,78 @@ export function createBde({ getTicket, mark, onChange, isSignedIn = () => true }
   async function removeEvent(e) {
     if (!confirm(`Retirer « ${e.title} » (${D.dayShort(e.day)}, ${B.rangeLabel(e)}) de l’emploi du temps de tous ?`)) return;
     try {
-      await bdeApi('events/remove', { id: e.id });
-      events = events.filter((x) => x.id !== e.id);
-      if (editing === e.id) fill();
-      renderSpace();
-      notify();
-      toast('Événement retiré.', 'check');
+      await write('events/remove', { id: e.id });
+      say('Événement retiré.');
     } catch (err) {
-      toast(`Impossible de retirer : ${err.message}`, 'alert');
+      if (err.status === 401 || err.status === 403) return lost(err);
+      if (err.status === 404) say('Déjà retiré : un autre compte du BDE l’a fait, ou il est passé.', 'ok');
+      else return say(`Impossible de retirer : ${err.message}`, 'err');
     }
+    events = events.filter((x) => x.id !== e.id);
+    if (editing === e.id) fill();
+    notify();
+    load(); // la liste à jour (un autre compte a pu changer autre chose)
   }
 
+  /**
+   * Avant d'enregistrer une modification : l'événement est-il toujours celui qu'on a ouvert ? Un autre
+   * compte du BDE a pu le retirer ou le changer entre-temps ; sans cette vérification, sa version serait
+   * écrasée sans que personne le sache. Vrai si on peut enregistrer.
+   */
+  async function stillSame() {
+    if (!(await load())) return true; // hors ligne : le serveur dira
+    const fresh = events.find((x) => x.id === editing);
+    if (!fresh) {
+      becomeNew();
+      return false;
+    }
+    if (!FIELDS.some((k) => (fresh[k] ?? '') !== (base?.[k] ?? ''))) return true;
+    if (confirm(`« ${fresh.title} » vient d’être modifié par un autre compte du BDE. Enregistrer quand même ta version (la sienne sera remplacée) ?`)) return true;
+    fill(fresh);
+    check();
+    showMsg('Voici la version enregistrée par l’autre compte du BDE. Refais tes changements dessus si besoin.', 'err');
+    return false;
+  }
+
+  let sending = false;
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
+    if (sending) return; // double clic, Entrée répétée
+    const now = D.paris(new Date());
+    const bad = B.problem(values(), now.key, now.minutes, true);
+    if (bad) return showProblem(bad, true);
     const btn = $('[data-bde-submit]', spaceEl);
+    sending = true;
     btn.disabled = true;
+    btn.textContent = editing ? 'Enregistrement…' : 'Publication…'; // serveur lent : on voit que ça part
     try {
-      const saved = await bdeApi('events', { ...values(), id: editing ?? '' });
+      if (editing && !(await stillSame())) return;
+      const wasEditing = Boolean(editing);
+      const saved = await write('events', { ...values(), id: editing ?? '' });
       events = [...events.filter((e) => e.id !== saved.id), saved];
-      toast(editing ? 'Événement modifié.' : 'Événement publié : il est dans l’emploi du temps de tous.', 'check');
       fill();
-      showSummary();
+      showSummary(true);
+      say(wasEditing ? 'Événement modifié.' : 'Événement publié : il est dans l’emploi du temps de tous.');
       notify();
     } catch (err) {
-      if (err.status === 401) {
-        toast('Session de l’Espace BDE expirée : rouvre-le depuis ton menu.', 'lock');
-        space.close();
-      } else showMsg(err.message, 'err');
+      if (err.status === 401 || err.status === 403) return lost(err);
+      if (err.status === 409 && err.data?.with) {
+        // Un autre compte du BDE vient de publier sur ce créneau : la liste le montre désormais.
+        events = [...events.filter((e) => e.id !== err.data.with.id), err.data.with];
+        notify();
+        check();
+        load();
+        return;
+      }
+      if (editing && /introuvable/i.test(err.message)) {
+        load();
+        return becomeNew();
+      }
+      showMsg(err.message, 'err');
     } finally {
+      sending = false;
       btn.disabled = false;
+      setMode(editing); // libellé du bouton (« Publier » si la modification est devenue un nouvel événement)
     }
   });
   $('[data-bde-leave]', spaceEl).addEventListener('click', async () => {

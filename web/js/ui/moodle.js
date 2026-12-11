@@ -7,6 +7,7 @@ import * as moodle from '../portals/moodle.js';
 import { normalize, courseSemester } from '../portals/match.js';
 import { currentSemesterN } from '../portals/classes.js';
 import { NotSignedIn, HOSTS } from '../portals/config.js';
+import { cleanName, codeOf } from './moodle-view.js';
 
 export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCourses, promo = () => null }) {
   const tile = $('.tile--moodle');
@@ -65,8 +66,12 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
     return semNow !== null && n !== null && n !== semNow;
   };
 
+  // Nom sans le code (« FIE4-1-DI-1 - Données de santé » → « Données de santé ») ; le code passe en
+  // dessous, une seule fois (sur Moodle, le nom abrégé répète souvent le nom complet).
+  const subOf = (c) => [codeOf(c) || (normalize(c.shortname) !== normalize(c.fullname) ? c.shortname : ''), c.category].filter(Boolean).join(' · ');
+
   function courseItem(c) {
-    const sub = [c.shortname, c.category].filter(Boolean).join(' · ');
+    const sub = subOf(c);
     const other = otherSemester(c);
     return h(
       'li',
@@ -76,7 +81,7 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
         // Un clic ouvre le cours dans le Hub (ui/moodle-view.js) ; Ctrl/Cmd + clic garde le lien Moodle.
         { href: c.url, target: '_blank', rel: 'noopener', data: { moodleCourse: c.id } },
         h('span.course-ic', {}, icon('book', 'ic ic--sm')),
-        h('span', {}, h('span.course-name', { text: c.fullname }), h('span.course-sub', { text: sub })),
+        h('span', {}, h('span.course-name', { text: cleanName(c.fullname) }), h('span.course-sub', { text: sub })),
         icon('chevRight', 'ic ic--sm btn-arrow'),
       ),
     );
@@ -110,8 +115,8 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
     } else {
       kicker.replaceChildren(icon('clock', 'ic ic--xs'), `Prochain cours · ${D.dayShort(ev.day)}, ${D.hourLabel(ev.startMin)}${room}`);
     }
-    $('.spot-title', spot).textContent = found.course.fullname;
-    $('.spot-meta', spot).textContent = [found.course.shortname, found.course.category, found.approx ? 'correspondance approximative' : '']
+    $('.spot-title', spot).textContent = cleanName(found.course.fullname);
+    $('.spot-meta', spot).textContent = [subOf(found.course), found.approx ? 'correspondance approximative' : '']
       .filter(Boolean)
       .join(' · ');
     spot.href = found.course.url;
@@ -213,7 +218,8 @@ export function createMoodle({ matcher, schedule, onSessionLost, onLogin, onCour
       if (gen !== generation) return;
       // Les cours de l'année (code FIA…/FIE…) d'abord, puis les autres, par ordre alphabétique.
       const rank = (c) => (/\bFI[AE]\d/i.test(`${c.shortname} ${c.fullname}`) ? 0 : 1);
-      courses = list.sort((a, b) => rank(a) - rank(b) || a.fullname.localeCompare(b.fullname, 'fr'));
+      // Ordre alphabétique du nom affiché (sans le code), comme dans la vue Moodle.
+      courses = list.sort((a, b) => rank(a) - rank(b) || normalize(cleanName(a.fullname)).localeCompare(normalize(cleanName(b.fullname)), 'fr'));
       matcher.setEnrolled(courses);
       render();
       onCourses?.(courses);

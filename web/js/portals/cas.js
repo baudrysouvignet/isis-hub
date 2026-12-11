@@ -23,7 +23,10 @@ export async function casLogin(jar, username, password) {
   aliveCheck = null;
   jar.clear(); // aucun cookie d'un compte précédent (CAS, Moodle, messagerie…) ne survit
 
-  const form = await (await http(LOGIN_URL)).text();
+  const page = await http(LOGIN_URL);
+  // CAS en panne ou en maintenance (502, 503…) : on le dit, plutôt qu'un formulaire « inattendu ».
+  if (page.status >= 500) throw new Error(`le CAS de l’université ne répond pas (erreur ${page.status}). Réessaie dans quelques minutes.`);
+  const form = await page.text();
   const execution = /<input[^>]*name="execution"[^>]*value="([^"]+)"/.exec(form)?.[1];
   if (!execution) throw new Error("Le formulaire de connexion du CAS n'a pas la forme attendue.");
 
@@ -39,14 +42,16 @@ export async function casLogin(jar, username, password) {
   throw new Error(`Le CAS a répondu de façon inattendue (HTTP ${res.status}).`);
 }
 
-/** Ferme la session côté université, puis oublie tous les cookies. */
+/**
+ * Ferme la session côté université et oublie tous les cookies. Ils sont oubliés dès l'envoi de la
+ * demande (l'en-tête Cookie est déjà calculé) : un CAS lent qui répond après une nouvelle connexion
+ * n'efface pas la session suivante.
+ */
 export async function casLogout(jar) {
   aliveCheck = null;
-  try {
-    if (hasCasSession(jar)) await http(`${HOSTS.cas}/cas/logout`);
-  } finally {
-    jar.clear();
-  }
+  const pending = hasCasSession(jar) ? http(`${HOSTS.cas}/cas/logout`) : null;
+  jar.clear();
+  await pending;
 }
 
 /**

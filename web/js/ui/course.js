@@ -87,7 +87,7 @@ export function createCourseSheet({ notes, schedule, matcher, isSignedIn, onWrit
           h('span', { text: 'Votes anonymes, non vérifiés : seul l’emploi du temps ou l’enseignant fait foi.' }),
         ),
         !isEval(ev) && isSignedIn() && UD.isReady()
-          ? h('button.btn.btn--sm.btn--ghost', { type: 'button', text: 'Masquer', on: { click: () => (hideSignal(ev), renderKicker(ev), onEvalChange?.()) } })
+          ? h('button.btn.btn--sm.btn--ghost', { type: 'button', text: 'Masquer', on: { click: () => (hideSignal(ev), renderKicker(ev), renderExams(), onEvalChange?.()) } })
           : '',
       );
     }
@@ -102,6 +102,7 @@ export function createCourseSheet({ notes, schedule, matcher, isSignedIn, onWrit
     if (!current) return;
     toggleEval(current, promo());
     renderKicker(current);
+    renderExams();
     onEvalChange?.();
   });
 
@@ -151,7 +152,9 @@ export function createCourseSheet({ notes, schedule, matcher, isSignedIn, onWrit
     $('[data-cs-room] span', dialog).textContent = ev.room || 'Salle non précisée';
     set('date', D.dayTitle(ev.day));
     const dur = ev.endMin - ev.startMin;
-    set('time', `${ev.time} · ${Math.floor(dur / 60)} h${dur % 60 ? ` ${String(dur % 60).padStart(2, '0')}` : ''}`);
+    // « 2 h », « 1 h 30 », « 15 min » (pas « 0 h 15 ») ; espaces insécables : jamais « 2 » seul en bout de ligne.
+    const len = dur < 60 ? `${dur} min` : `${Math.floor(dur / 60)} h${dur % 60 ? ` ${String(dur % 60).padStart(2, '0')}` : ''}`;
+    set('time', `${ev.time} · ${len}`);
     const now = new Date();
     $('[data-cs-live]', dialog).hidden = !(ev.start <= now && now < ev.end);
     set('teacher', ev.teacher || 'Non précisé dans ADE');
@@ -189,6 +192,16 @@ export function createCourseSheet({ notes, schedule, matcher, isSignedIn, onWrit
         : [h('li.cs-none', { text: `Aucune autre séance prévue dans les ${AHEAD_WEEKS} prochaines semaines.` })]),
     );
 
+    shown = { ev, sessions, notes };
+    renderExams();
+  }
+
+  // Séances lues à l'ouverture : la liste « Examens » est refaite quand l'étudiant marque ou retire
+  // un examen (elle disait encore « Aucun examen prévu » sous « Marquée comme examen »).
+  let shown = null;
+  function renderExams() {
+    if (!shown || shown.ev !== current) return;
+    const { ev, sessions, notes } = shown;
     const exams = sessions.filter((x) => (x.exam || isEval(x) || signalOf(x)) && (x === ev || isFuture(x)));
     const examBox = $('[data-cs-exam]', dialog);
     examBox.replaceChildren(

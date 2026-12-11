@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createGrades, f2, f1up, shortDate, period, semesterByDate, semesterSpans, adeCode, withPastTracks, splitBack } from '../web/js/core/grades.js';
+import { createGrades, f2, f1up, shortDate, period, semesterByDate, semesterSpans, adeCode, withPastTracks, splitBack, parseNum, gradeOn20, plural, andList } from '../web/js/core/grades.js';
 import * as sync from '../web/js/net/sync.js';
 import * as UD from '../web/js/core/userdata.js';
 
@@ -509,4 +509,25 @@ test('codes de matière : « A3-ISI1-1 » de la maquette est « A3-1-ISI-1 » d�
   assert.equal(spans.S6.start, '2027-02-01', 'cours d’ADE reconnus avec les codes de la maquette');
   const G = createGrades({ rules: { ue: 10, matiere: 7 }, semesters: [{ id: 'S5', ues: [{ id: 'U', label: 'U', coef: 1, matieres: [{ id: 'm', label: 'Réseaux', code: 'A3-ISI1-1', coef: 1, evals: [{ id: 'e', label: 'Examen', coef: 1 }] }] }] }] });
   assert.equal(G.course('A3-1-ISI-1')?.M.id, 'm', 'fiche d’un cours d’ADE : la matière de la maquette');
+});
+
+test('saisie : note tapée lue strictement, « 15/40 » compte sur 40', () => {
+  // Une note : virgule ou point, « 14, » pendant la frappe ; le reste est refusé au lieu d'être tronqué.
+  assert.equal(parseNum('14,5'), 14.5);
+  assert.equal(parseNum(' 14.5 '), 14.5);
+  assert.equal(parseNum('14,'), 14);
+  assert.equal(parseNum(',5'), 0.5);
+  for (const bad of ['', 'abc', '12abc', '14,5,3', '-1', '1e1', '0x10']) assert.equal(parseNum(bad), null, bad);
+  // Sur 20 : le champ « sur » (vide : 20), ou « 15/40 » dans le champ de la note.
+  assert.equal(gradeOn20('14,5', ''), 14.5);
+  assert.equal(gradeOn20('15/40', '20'), 7.5);
+  assert.equal(gradeOn20('12', '40'), 6);
+  assert.equal(gradeOn20('0', ''), 0);
+  assert.equal(gradeOn20('20', ''), 20);
+  for (const [v, out] of [['21', ''], ['12', '0'], ['12', 'abc'], ['5/0', ''], ['1/2/3', ''], ['12abc', ''], ['', '']]) assert.equal(gradeOn20(v, out), null, `${v} sur ${out}`);
+  assert.equal(plural(1, 'note'), '1 note');
+  assert.equal(plural(3, 'note'), '3 notes');
+  assert.equal(andList(['S7']), 'S7');
+  assert.equal(andList(['S7', 'S8']), 'S7 et S8');
+  assert.equal(andList(['S9', 'S10', 'S11']), 'S9, S10 et S11');
 });

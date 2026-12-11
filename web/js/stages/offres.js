@@ -22,8 +22,9 @@ import { peek, put } from '../net/cache.js';
 import { textToFragment } from '../portals/sanitize.js';
 import { seen, markSeen } from '../core/seen.js';
 import { onUserData } from '../core/userdata.js';
-import { sic, logo, plural, dayLabel, initials, AWAY, mapLevel, zoneNav, appliedChip, appliedBox } from './kit.js';
+import { sic, logo, plural, dayLabel, initials, AWAY, mapLevel, zoneNav, appliedChip, appliedBox, fullTitle, overlayFocus } from './kit.js';
 import { offerKey, onAppliedChange } from './applied.js';
+import { replaceStep } from '../core/nav.js';
 import { citiesToAsk, placeOffers, offersIn, isNew, hasNewOffer, newest, sameCompanies, ago, sectorOf, colorOf } from './offers.js';
 
 const MIN = 60e3;
@@ -34,7 +35,8 @@ const sameMark = (a, b) => a?.id === b?.id && a?.at === b?.at;
 
 /**
  * c : { o (modes, isSignedIn, onLogin, beforeOpen, onVisit), page, dlg, sheet, fBody, ensureData(),
- * model(), ix(), loadGeo(), available(), openStructure(id), showStages(zone), changed() }
+ * session(fn) (appel à la session de la rubrique, rouverte si elle a expiré), model(), ix(), loadGeo(),
+ * available(), openStructure(id), showStages(zone), changed() }
  */
 export function createOffres(c) {
   const page = c.page;
@@ -88,7 +90,7 @@ export function createOffres(c) {
     if (ask.length) {
       await c.ensureData().catch(() => null); // session de la rubrique, et ses lieux (même commune, même pastille)
       try {
-        const res = await api.offerPlaces(ask.map(([, city]) => city));
+        const res = await c.session(() => api.offerPlaces(ask.map(([, city]) => city)));
         ask.forEach(([k], i) => res?.places?.[i] && (kept[k] = res.places[i]));
         put(PLACES, kept);
       } catch {} // sans lieu : l'offre est listée, pas sur la carte
@@ -146,7 +148,7 @@ export function createOffres(c) {
       } catch (err) {
         if (S.state === 'ready') {
           S.stale = true; // la liste gardée reste affichée
-          if (!quiet && open) toast(`Offres pas relues : ${err.message}`, 'alert');
+          if (!quiet && open) toast(`Offres pas relues : ${err.message}`, 'alert');
         } else {
           S.err = err;
           S.state = err instanceof alumni.NeedsActivation ? 'activate' : 'error';
@@ -186,7 +188,7 @@ export function createOffres(c) {
     if (!mark) return;
     if (!S.server || !sameMark(newest(S.server, mark), S.server)) {
       try {
-        const res = await api.offerSeen(mark);
+        const res = await c.session(() => api.offerSeen(mark));
         if (res?.offer?.id) S.server = { id: res.offer.id, at: res.offer.at };
       } catch {}
     }
@@ -251,6 +253,16 @@ export function createOffres(c) {
     $$('[data-off-view-btn]', els.view).forEach((b) => b.addEventListener('click', () => ((st.view = b.dataset.offViewBtn), render())));
     els.sort.addEventListener('change', () => ((st.sort = els.sort.value), render()));
     document.addEventListener('click', (e) => e.target.closest?.('details.stg-f') || $$('details.stg-f[open]', els.filters).forEach((x) => (x.open = false)));
+    // Échap dans un menu de filtre : il se ferme (comme dans le volet des anciens), le volet reste.
+    els.filters.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const d = e.target.closest('details.stg-f');
+      if (d?.open) {
+        e.stopPropagation();
+        d.open = false;
+        $('summary', d).focus();
+      }
+    });
     c.loadGeo().then((g) => {
       geo = g;
       import('./map.js').then(({ createFranceMap }) => {
@@ -261,8 +273,8 @@ export function createOffres(c) {
     });
   }
 
-  function chipSwitch(on, label, iconName, toggle) {
-    return h('button.stg-chip', { type: 'button', attrs: { 'aria-pressed': String(on) }, on: { click: () => (toggle(), render()) } }, sic(iconName), label);
+  function chipSwitch(key, on, label, iconName, toggle) {
+    return h('button.stg-chip', { type: 'button', data: { offKey: key }, attrs: { 'aria-pressed': String(on) }, on: { click: () => (toggle(), render()) } }, sic(iconName), label);
   }
   function chipMenu(label, key, opts) {
     const set = f[key];
@@ -275,7 +287,7 @@ export function createOffres(c) {
     const first = opts.find((v) => set.has(v));
     const d = h(
       `details.stg-f${set.size ? '.is-on' : ''}`,
-      {},
+      { data: { offKey: key } },
       h('summary.stg-chip', {}, h('span.stg-chip-l', { text: label }), h('span.stg-chip-n', { text: set.size === 0 ? '' : set.size === 1 ? `: ${first}` : ` · ${set.size}` }), icon('chevDown', 'ic ic--xs')),
       pop,
     );
@@ -283,8 +295,20 @@ export function createOffres(c) {
     return d;
   }
 
+  /** Sélecteur de l'élément des filtres qui a le focus, pour le lui rendre une fois la barre refaite. */
+  function focusPath(a) {
+    const k = els.filters.contains(a) ? a.closest('[data-off-key]')?.dataset.offKey : null;
+    if (!k) return null;
+    const at = `[data-off-key="${k}"]`;
+    if (a.matches('input')) return `${at} input[value="${CSS.escape(a.value)}"]`;
+    if (a.matches('summary')) return `${at} > summary`;
+    if (a.matches('.stg-pop-clear')) return `${at} .stg-pop-clear`;
+    return at;
+  }
+
   function renderFilters() {
-    const openKey = $('details.stg-f[open] .stg-chip-l', els.filters)?.textContent;
+    const openKey = $('details.stg-f[open]', els.filters)?.dataset.offKey;
+    const had = focusPath(document.activeElement); // une case cochée au clavier garde le focus
     const news = S.list.filter(fresh).length;
     const sectors = [...new Set(S.list.map(sectorOf))].sort((a, b) => (a === 'Autre') - (b === 'Autre') || a.localeCompare(b, 'fr'));
     const contracts = [...new Set(S.list.map((x) => x.contract || 'Stage'))].sort();
@@ -292,14 +316,16 @@ export function createOffres(c) {
     const any = f.sector.size || f.contract.size || f.fresh || f.known;
     els.filters.replaceChildren(
       ...[
-      news ? chipSwitch(f.fresh, `Nouvelles · ${news}`, 'clock', () => (f.fresh = !f.fresh)) : null,
+      news ? chipSwitch('fresh', f.fresh, `Nouvelles · ${news}`, 'clock', () => (f.fresh = !f.fresh)) : null,
       sectors.length > 1 ? chipMenu('Secteur', 'sector', sectors) : null,
       contracts.length > 1 ? chipMenu('Contrat', 'contract', contracts) : null,
-      known ? chipSwitch(f.known, `Déjà accueilli ISIS · ${known}`, 'people', () => (f.known = !f.known)) : null,
-      any ? h('button.linklike.stg-reset', { type: 'button', text: 'Tout effacer', on: { click: () => (f.sector.clear(), f.contract.clear(), (f.fresh = f.known = false), render()) } }) : null,
+      known ? chipSwitch('known', f.known, `Déjà accueilli ISIS · ${known}`, 'people', () => (f.known = !f.known)) : null,
+      any ? h('button.linklike.stg-reset', { type: 'button', text: 'Tout effacer', data: { offKey: 'reset' }, on: { click: () => (f.sector.clear(), f.contract.clear(), (f.fresh = f.known = false), render()) } }) : null,
       ].filter(Boolean),
     );
-    if (openKey) for (const s of $$('.stg-chip-l', els.filters)) if (s.textContent === openKey) s.closest('details').open = true;
+    const d = openKey && $(`details[data-off-key="${openKey}"]`, els.filters);
+    if (d) d.open = true;
+    if (had) ($(had, els.filters) ?? $('button, summary', els.filters) ?? els.q).focus();
   }
 
   function counts(list) {
@@ -337,14 +363,14 @@ export function createOffres(c) {
       {},
       h(
         `button.stg-card.off-card${isFresh ? '.is-new' : ''}`,
-        { type: 'button', on: { click: () => openOffer(x.id) }, attrs: { 'aria-label': `${isFresh ? 'Nouvelle offre : ' : ''}${x.title}, ${x.company}, ${where(x)}${applied ? ', tu y as postulé' : ''}` } },
+        { type: 'button', data: { offCard: x.id }, on: { click: () => openOffer(x.id) }, attrs: { 'aria-label': `${isFresh ? 'Nouvelle offre : ' : ''}${x.title}, ${x.company}, ${where(x)}${applied ? ', tu y as postulé' : ''}` } },
         logo({ mono: initials(x.company), color: colorOf(x.company), sector: sectorOf(x) }),
         h(
           'span.stg-c-main',
           {},
           h('span.off-c-top', {}, isFresh ? h('span.off-new', { text: 'Nouveau' }) : null, h('span.off-when', { text: `Publiée ${ago(x.at)}` })),
           h('span.stg-c-name', { text: x.title }),
-          h('span.stg-c-place', {}, h('b', { text: x.company }), ' · ', icon('pin', 'ic ic--xs'), where(x)),
+          h('span.stg-c-place.off-c-place', {}, h('b', { text: x.company }), h('span.off-c-where', {}, icon('pin', 'ic ic--xs'), where(x))),
           h(
             'span.stg-c-chips',
             {},
@@ -372,6 +398,21 @@ export function createOffres(c) {
     return h('div.off-note', {}, h('p', { text }), actions.length ? h('div.off-acts', {}, ...actions) : null);
   }
 
+  /**
+   * « Réessayer », « C'est fait » : la note est refaite pendant la lecture et le bouton disparaît. Le
+   * focus va à la note (lue à voix haute), puis au nouveau bouton si la lecture échoue encore, ou au
+   * titre des offres si elle réussit.
+   */
+  async function retryLoad() {
+    els.note.tabIndex = -1;
+    els.note.focus({ preventScroll: true });
+    await load({ force: true });
+    if (document.activeElement !== els.note && document.activeElement !== document.body) return; // focus déplacé entre-temps
+    const to = S.state === 'ready' ? els.title : els.note.querySelector('button, a');
+    if (to === els.title) els.title.tabIndex = -1;
+    to?.focus({ preventScroll: true });
+  }
+
   function renderNote() {
     const n = els.note;
     switch (S.state) {
@@ -380,13 +421,13 @@ export function createOffres(c) {
           noteEl(
             'Ton compte Alumni n’est pas encore activé. Ouvre Alumni une fois avec ton ENT et accepte ses conditions d’utilisation (c’est à toi de le faire, le Hub ne le fait jamais à ta place), puis reviens ici.',
             extLink('Activer sur Alumni', alumni.alumniLink(), 'a.btn.btn--primary.btn--sm'),
-            h('button.btn.btn--ghost.btn--sm', { type: 'button', text: 'C’est fait', on: { click: () => load({ force: true }) } }),
+            h('button.btn.btn--ghost.btn--sm', { type: 'button', text: 'C’est fait', on: { click: retryLoad } }),
           ),
         );
       case 'error':
-        return n.replaceChildren(noteEl(S.err?.message || 'Alumni n’a pas répondu.', h('button.btn.btn--sm', { type: 'button', text: 'Réessayer', on: { click: () => load({ force: true }) } }), extLink('Ouvrir Alumni', alumni.listLink())));
+        return n.replaceChildren(noteEl(S.err?.message || 'Alumni n’a pas répondu.', h('button.btn.btn--sm', { type: 'button', text: 'Réessayer', on: { click: retryLoad } }), extLink('Ouvrir Alumni', alumni.listLink())));
       case 'loading':
-        return n.replaceChildren(waitEl('Chargement des offres de l’école…', 'Le Hub les lit sur Alumni avec ta session ENT : quelques secondes la première fois.'));
+        return n.replaceChildren(waitEl('Chargement des offres de l’école…', 'Le Hub les lit sur Alumni avec ta session ENT : quelques secondes la première fois.'));
       default:
         return n.replaceChildren(...(S.loading && S.stale ? [h('p.off-loading.is-quiet', {}, h('span.spinner'), ' Mise à jour depuis Alumni…')] : []));
     }
@@ -403,7 +444,7 @@ export function createOffres(c) {
     renderFilters();
     const all = ready ? matches({ kind: 'fr' }) : [];
     const cnt = counts(all);
-    map?.update(cnt, mapLevel(st.zone), { place: st.zone.kind === 'place' ? st.zone.id : null, instant });
+    const keep = overlayFocus(els.map.parentElement);
     renderCrumbs();
     els.away.replaceChildren(
       ...['om', 'monde', 'inconnu']
@@ -411,7 +452,7 @@ export function createOffres(c) {
         .map((k) =>
           h(
             'button.stg-away-b',
-            { type: 'button', attrs: { 'aria-pressed': String(st.zone.kind === 'away' && st.zone.code === k), 'aria-label': `${AWAY[k].label} : ${plural(cnt.away[k], 'offre')}` }, on: { click: () => pick({ kind: 'away', code: k }) } },
+            { type: 'button', data: { away: k }, attrs: { 'aria-pressed': String(st.zone.kind === 'away' && st.zone.code === k), 'aria-label': `${AWAY[k].label} : ${plural(cnt.away[k], 'offre')}` }, on: { click: () => pick({ kind: 'away', code: k }) } },
             sic(AWAY[k].icon),
             h('span', { text: AWAY[k].label }),
             h('b', { text: String(cnt.away[k]) }),
@@ -419,10 +460,13 @@ export function createOffres(c) {
         ),
     );
     els.legend.replaceChildren(...(all.length ? [h('span.stg-legend-l', { text: 'Offres en cours' }), h('span.stg-legend-dot.is-offer', {}, h('i'), 'une ville')] : []));
+    // La carte après ses boutons : les noms des villes les évitent (map.js).
+    map?.update(cnt, mapLevel(st.zone), { place: st.zone.kind === 'place' ? st.zone.id : null, instant, focus: keep.had });
+    keep.restore();
     const here = ready ? sorted(matches()) : [];
     const news = here.filter(fresh).length;
     els.title.textContent = zoneName(st.zone);
-    els.sub.textContent = !ready ? '' : here.length ? `${plural(here.length, 'offre')}${news ? ` · ${plural(news, 'nouvelle', 'nouvelles')}` : ''} · publiées par ISIS sur Alumni` : 'Aucune offre avec ces critères.';
+    els.sub.textContent = !ready ? '' : here.length ? `${plural(here.length, 'offre')}${news ? ` · ${plural(news, 'nouvelle', 'nouvelles')}` : ''} · publiées par ISIS sur Alumni` : S.list.length ? 'Aucune offre avec ces critères.' : 'Aucune offre de l’école en ce moment.';
     els.cards.replaceChildren(...here.map(cardEl));
     if (S.state === 'loading') els.cards.replaceChildren(...[0, 1, 2, 3].map(() => h('li.stg-card-li', { attrs: { 'aria-hidden': 'true' } }, h('span.stg-card.off-card-skel', {}, h('i'), h('i'), h('i')))));
     if (ready && !here.length) {
@@ -431,7 +475,7 @@ export function createOffres(c) {
           'li.stg-empty',
           {},
           h('p', { text: S.list.length ? 'Pas d’offre de l’école ici avec ces critères.' : 'Aucune offre de l’école en ce moment (de moins de 6 mois).' }),
-          S.list.length ? h('button.btn.btn--sm', { type: 'button', text: `Voir les ${plural(S.list.length, 'offre')}`, on: { click: () => (f.sector.clear(), f.contract.clear(), (f.fresh = f.known = false), (f.q = els.q.value = ''), (st.zone = { kind: 'fr' }), render()) } }) : extLink('Alumni', alumni.listLink()),
+          S.list.length ? h('button.btn.btn--sm', { type: 'button', text: `Voir les ${plural(S.list.length, 'offre')}`, on: { click: () => (f.sector.clear(), f.contract.clear(), (f.fresh = f.known = false), (f.q = els.q.value = ''), c.onQuery?.(''), (st.zone = { kind: 'fr' }), render()) } }) : extLink('Voir sur Alumni', alumni.listLink()),
         ),
       );
     }
@@ -454,20 +498,34 @@ export function createOffres(c) {
     return h('ul.stg-people', {}, h('li.stg-person', {}, h('span.avatar.stg-p-av', { text: initials(p.name || p.email), attrs: { 'aria-hidden': 'true' } }), h('div.stg-p-main', {}, h('p.stg-p-name', {}, h('b', { text: label })), p.role ? h('p.stg-p-role', { text: p.role }) : null, ...rows)));
   }
 
+  /**
+   * Ferme la fiche (ou la fenêtre du cadenas), puis fn() une fois son étape retirée de l'historique (core/nav.js : retour
+   * asynchrone). Sans cette attente, le volet suivant prenait la place de la fiche dans l'historique :
+   * l'adresse restait « #offres » et le navigateur remettait le défilement de la liste des offres.
+   */
+  function afterSheet(fn, dialog = c.dlg, m = c.sheet) {
+    if (!dialog.open) return fn();
+    const before = history.state?.hubLayer;
+    const t0 = Date.now();
+    m.close();
+    const wait = () => (history.state?.hubLayer !== before || Date.now() - t0 > 700 ? setTimeout(fn, 0) : setTimeout(wait, 16));
+    wait();
+  }
+
   function pastEl(x) {
     const items = [];
     for (const co of x.past ?? []) {
       const p = c.model()?.place(co.p);
       items.push(h('button.stg-chip', { type: 'button', on: { click: () => c.openStructure(co.id) } }, sic('layers', 'ic ic--xs'), `${co.n}${p ? ` · ${p.n}` : ''} · ${plural(co.k.length, 'stage')}`));
     }
-    if (x.cityN) items.push(h('button.stg-chip', { type: 'button', on: { click: () => (c.sheet.close(), c.showStages({ kind: 'place', id: x.p.id, dep: x.p.dep, reg: x.p.reg })) } }, icon('pin', 'ic ic--xs'), `${plural(x.cityN, 'stage')} d’ISIS à ${x.p.n}`));
+    if (x.cityN) items.push(h('button.stg-chip', { type: 'button', on: { click: () => afterSheet(() => c.showStages({ kind: 'place', id: x.p.id, dep: x.p.dep, reg: x.p.reg })) } }, icon('pin', 'ic ic--xs'), `${plural(x.cityN, 'stage')} d’ISIS à ${x.p.n}`));
     return h(
       'section.sheet-section',
       {},
       h('div.sheet-section-head', {}, h('h3', { text: 'Ce qu’ISIS en sait déjà' })),
       items.length
         ? h('div.stg-also', {}, ...items)
-        : h('p.hint', { text: 'Aucun étudiant d’ISIS n’a encore fait de stage dans cette structure ni dans cette ville : tu ouvrirais la voie.' }),
+        : h('p.hint', { text: 'Aucun étudiant d’ISIS n’a encore fait de stage dans cette structure ni dans cette ville : tu ouvrirais la voie.' }),
     );
   }
 
@@ -485,9 +543,9 @@ export function createOffres(c) {
     const facts = h('ul.stg-summary', { attrs: { 'aria-label': 'En bref' } });
     const applied = appliedBox(offerKey(x.id));
     const acts = h('div.off-go', {}, extLink('Postuler sur Alumni', alumni.alumniLink(x.path), 'a.btn.btn--primary'), applied);
-    const annonce = h('div.off-desc', {}, alumni.keptDetail(id) ? null : waitEl('Chargement de l’annonce…', 'Lue sur Alumni avec ta session : l’annonce, le contact et la présentation de l’entreprise arrivent.', 4));
+    const annonce = h('div.off-desc', {}, alumni.keptDetail(id) ? null : waitEl('Chargement de l’annonce…', 'Lue sur Alumni avec ta session : l’annonce, le contact et la présentation de l’entreprise arrivent.', 4));
     const contact = h('section.sheet-section', { hidden: true }, h('div.sheet-section-head', {}, h('h3', { text: 'Personne à contacter' })));
-    const company = h('section.sheet-section', { hidden: true }, h('div.sheet-section-head', {}, h('h3', { text: `L’entreprise${x.company ? ` : ${x.company}` : ''}` })));
+    const company = h('section.sheet-section', { hidden: true }, h('div.sheet-section-head', {}, h('h3', { text: `L’entreprise${x.company ? ` : ${x.company}` : ''}` })));
     const byBox = h('section.sheet-section', { hidden: !x.by }, h('div.sheet-section-head', {}, h('h3', { text: 'Proposé par' })));
     const showBy = (p) => {
       if (!p?.name) return;
@@ -514,7 +572,7 @@ export function createOffres(c) {
       const parts = [];
       if (d.text) parts.push(textToFragment(d.text));
       if (d.profile) parts.push(h('h4.off-h4', { text: 'Profil recherché' }), textToFragment(d.profile));
-      if (!parts.length) parts.push(h('p.hint', { text: d.file ? 'L’annonce est dans la pièce jointe, ci-dessus.' : d.company?.text ? 'Pas de texte d’annonce sur Alumni : la présentation de l’entreprise est plus bas.' : 'Pas de texte d’annonce sur Alumni.' }));
+      if (!parts.length) parts.push(h('p.hint', { text: d.file ? 'L’annonce est dans la pièce jointe, ci-dessus.' : d.company?.text ? 'Pas de texte d’annonce sur Alumni : la présentation de l’entreprise est plus bas.' : 'Pas de texte d’annonce sur Alumni.' }));
       annonce.replaceChildren(...parts);
       if (d.contact) {
         contact.hidden = false;
@@ -547,15 +605,23 @@ export function createOffres(c) {
       pastEl(x),
       h('p.hint.off-foot', {}, sic('shield', 'ic ic--xs'), 'Offre publiée pour ISIS sur Alumni, lue avec ta session. Elle n’est gardée que sur cet appareil.'),
     );
-    fBody.scrollTop = 0;
     if (!dlg.open) c.sheet.open();
+    fBody.scrollTop = 0; // après l'ouverture : fermée, la fiche garde le défilement de la précédente
+    fullTitle(dlg, fBody);
     try {
       const d = await alumni.offerDetail(id, x.path);
       if (current !== id || !dlg.open) return;
       fill(d);
-    } catch {
+    } catch (err) {
       if (current !== id) return;
-      if (!alumni.keptDetail(id)) annonce.replaceChildren(h('p.hint', { text: 'L’annonce n’a pas pu être lue ici : elle est sur Alumni.' }));
+      // Ce qui empêche la lecture, dit simplement : session de l'université expirée, ou Alumni en panne.
+      const why =
+        err?.name === 'NotSignedIn'
+          ? 'Ta session de l’université a expiré : reconnecte-toi au Hub pour lire l’annonce ici. Elle est aussi sur Alumni.'
+          : err?.name === 'PortalDown'
+            ? 'Alumni ne répond pas pour l’instant : réessaie plus tard, ou lis l’annonce sur Alumni.'
+            : 'L’annonce n’a pas pu être lue ici : elle est sur Alumni.';
+      if (!alumni.keptDetail(id)) annonce.replaceChildren(h('p.hint', { text: why }));
     }
   }
 
@@ -599,7 +665,7 @@ export function createOffres(c) {
         h(
           'div.sheet-body.off-lock-body',
           {},
-          h('ol.off-lock-steps', {}, h('li', { text: 'Clique sur « Aller sur Alumni » et connecte-toi avec ton ENT (« Étudiants ou Personnels »).' }), h('li', { text: 'La première fois, accepte les conditions d’utilisation d’Alumni : c’est à toi de le faire, le Hub ne le fait jamais à ta place.' }), h('li', { text: 'Reviens ici et touche « C’est fait » : le Hub lira les offres pour toi, avec ta session, comme pour Moodle.' })),
+          h('ol.off-lock-steps', {}, h('li', { text: 'Clique sur « Aller sur Alumni » et connecte-toi avec ton ENT (« Étudiants ou Personnels »).' }), h('li', { text: 'La première fois, accepte les conditions d’utilisation d’Alumni : c’est à toi de le faire, le Hub ne le fait jamais à ta place.' }), h('li', { text: 'Reviens ici et touche « C’est fait » : le Hub lira les offres pour toi, avec ta session, comme pour Moodle.' })),
           status,
         ),
         h('div.sheet-foot', {}, retry, extLink('Aller sur Alumni', alumni.alumniLink(), 'a.btn.btn--primary')),
@@ -614,9 +680,11 @@ export function createOffres(c) {
         retry.disabled = false;
         if (S.state === 'ready') {
           status.hidden = true;
-          m.close();
-          enter();
-        } else status.textContent = S.state === 'activate' ? 'Pas encore : Alumni demande toujours d’activer ton compte (conditions d’utilisation à accepter).' : `Pas encore : ${S.err?.message || 'Alumni n’a pas répondu'}.`;
+          afterSheet(() => enter(), dialog, m); // même attente que pour la fiche : l'adresse suit le volet
+        } else {
+          status.textContent = S.state === 'activate' ? 'Pas encore : Alumni demande toujours d’activer ton compte (conditions d’utilisation à accepter).' : `Pas encore : ${S.err?.message || 'Alumni n’a pas répondu'}.`;
+          retry.focus(); // le bouton, désactivé pendant la vérification, avait perdu le focus (parti hors de la fenêtre)
+        }
       });
       lock = { m, status };
     }
@@ -628,9 +696,9 @@ export function createOffres(c) {
   function enter(zone) {
     if (!c.available()) return;
     if (!c.o.isSignedIn()) {
-      toast('Connecte-toi pour voir les offres : elles sont lues avec ta session de l’université.', 'lock');
-      history.replaceState(null, '', `${location.pathname}${location.search}#offres`);
-      return c.o.onLogin();
+      toast('Connecte-toi pour voir les offres : elles sont lues avec ta session de l’université.', 'lock');
+      c.o.onLogin(); // puis l'adresse, sur l'étape de l'écran de connexion (voir stages/app.js)
+      return replaceStep(`${location.pathname}${location.search}#offres`);
     }
     if (locked()) return openLock();
     if (zone) st.zone = zone;

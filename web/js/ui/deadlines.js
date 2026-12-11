@@ -10,6 +10,7 @@ import * as D from '../core/dates.js';
 import * as moodle from '../portals/moodle.js';
 import { HOSTS, NotSignedIn } from '../portals/config.js';
 import { badge, timeOf } from './deadline-badge.js';
+import { cleanName } from './moodle-view.js';
 
 const LATE_KEPT = 7 * 864e5; // un retard de plus d'une semaine n'est plus affiché
 const MAX_HIDDEN = 200;
@@ -85,9 +86,11 @@ export function createDeadlines({ onSessionLost, onLogin }) {
     const when = new Date(item.at);
     const key = D.dayKey(when);
     const [, m, d] = key.split('-').map(Number);
-    const sub = [KIND[item.kind] || '', item.course, `${D.DAYS[D.weekday(key)].slice(0, 3)}. ${timeOf(item.at)}`].filter(Boolean).join(' · ');
+    // Nom du cours sans son code (« FIE4-1-DI-1 - … ») : la tuile est étroite.
+    const course = cleanName(item.course);
+    const sub = [KIND[item.kind] || '', course, `${D.DAYS[D.weekday(key)].slice(0, 3)}. ${timeOf(item.at)}`].filter(Boolean).join(' · ');
     const state = b.tone === 'done' ? h('span.dl-state.is-done', {}, icon('check', 'ic ic--xs'), b.text) : h('span.dl-state', { class: `is-${b.tone}`, text: b.text });
-    const label = `${item.name}, ${item.course}, à rendre le ${D.dayShort(key)} à ${timeOf(item.at)} : ${b.tone === 'done' ? 'déjà rendu' : b.text.toLowerCase()}`;
+    const label = `${item.name}, ${course}, à rendre le ${D.dayShort(key)} à ${timeOf(item.at)} : ${b.tone === 'done' ? 'déjà rendu' : b.text.toLowerCase()}`;
     const body = [
       h('span.dl-date', { attrs: { 'aria-hidden': 'true' } }, b.tone === 'done' ? h('span.dl-check', {}, icon('check', 'ic ic--sm')) : null, h('span.dl-day', { text: String(d) }), h('span.dl-mon', { text: D.MONTHS_SHORT[m - 1] })),
       h('span.dl-main', {}, h('span.dl-name', { text: item.name }), h('span.dl-sub', { text: sub })),
@@ -109,14 +112,17 @@ export function createDeadlines({ onSessionLost, onLogin }) {
             setHidden(item.id, !hidden);
             if (!hidden) toast(`« ${item.name} » masqué. Il reste en bas de la liste, dans « Masqués ».`, 'eyeOff');
             render();
-            // Le clavier reste au même endroit de la liste.
-            ($$('.dl-hide', slot)[at] ?? $('.dl-more', slot))?.focus({ preventScroll: true });
+            // Masqué : le clavier reste au même endroit de la liste. Réaffiché : le rendu reprend sa
+            // place (à sa date) ; on le montre et le clavier le suit.
+            const back = hidden ? $(`.dl-item[data-rid="${CSS.escape(String(item.id))}"] .dl-hide`, slot) : null;
+            back?.closest('.dl-item').scrollIntoView({ block: 'nearest' });
+            (back ?? $$('.dl-hide', slot)[at] ?? $('.dl-more', slot))?.focus({ preventScroll: true });
           },
         },
       },
       icon(hidden ? 'eye' : 'eyeOff', 'ic ic--sm'),
     );
-    return h('li.dl-item', { class: `is-${b.tone}${hidden ? ' is-hidden' : ''}`, data: { day: key } }, inner, toggle);
+    return h('li.dl-item', { class: `is-${b.tone}${hidden ? ' is-hidden' : ''}`, data: { day: key, rid: item.id } }, inner, toggle);
   }
 
   function render() {
@@ -138,7 +144,21 @@ export function createDeadlines({ onSessionLost, onLogin }) {
     const more = masked.length
       ? h(
           'button.dl-more',
-          { type: 'button', attrs: { 'aria-expanded': String(showHidden) }, on: { click: () => ((showHidden = !showHidden), render()) } },
+          {
+            type: 'button',
+            attrs: { 'aria-expanded': String(showHidden) },
+            on: {
+              click: () => {
+                showHidden = !showHidden;
+                render();
+                // La liste est reconstruite : le clavier reste sur ce bouton, et les masqués se montrent.
+                if (showHidden) $('.dl-item.is-hidden', slot)?.scrollIntoView({ block: 'nearest' });
+                const btn = $('.dl-more', slot);
+                btn?.scrollIntoView({ block: 'nearest' });
+                btn?.focus({ preventScroll: true });
+              },
+            },
+          },
           icon(showHidden ? 'eyeOff' : 'eye', 'ic ic--xs'),
           showHidden ? 'Cacher les rendus masqués' : `Masqués (${masked.length})`,
         )
@@ -149,7 +169,9 @@ export function createDeadlines({ onSessionLost, onLogin }) {
       );
       return;
     }
-    const list = showHidden ? current : shown;
+    // Les masqués s'affichent en bas, juste au-dessus du bouton qui les montre (comme le dit le
+    // message du masquage) : rangés à leur date, ils apparaissaient hors de vue, en haut de la liste.
+    const list = showHidden ? [...shown, ...masked] : shown;
     const scrolled = $('.dl-list', slot)?.scrollTop ?? 0;
     const foot = !open.length && shown.length ? h('p.dl-foot', {}, icon('check', 'ic ic--xs'), 'Tout est rendu pour les prochaines semaines.') : null;
     slot.replaceChildren(

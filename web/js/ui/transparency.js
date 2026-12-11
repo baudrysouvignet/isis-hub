@@ -135,16 +135,28 @@ export function setupTransparency({ sessionPlace, syncId = () => null, onErase }
       chip.textContent = `v${manifest.version}`;
       fp.textContent = `sha256-${fingerprint}`;
       const same = fingerprint === manifest.fingerprint && !mismatches.length;
+      // Fichiers différents : nommés (les premiers), pour que l'écart se vérifie fichier par fichier.
+      const named = mismatches.slice(0, 4).join(', ') + (mismatches.length > 4 ? `, et ${mismatches.length - 4} autre${mismatches.length > 5 ? 's' : ''}` : '');
+      const n = mismatches.length;
       status.replaceChildren(
         icon(same ? 'check' : 'alert', 'ic ic--sm'),
-        same
-          ? `Les ${Object.keys(computed).length} fichiers reçus correspondent aux empreintes publiées. Compare cette empreinte avec celle du dépôt ou de « isis-hub manifest ».`
-          : `${mismatches.length} fichier(s) ne correspondent pas aux empreintes publiées !`,
+        h('span', {
+          text: same
+            ? `Les ${Object.keys(computed).length} fichiers reçus correspondent aux empreintes publiées. Compare cette empreinte avec celle du dépôt ou de « isis-hub manifest ».`
+            : n
+              ? `${n === 1 ? 'Un fichier reçu ne correspond pas' : `${n} fichiers reçus ne correspondent pas`} aux empreintes publiées : ${named}. Recharge la page ; si l’écart reste, ne te connecte pas et préviens-nous (« Une idée ? »).`
+              : 'L’empreinte calculée ne correspond pas à celle publiée. Recharge la page ; si l’écart reste, ne te connecte pas et préviens-nous (« Une idée ? »).',
+        }),
       );
       status.classList.toggle('is-ok', same);
+      status.classList.toggle('is-bad', !same);
       const main = ['index.html', 'js/main.js', 'assets/hub.css', 'vendor/libcurl/libcurl.wasm'];
       files.replaceChildren(
-        ...main.filter((n) => computed[n]).map((n) => h('div.file-row', {}, h('span', { text: n }), h('code', { text: `${computed[n].slice(0, 8)}…${computed[n].slice(-4)}` }))),
+        ...main
+          .filter((n) => computed[n])
+          .map((n) =>
+            h('div.file-row', { class: mismatches.includes(n) ? 'is-bad' : '' }, h('span', { text: mismatches.includes(n) ? `${n} · différent` : n }), h('code', { text: `${computed[n].slice(0, 8)}…${computed[n].slice(-4)}` })),
+          ),
       );
     } catch (error) {
       status.textContent = `Empreintes indisponibles : ${error.message}`;

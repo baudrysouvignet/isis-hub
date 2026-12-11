@@ -111,21 +111,27 @@ export function setupChangelog({ onLaunch, canLaunch = () => true } = {}) {
     openLog,
     /**
      * À l'arrivée sur le tableau de bord, une fois le « déjà vu » connu. Un nouvel étudiant (visite
-     * guidée jamais faite) n'a rien à rattraper : tout est marqué vu sans pop-up.
+     * guidée jamais faite) n'a rien à rattraper : tout est marqué vu sans pop-up. Rend true si un
+     * écran des nouveautés va s'afficher (l'invitation à installer attend alors une autre visite).
      */
-    maybeShow({ newcomer }) {
+    maybeShow({ newcomer, still = () => true }) {
       const last = seen('changelog');
-      if (newcomer) return void markSeen('changelog', latestShown());
+      if (newcomer) {
+        markSeen('changelog', latestShown());
+        return false;
+      }
       const entries = unseen(last)
         .map(view)
         .filter((e) => e && !e.quiet);
-      if (!entries.length) return;
+      if (!entries.length) return false;
       // Version qui présente une fonction pas encore ouverte (rubrique fermée) : rien n'est montré ni
       // marqué vu ; l'écran apparaîtra le jour où la fonction s'ouvre.
       const needs = entries[0].launch?.requires;
-      if (needs && !canLaunch(needs)) return;
+      if (needs && !canLaunch(needs)) return false;
       const wait = setInterval(() => {
-        if (tourActive() || document.querySelector('dialog[open]')) return;
+        if (!still()) return clearInterval(wait); // déconnecté entre-temps : rien par-dessus la suite
+        // Visite guidée, fiche ouverte, ou écran du choix de classe : on attend le tableau de bord.
+        if (tourActive() || document.querySelector('dialog[open]') || $('[data-screen="dash"]')?.hidden) return;
         clearInterval(wait);
         if (seen('changelog') === latestShown()) return;
         // Écran « nouvelle version » : deux versions nouvelles d'un coup (4.2 et 4.3 publiées
@@ -136,6 +142,7 @@ export function setupChangelog({ onLaunch, canLaunch = () => true } = {}) {
           openLaunch(launches[0]);
         } else openNews(entries);
       }, 800);
+      return true;
     },
   };
 }

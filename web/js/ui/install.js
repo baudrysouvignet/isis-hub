@@ -23,11 +23,22 @@ export function setupInstall() {
   let deferred = null; // invitation d'installation de Chrome / Edge (Android, ordinateur)
 
   function select(os) {
-    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.installTab === os)));
+    tabs.forEach((t) => {
+      t.setAttribute('aria-selected', String(t.dataset.installTab === os));
+      t.tabIndex = t.dataset.installTab === os ? 0 : -1; // onglets : une seule étape de Tab, puis les flèches
+    });
     $$('[data-install-panel]', dialog).forEach((p) => (p.hidden = p.dataset.installPanel !== os));
     $('.install-tabs', dialog).dataset.active = os;
   }
   tabs.forEach((t) => t.addEventListener('click', () => select(t.dataset.installTab)));
+  $('.install-tabs', dialog).addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const i = tabs.indexOf(document.activeElement);
+    const t = tabs[(Math.max(0, i) + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+    select(t.dataset.installTab);
+    t.focus();
+  });
 
   const sheet = modal(dialog, { onClose: () => markSeen('install') });
   const open = () => {
@@ -58,10 +69,11 @@ export function setupInstall() {
   return {
     open,
     /** Après la première connexion : une seule fois, jamais dans l'application déjà installée. */
-    maybeOffer() {
+    maybeOffer(still = () => true) {
       if (standalone() || seen('install')) return;
       const wait = setInterval(() => {
-        if (tourActive() || document.querySelector('dialog[open]')) return;
+        if (!still()) return clearInterval(wait); // déconnecté entre-temps : pas d'invitation
+        if (tourActive() || document.querySelector('dialog[open]') || $('[data-screen="dash"]')?.hidden) return;
         clearInterval(wait);
         if (!seen('install')) open();
       }, 1500);

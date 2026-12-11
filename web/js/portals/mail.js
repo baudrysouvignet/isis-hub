@@ -518,8 +518,12 @@ const MSG_ID = /^<?([^<>\s]{1,250})>?$/;
  * Envoie un message par la messagerie de l'étudiant :
  * pièces déposées sur le serveur, message créé dans la boîte d'envoi, puis expédition demandée.
  * `files` : [{ name, type, bytes: Uint8Array }]. Rend quand le serveur a confirmé l'expédition.
+ * `replace` : la copie qu'un envoi précédent de ce message a laissée dans la boîte d'envoi (`err.copy`
+ * de son échec) ; elle est retirée avant d'en créer une autre, pour qu'il n'en parte jamais deux. Si
+ * elle est partie entre-temps, rien n'est renvoyé ({ confirmed: true, earlier: true }).
+ * Une erreur porte `copy` : la copie restée dans la boîte d'envoi, ou null s'il n'y en a plus.
  */
-export async function send({ to, cc = [], bcc = [], subject, text, files = [], inReplyTo = null, references = [] }) {
+export async function send({ to, cc = [], bcc = [], subject, text, files = [], inReplyTo = null, references = [], replace = null }) {
   const all = [...to, ...cc, ...bcc];
   if (!to.length) throw new Error('Ajoute au moins un destinataire.');
   if (all.length > 50) throw new Error('50 destinataires au maximum.');
@@ -529,10 +533,36 @@ export async function send({ to, cc = [], bcc = [], subject, text, files = [], i
   if (total > MAX_ATTACHMENTS) throw new Error('Pièces jointes trop lourdes (15 Mo au total).');
 
   sendTrace.length = 0;
+  let copy = replace?.id ? replace : null; // copie de ce message dans la boîte d'envoi, rendue avec une erreur
+  try {
+    return await sendIn({ to, cc, bcc, subject, text, files, inReplyTo, references }, copy, (c) => (copy = c));
+  } catch (err) {
+    throw Object.assign(err, { copy });
+  }
+}
+
+async function sendIn({ to, cc, bcc, subject, text, files, inReplyTo, references }, earlier, setCopy) {
   const from = await me();
   trace('identité', { domain: session.domain, userId: session.userId, fromDomain: from.address.split('@')[1] });
   const outbox = await folderUid('Outbox');
   trace('boîte d’envoi', { uid: outbox, dossiers: [...folders.keys()] });
+  // Envoi précédent de ce message (refusé, ou pas encore expédié) : sa copie quitte d'abord la boîte
+  // d'envoi. Une expédition envoie toute la boîte : les deux copies seraient parties.
+  if (earlier) {
+    const there = await api(`mail_items/${outbox}/_mgetById`, { body: [earlier.id] });
+    if (there?.length) {
+      await destroy([{ id: earlier.id, folder: outbox }]).catch((e) => {
+        trace('copie précédente non retirée', e.message);
+        throw new Error('le premier envoi de ce message est encore dans ta boîte d’envoi et n’a pas pu en être retiré. Rien n’a été renvoyé, pour qu’il ne parte pas deux fois : réessaie dans un instant.');
+      });
+      trace('copie précédente retirée', earlier.id);
+    } else if (earlier.messageId && (await sentCopy(earlier.messageId))) {
+      trace('copie précédente déjà partie', earlier.id);
+      setCopy(null);
+      return { confirmed: true, earlier: true };
+    }
+    setCopy(null);
+  }
   const structure = await structureIn(outbox, text, files);
   // En-têtes que la webmail BlueMind pose sur tout message à expédier : sans le dossier
   // « Envoyés » et l'identité d'envoi, l'expédition échoue (drapeau BmSendFailure).
@@ -580,6 +610,7 @@ export async function send({ to, cc = [], bcc = [], subject, text, files = [], i
   };
   const id = created?.id;
   trace('message créé', created);
+  if (id) setCopy({ id, folder: outbox, messageId: item.body.messageId });
 
   // 1. La boîte d'envoi est mise à jour de façon asynchrone : on attend d'y voir le message,
   //    sinon l'expédition demandée tout de suite trouverait une boîte vide.
@@ -607,9 +638,16 @@ export async function send({ to, cc = [], bcc = [], subject, text, files = [], i
       if (still === null) return done({ confirmed: result.ok }); // identifiant inconnu : on se fie à la tâche
       if (failed) {
         trace('échec signalé par la messagerie', 'BmSendFailure');
+        // La copie refusée quitte la boîte d'envoi : un nouvel envoi n'en laisse jamais deux, et une
+        // expédition suivante ne la fait pas partir après coup. Le message reste dans l'éditeur.
+        const removed = await destroy([{ id, folder: outbox }]).then(() => true, () => false);
+        trace('copie refusée retirée', removed);
+        if (removed) setCopy(null);
         throw new Error(
-          'la messagerie a refusé d’expédier ce message (il reste dans ta boîte d’envoi, marqué en échec). ' +
-            'Vérifie les adresses, puis supprime-le de la boîte d’envoi dans la messagerie.',
+          removed
+            ? 'la messagerie a refusé d’expédier ce message, rien n’est parti. Vérifie les adresses, puis renvoie-le.'
+            : 'la messagerie a refusé d’expédier ce message (il reste dans ta boîte d’envoi, marqué en échec). ' +
+                'Vérifie les adresses, puis renvoie-le : cette copie sera retirée d’abord.',
         );
       }
       await sleep(600);
@@ -617,11 +655,19 @@ export async function send({ to, cc = [], bcc = [], subject, text, files = [], i
   }
   throw new Error(
     `le message est dans ta boîte d’envoi mais la messagerie ne l’a pas expédié${lastError ? ` (${lastError})` : ''}. ` +
-      'Il partira à la prochaine expédition : vérifie-le dans la messagerie.',
+      'Il partira à la prochaine expédition ; « Envoyer » de nouveau le remplace, sans doublon.',
   );
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Copie d'un message envoyé, retrouvée parmi les derniers de « Envoyés » par son Message-ID (sinon null). */
+async function sentCopy(messageId, uid) {
+  uid ??= await folderUid(BOXES.sent);
+  const ids = await api(`mail_items/${uid}/_sorted`, { body: { fields: [{ column: 'internal_date', dir: 'Desc' }], filter: { must: [], mustNot: ['Deleted'] } } });
+  const items = await api(`mail_items/${uid}/_mgetById`, { body: (ids ?? []).slice(0, 8) });
+  return (items ?? []).find((it) => it.value?.body?.messageId === messageId) ?? null;
+}
 
 /** Pose le drapeau « lu » sur la copie d'un message envoyé, retrouvée dans « Envoyés » par son Message-ID. */
 async function markSentSeen(messageId) {
@@ -629,9 +675,7 @@ async function markSentSeen(messageId) {
   const uid = await folderUid(BOXES.sent);
   for (let i = 0; i < 4; i++) {
     await sleep(1500); // la messagerie range la copie dans « Envoyés » juste après l'expédition
-    const ids = await api(`mail_items/${uid}/_sorted`, { body: { fields: [{ column: 'internal_date', dir: 'Desc' }], filter: { must: [], mustNot: ['Deleted'] } } });
-    const items = await api(`mail_items/${uid}/_mgetById`, { body: (ids ?? []).slice(0, 8) });
-    const copy = (items ?? []).find((it) => it.value?.body?.messageId === messageId);
+    const copy = await sentCopy(messageId, uid);
     if (!copy) continue;
     if (!(copy.flags ?? []).includes('Seen')) await api(`mail_items/${uid}/_addFlag`, { method: 'PUT', body: { itemsId: [copy.internalId], mailboxItemFlag: SEEN } });
     return;

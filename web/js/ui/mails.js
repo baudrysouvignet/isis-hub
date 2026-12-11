@@ -58,6 +58,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   let observer = null;
   let loading = false;
   let current = -1;
+  let shownId = null; // identifiant du mail affiché dans le lecteur (voir load : retrouvé après une relecture)
   let generation = 0;
   let lastRefresh = 0;
   // Reprises (voir net/engine.js pour la connexion elle-même) : après une erreur passagère,
@@ -68,6 +69,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   let retryTimer = null;
   let pendingAttempt = 0; // essai reporté parce que la page était cachée (0 = aucun)
   let failed = false; // tous les essais ont échoué : « Réessayer » affiché
+  let quietError = false; // dernière mise à jour discrète en échec : la pastille dit « Indisponible »
   let lastResume = 0;
   let moreFailures = 0;
   let currentText = '';
@@ -114,14 +116,27 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     generation++;
     clearTimeout(retryTimer);
     retryTimer = null;
+    clearTimeout(alertTimer); // alertes Moodle : plus relues (elles remettaient la pastille « 4 »)
+    alertTimer = 0;
     pendingAttempt = 0;
     failed = false;
+    quietError = false;
     ids = [];
     lastRefresh = 0;
     box = 'inbox';
     tagFilter = null;
+    // Session perdue : le mail ouvert et la messagerie plein écran se ferment avec la liste (le mail
+    // restait affiché, en entier, à côté de « Session expirée »).
+    if (expanded()) collapseMail();
+    else if (!reader.hidden) close();
     chrome(false);
     filters.hidden = true;
+    // Plus de liste : ni mise à jour discrète, ni « Retour sur l'application », ni suite à charger
+    // ne la relisent (la pastille des non-lus revenait après la déconnexion).
+    observer?.disconnect();
+    list = null;
+    mails = [];
+    current = -1;
     setUnread(0);
     slot.replaceChildren(
       empty(
@@ -194,6 +209,11 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     );
     // Étiquettes trop nombreuses : un fondu dit qu'il y en a d'autres à faire défiler.
     requestAnimationFrame(() => scope.classList.toggle('is-cut', scope.scrollWidth > scope.clientWidth + 1));
+    // Côte à côte : un brouillon s'ouvre dans l'éditeur, pas à droite de la liste.
+    const drafts = box === 'drafts';
+    $('.mail-pane b', tile).textContent = drafts ? 'Choisis un brouillon' : 'Choisis un mail';
+    $('.mail-pane b + span', tile).textContent = drafts ? 'Il s’ouvre dans l’éditeur, pour reprendre ton message.' : 'Il s’ouvrira ici, la liste reste à côté.';
+    $('.mail-pane-keys', tile).hidden = drafts;
   }
 
   /** Changement de boîte : le mail ouvert à côté de la liste est refermé (ses actions viseraient la nouvelle liste). */
@@ -374,9 +394,11 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     let i = 0;
     const tick = async () => {
       if (!(loginAlerts?.pendingLogin() && MP.loginAlertsOn()) && !loginAlerts?.pendingEnrol()) return;
+      const gen = generation; // déconnexion pendant la lecture : rien n'est remis dans la tuile
       try {
         const res = await mail.listInbox('inbox');
         const found = await trashLoginAlerts(await mail.getMails(res.ids.slice(0, 8), 'inbox'));
+        if (gen !== generation) return;
         if (found.length && box === 'inbox') {
           const gone = new Set(found.map((m) => m.id));
           ids = ids.filter((id) => !gone.has(id));
@@ -459,6 +481,11 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     if (attempt === 0) moreFailures = 0;
     let retrying = false;
     if (selecting()) setSelecting(false);
+    // Mail ouvert pendant que la liste se relit (bouton « À jour », « Réessayer ») : retrouvé ensuite
+    // par son identifiant. Son ancien rang pouvait désigner un autre mail (un nouveau arrivé en tête),
+    // et « Supprimer » visait alors ce mail-là. L'identifiant est relevé à la fin, pas au début : le mail
+    // affiché a pu changer pendant la relecture (↓ dans le lecteur), et c'est lui qu'il faut retrouver.
+    const openNow = () => (reader.hidden ? null : shownId);
     list = null;
     chrome(false);
     renderFilters();
@@ -475,6 +502,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       if (box === 'inbox') setUnread(result.unread);
       lastRefresh = Date.now();
       failed = false;
+      quietError = false;
       if (!ids.length) {
         const EMPTY = {
           trash: ['trash', 'Corbeille vide', 'Les mails supprimés depuis ISIS Hub ou la messagerie arrivent ici.'],
@@ -485,6 +513,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
         };
         slot.replaceChildren(empty('', ...EMPTY[box]));
         filters.hidden = false;
+        if (openNow() !== null) docked() ? leaveDocked() : close(); // il n'est plus dans la boîte
         return;
       }
       more = h(
@@ -501,6 +530,16 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       append(first);
       chrome(true);
       filter();
+      const openId = openNow();
+      if (openId !== null) {
+        const k = mails.findIndex((m) => m.id === openId);
+        if (k >= 0) {
+          current = k;
+          if (docked()) markActive(k);
+          stepButtons();
+        } else if (docked()) leaveDocked();
+        else close();
+      }
       if (mails.length >= ids.length) endOfList();
       observer?.disconnect();
       observer = new IntersectionObserver((entries) => entries.some((x) => x.isIntersecting) && loadMore(), {
@@ -528,7 +567,10 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       failed = true;
       showError(error);
     } finally {
-      if (gen === generation && !retrying) renderSync();
+      if (gen === generation && !retrying) {
+        renderSync();
+        renderTools(); // « Sélectionner » : seulement s'il y a des mails
+      }
     }
   }
 
@@ -575,9 +617,11 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       }
       if (mails.length >= ids.length) endOfList();
       lastRefresh = Date.now();
+      quietError = false;
     } catch (error) {
       if (gen === generation && error instanceof NotSignedIn) onSessionLost('mail');
-      // autre échec : rien n'est effacé, nouvel essai au tour suivant
+      // autre échec : rien n'est effacé, nouvel essai au tour suivant ; la pastille le dit
+      else if (gen === generation) quietError = true;
     } finally {
       quiet = false;
       if (gen === generation && !retryTimer) renderSync();
@@ -589,8 +633,16 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
 
   function renderSync() {
     sync.classList.remove('is-busy');
-    sync.replaceChildren(icon('retry', 'ic ic--xs'), lastRefresh ? (Date.now() - lastRefresh < 60000 ? 'À jour' : `il y a ${D.ago(lastRefresh)}`) : 'Mettre à jour');
-    sync.title = lastRefresh ? `Mis à jour ${D.ago(lastRefresh, true)} · cliquer pour actualiser` : 'Actualiser';
+    // Messagerie en panne (dernière lecture en échec) : jamais « À jour ».
+    const down = failed || quietError;
+    sync.classList.toggle('is-down', down);
+    if (down) {
+      sync.replaceChildren(icon('alert', 'ic ic--xs'), 'Indisponible');
+      sync.title = `La messagerie ne répond pas${lastRefresh ? ` · liste lue ${D.ago(lastRefresh, true)}` : ''} · cliquer pour réessayer`;
+    } else {
+      sync.replaceChildren(icon('retry', 'ic ic--xs'), lastRefresh ? (Date.now() - lastRefresh < 60000 ? 'À jour' : `il y a ${D.ago(lastRefresh)}`) : 'Mettre à jour');
+      sync.title = lastRefresh ? `Mis à jour ${D.ago(lastRefresh, true)} · cliquer pour actualiser` : 'Actualiser';
+    }
     sync.setAttribute('aria-label', sync.title);
   }
   sync.addEventListener('click', () => {
@@ -792,13 +844,15 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     // La recherche montre tous les résultats ; une fois effacée, on revient à l'état choisi.
     tile.classList.toggle('is-more', narrowed || expandedMore || expanded());
     searchCount.textContent = narrowed ? `${n} résultat${n > 1 ? 's' : ''}` : '';
+    if (!reader.hidden && current >= 0) stepButtons(); // « 2 sur 5 résultats » suit la recherche
     const searching = narrowed && left > 0 && searchBudget > 0 && n < MIN_RESULTS;
     const exhausted = narrowed && left > 0 && searchBudget <= 0;
     noResult.hidden = !narrowed || (n > 0 && !exhausted);
     if (!noResult.hidden) {
+      // Espaces insécables dans « … » : le guillemet fermant ne part plus seul à la ligne.
       const what = person
-        ? `« ${person.name} »${q ? ` et « ${searchInput.value.trim()} »` : ''}`
-        : q ? `« ${searchInput.value.trim()} »` : `l’étiquette « ${MP.tagById(tagFilter)?.name ?? ''} »`;
+        ? `«\u00a0${person.name}\u00a0»${q ? ` et «\u00a0${searchInput.value.trim()}\u00a0»` : ''}`
+        : q ? `«\u00a0${searchInput.value.trim()}\u00a0»` : `l’étiquette «\u00a0${MP.tagById(tagFilter)?.name ?? ''}\u00a0»`;
       noResult.replaceChildren(
         searching
           ? h('span', {}, h('span.spinner'), ` Recherche de ${what} dans les mails plus anciens (${mails.length} sur ${ids.length})…`)
@@ -884,7 +938,9 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     const vis = stepList();
     const pos = vis ? vis.indexOf(current) : current;
     const total = vis ? vis.length : ids.length;
-    $('[data-reader-count]', reader).textContent = vis ? `${pos + 1} sur ${total} résultat${total > 1 ? 's' : ''}` : `${current + 1} sur ${total}`;
+    // Mail ouvert écarté par la recherche : le nombre de résultats seul (« 0 sur 13 » ne voulait rien dire).
+    const results = `${total} résultat${total > 1 ? 's' : ''}`;
+    $('[data-reader-count]', reader).textContent = vis ? (pos < 0 ? results : `${pos + 1} sur ${results}`) : `${current + 1} sur ${total}`;
     $('[data-reader-step="-1"]', reader).disabled = pos <= 0;
     $('[data-reader-step="1"]', reader).disabled = pos < 0 || pos >= total - 1;
   }
@@ -897,10 +953,12 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     row?.classList.remove('is-unread');
     $('.sr-only', row ?? document.createElement('i'))?.remove();
     if (box === 'inbox' || box === 'flagged') setUnread(unread - 1); // « drapeau » : la réception aussi
+    const gen = generation;
     try {
       const confirmed = await mail.markRead(m);
       if (!confirmed) toast('La messagerie n’a pas confirmé la lecture de ce mail.');
     } catch (error) {
+      if (gen !== generation) return; // déconnecté entre-temps : la pastille reste vide
       m.unread = true;
       row?.classList.add('is-unread');
       if (box === 'inbox' || box === 'flagged') setUnread(unread + 1);
@@ -1001,6 +1059,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   async function fill(i) {
     const m = mails[i];
     current = i;
+    shownId = m.id;
     const set = (k, v) => ($(`[data-r="${k}"]`, reader).textContent = v);
     set('subject', m.subject);
     set('name', m.from.name || m.from.address);
@@ -1051,7 +1110,8 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       if (content.kind === 'html') {
         view = htmlView(m, content.content, () => current === i);
         out.push(...view.nodes);
-      } else out.push(h('div.reader-plain', {}, textToFragment(content.content)));
+      } else if (content.content.trim()) out.push(h('div.reader-plain', {}, textToFragment(content.content)));
+      else if (!content.attachments.length) out.push(h('p.cs-none', { text: 'Ce mail ne contient pas de texte.' })); // pas une zone vide
       currentText = content.kind === 'html' ? null : content.content;
       currentFiles = content.attachments;
       if (content.attachments.length) out.push(filesEl(m, content.attachments));
@@ -1065,9 +1125,17 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
         onSessionLost('mail');
         return;
       }
+      const why = error.message.charAt(0).toLowerCase() + error.message.slice(1);
       target.replaceChildren(
         textToFragment(m.preview || ''),
-        h('p.reader-note', {}, icon('alert', 'ic ic--sm'), `Contenu complet indisponible (${error.message}). `, h('a', { href: m.url, target: '_blank', rel: 'noopener', text: 'Ouvrir dans la messagerie' })),
+        h(
+          'p.reader-note',
+          {},
+          icon('alert', 'ic ic--sm'),
+          h('span', { text: `Contenu complet indisponible (${why}).` }),
+          h('button.reader-note-btn', { type: 'button', text: 'Réessayer', on: { click: () => current === i && fill(i) } }),
+          h('a', { href: m.url, target: '_blank', rel: 'noopener', text: 'Ouvrir dans la messagerie' }),
+        ),
       );
     }
   }
@@ -1172,6 +1240,10 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     if (animate && motionOK()) tile.animate([{ clipPath: clipFrom(first, last, 22) }, { clipPath: 'inset(0px 0px 0px 0px round 22px)' }], { duration: 520, easing: EASE });
   }
 
+  // Éditeur ouvert par-dessus (session perdue pendant l'écriture : showSignedOut ferme le mail) : le
+  // voile, la page inerte, le défilement bloqué et le focus restent les siens. Il les rend lui-même en
+  // se fermant (composer.js, hide) ; la page derrière lui se débloquait et défilait sous le doigt.
+  const composerUp = () => !$('[data-composer]').hidden;
   function collapseMail() {
     if (!expanded()) return;
     if (selecting()) setSelecting(false); // la sélection n'existe qu'en plein écran
@@ -1179,8 +1251,10 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       dropLayer('reader');
       reader.hidden = true;
       reader.classList.toggle('is-docked', false);
-      app.classList.toggle('has-overlay', false);
-      bentoEl.inert = false;
+      if (!composerUp()) {
+        app.classList.toggle('has-overlay', false);
+        bentoEl.inert = false;
+      }
     }
     markActive(-1);
     dropLayer('expand');
@@ -1203,9 +1277,10 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       ghost?.replaceWith();
       ghost = null;
       $$('.bento > .tile').forEach((t) => (t.inert = false));
-      lockScroll(false);
       mailExp.setAttribute('aria-pressed', 'false');
       mailExp.setAttribute('aria-label', 'Afficher en plein écran');
+      if (composerUp()) return;
+      lockScroll(false);
       mailExp.focus({ preventScroll: true });
     };
     app.classList.toggle('has-expanded', false);
@@ -1255,10 +1330,13 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     if (reader.hidden || docked()) return collapseMail(); // côte à côte : « Fermer » ferme tout le plein écran
     dropLayer('reader');
     const row = rowFor(current);
-    app.classList.toggle('has-overlay', false);
-    bentoEl.inert = false;
+    if (!composerUp()) {
+      app.classList.toggle('has-overlay', false);
+      bentoEl.inert = false;
+    }
     const done = () => {
       reader.hidden = true;
+      if (composerUp()) return;
       if (!expanded()) lockScroll(false);
       row?.focus({ preventScroll: true });
     };
@@ -1480,6 +1558,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   const tools = h('div.mail-tools', { attrs: { 'aria-label': 'Outils de la messagerie' } });
   filters.after(tools);
   const selecting = () => tile.classList.contains('is-selecting');
+  const hasRows = () => Boolean(list) && mails.length > 0;
   const pickedMails = () => [...picked].sort((a, b) => a - b).map((i) => mails[i]).filter(Boolean);
 
   // En-tête (plein écran) : « Sélectionner » et « Tout marquer comme lu », en icônes.
@@ -1490,6 +1569,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
 
   function renderTools() {
     selectBtn.setAttribute('aria-pressed', String(selecting()));
+    selectBtn.disabled = !selecting() && !hasRows(); // boîte vide, en panne : rien à sélectionner
     readAllBtn.hidden = !(box === 'inbox' && unread > 0) || selecting();
     readAllBtn.title = `Tout marquer comme lu (${unread})`;
     readAllBtn.setAttribute('aria-label', readAllBtn.title);
@@ -1499,7 +1579,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       return;
     }
     const n = picked.size;
-    const list = pickedMails();
+    const chosen = pickedMails(); // (pas `list` : ce nom désigne la liste affichée, plus haut)
     // Une action : son icône, et son nom quand il y a la place (toujours sur téléphone, en bas).
     const act = (label, ic, run, cls = '') =>
       h('button.msel-act', { type: 'button', class: cls, disabled: !n, title: label, attrs: { 'aria-label': label }, on: { click: run } }, icon(ic, 'ic ic--sm'), h('span.msel-l', { text: label, attrs: { 'aria-hidden': 'true' } }));
@@ -1510,15 +1590,20 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
         ? [act('Supprimer', 'trash', () => bulk('destroy'), 'is-danger')]
         : [
             // Lu ou non lu : une seule action, celle qui change quelque chose.
-            n && !list.some((m) => m.unread) ? act('Non lu', 'eyeOff', () => bulk('unread')) : act('Lu', 'eye', () => bulk('read')),
-            n && list.every((m) => m.flagged) ? act('Sans drapeau', 'flag', () => bulk('unflag')) : act('Drapeau', 'flag', () => bulk('flag')),
-            act('Étiquettes', 'tag', () => openTags(list)),
+            n && !chosen.some((m) => m.unread) ? act('Non lu', 'eyeOff', () => bulk('unread')) : act('Lu', 'eye', () => bulk('read')),
+            n && chosen.every((m) => m.flagged) ? act('Sans drapeau', 'flag', () => bulk('unflag')) : act('Drapeau', 'flag', () => bulk('flag')),
+            act('Étiquettes', 'tag', () => openTags(chosen)),
             act('Corbeille', 'trash', () => bulk('trash'), 'is-danger'),
           ];
     const all = n > 0 && n === visibleIdx().length;
+    // « Tout » ne coche que les mails chargés : le nombre le dit quand la boîte en a d'autres.
+    const partial = all && n > 1 && mails.length < ids.length && !narrowedNow();
     tools.replaceChildren(
       h('button.icon-btn.icon-btn--sm.msel-x', { type: 'button', title: 'Quitter la sélection', attrs: { 'aria-label': 'Quitter la sélection' }, on: { click: () => setSelecting(false) } }, icon('x', 'ic ic--sm')),
-      h('span.mail-tools-n', { text: n ? `${n} sélectionné${n > 1 ? 's' : ''}` : 'Choisis des mails' }),
+      h('span.mail-tools-n', {
+        text: n ? (partial ? `${n} sur ${ids.length} sélectionnés` : `${n} sélectionné${n > 1 ? 's' : ''}`) : 'Choisis des mails',
+        title: partial ? `Les ${n} mails chargés sont sélectionnés ; fais défiler la liste pour charger les autres.` : undefined,
+      }),
       // « Tout sélectionner », ou « Tout » quand la barre est étroite (liste à côté du mail ouvert).
       h('button.btn.btn--sm.btn--ghost.msel-all', { type: 'button', title: all ? 'Tout désélectionner' : 'Tout sélectionner', on: { click: toggleAll } }, h('span.msel-all-l', { text: all ? 'Tout désélectionner' : 'Tout sélectionner' }), h('span.msel-all-s', { text: all ? 'Aucun' : 'Tout', attrs: { 'aria-hidden': 'true' } })),
       h('div.msel-acts', { attrs: { role: 'group', 'aria-label': 'Actions sur les mails sélectionnés' } }, ...acts),
@@ -1576,7 +1661,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   }
 
   async function readAll() {
-    if (!confirm(`Marquer les ${unread} mails non lus de ta boîte de réception comme lus ?`)) return;
+    if (!confirm(unread > 1 ? `Marquer les ${unread} mails non lus de ta boîte de réception comme lus ?` : 'Marquer le mail non lu de ta boîte de réception comme lu ?')) return;
     try {
       await mail.markAllRead('inbox');
       mails.forEach((m) => (m.unread = false));
@@ -1655,7 +1740,7 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   function resume() {
     if (document.visibilityState !== 'visible' || retryTimer || sync.classList.contains('is-busy')) return;
     if (pendingAttempt) return load({ attempt: pendingAttempt });
-    const due = failed || (list && Date.now() - lastRefresh >= AUTO_REFRESH);
+    const due = failed || (list && lastRefresh && Date.now() - lastRefresh >= AUTO_REFRESH);
     if (!due || Date.now() - lastResume < 30_000) return;
     lastResume = Date.now();
     if (failed) load();
@@ -1670,6 +1755,11 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     watchLoginAlerts,
     showSignedOut,
     close,
+    /** Autre écran, déconnexion : le mail ouvert ET la messagerie plein écran (close() ne ferme que le mail). */
+    closeAll() {
+      if (!expanded()) return close();
+      if (app.classList.contains('has-expanded')) collapseMail(); // sinon déjà en train de se replier
+    },
     isOpen: () => !reader.hidden || expanded(),
     unread: () => unread,
     /** Brouillons enregistrés ou supprimés depuis l'éditeur : la liste « Brouillons » ouverte se relit. */

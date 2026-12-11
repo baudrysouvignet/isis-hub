@@ -14,10 +14,11 @@ async function call(path, init = {}) {
   try {
     res = await fetch(`api/stages/${path}`, { credentials: 'same-origin', cache: 'no-store', ...init });
   } catch {
-    throw new StagesError('Serveur injoignable : vérifie ta connexion.', 0);
+    throw new StagesError('Serveur injoignable : vérifie ta connexion.', 0);
   }
   const body = await res.json().catch(() => null);
-  if (!res.ok) throw new StagesError(body?.error || `Erreur ${res.status}`, res.status);
+  // Sans message du serveur (relais en panne, page d'erreur HTML) : une phrase, pas « Erreur 502 ».
+  if (!res.ok) throw new StagesError(body?.error || (res.status >= 500 ? 'Serveur indisponible pour l’instant : réessaie dans un moment.' : `Erreur ${res.status}`), res.status);
   return body;
 }
 
