@@ -26,8 +26,7 @@ test('emploi du temps : le BDE n’élargit jamais la grille, seuls les cours d�
   // La plage vient des seuls cours d'ADE du lundi au vendredi (eventsOn), jamais de bde.on().
   assert.match(src, /setRange\(gridRange\(\[0, 1, 2, 3, 4\]\.flatMap\(\(i\) => eventsOn\(D\.addDays\(monday, i\)\)\)\)\)/);
   assert.doesNotMatch(src, /gridRange\([^)]*bde/);
-  // Bande du soir du BDE sous la grille, quelle que soit sa hauteur ; plus de 132 rangées en dur.
-  assert.match(src, /repeat\(\$\{gridRows\(\)\}, var\(--slot\)\)/);
+  // Plus de 132 rangées en dur (la bande du soir du BDE a quitté la grille : ligne repliable dessous).
   assert.doesNotMatch(src, /repeat\(132/);
   // Cours après 19 h : la tuile ne passe au lendemain qu'après sa fin.
   assert.match(src, /minutes >= Math\.max\(EVENING, lastToday\)/);

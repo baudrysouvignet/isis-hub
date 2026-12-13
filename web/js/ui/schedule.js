@@ -10,6 +10,7 @@ import { hasMemo } from '../core/memos.js';
 import { hasMenu } from './crous.js';
 import { rendusOn, rendusWeek, onRendus, openRendus } from '../core/rendus.js';
 import * as B from '../core/bde.js';
+import { prefs } from '../core/store.js';
 import { openLayer, closeLayer } from '../core/nav.js';
 import { GRID_START, GRID_END, gridRange } from '../core/timegrid.js';
 
@@ -53,8 +54,15 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
   const expandBtn = $('[data-expand]', tile);
   const sync = $('[data-sync="edt"]', tile);
 
-  const bdeFree = h('div.bde-free', { hidden: true }); // événements du BDE sans cours à l'écran
-  cal.append(bdeFree);
+  // Événements du BDE : jamais dans la grille. Une seule ligne repliable sous la grille (« BDE ·
+  // 2 événements aujourd'hui »), et un point sous les jours concernés (paintBde).
+  const bdeSum = h('summary.bde-line-s', {});
+  const bdeList = h('div.bde-free');
+  const bdeLine = h('details.bde-line', { hidden: true }, bdeSum, bdeList);
+  bdeLine.addEventListener('toggle', () => {
+    if (!tile.classList.contains('is-free')) prefs.set('bde-line-open', bdeLine.open);
+  });
+  cal.after(bdeLine);
   let promo = null;
   let choice = {};
   let chunks = new Map(); // index → Promise<événements>
@@ -260,104 +268,24 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
       lanes[lane] = ev.endMin;
       return { ev, lane };
     });
-    // Événements du BDE (core/bde.js), jamais par-dessus un cours ni le repas. Trois cas, chacun sa
-    // piste, pour qu'ils puissent tenir le même jour :
-    //   - « lane » : il croise un cours. Couloir à droite (--bde-lane : un liseré marqué « BDE » en vue
-    //     semaine, un tiers de la colonne en vue jour) ; le cours garde le reste.
-    //   - « share » : il ne croise que le Resto U'. Le repas se réduit à son badge (piste étroite,
-    //     50 px, la largeur du badge, à 24 %), l'événement prend tout le reste, couloir compris (vide à
-    //     cette heure : deux événements du BDE ne se chevauchent jamais) : son titre se lit.
-    //   - « full » : créneau libre, toute la largeur.
-    // Colonnes : [pistes des cours] [piste « share »] [couloir « lane »], seulement celles qui servent.
-    // Après 19 h : une rangée de plus sous la grille, par événement.
-    const extra = bde?.on(day) ?? [];
-    const span_ = (x) => ({ startMin: x.startMin, endMin: x.endMin });
-    const classes = events.filter((ev) => !ev.lunch).map(span_);
-    const meals = events.filter((ev) => ev.lunch).map(span_);
-    const inGrid = extra
-      .map((e) => ({ e, part: B.gridPart(e) }))
-      .filter((x) => x.part)
-      .map((x) => ({ ...x, kind: B.crossesCourse(x.part, classes) ? 'lane' : B.crossesCourse(x.part, meals) ? 'share' : 'full' }));
-    const lanePs = inGrid.filter((x) => x.kind === 'lane').map((x) => x.part);
-    const shareParts = inGrid.filter((x) => x.kind === 'share').map((x) => x.part);
+    // Les événements du BDE ne sont plus dans la grille (cours et repas seulement) : un point sous
+    // les jours concernés et la ligne « BDE » repliable sous la grille (paintBde).
     const n = lanes.length; // pistes des cours (et du repas quand il croise un cours)
-    const cols = [
-      n > 1 ? `repeat(${n}, minmax(0, 1fr))` : shareParts.length ? 'minmax(50px, 24%)' : 'minmax(0, 1fr)',
-      shareParts.length ? 'minmax(0, 1fr)' : '',
-      lanePs.length ? 'var(--bde-lane)' : '',
-    ].filter(Boolean);
     // Deux pistes seules : celles de hub.css (.day-col). Trois cours ou plus en même temps : autant de
     // pistes (la 3e et la 4e tombaient sinon dans une colonne implicite, larges de 0 px, invisibles).
-    col.style.setProperty('grid-template-columns', cols.length > 1 || n > 2 ? cols.join(' ') : '');
-    const crossed = (parts, ev) => parts.some((p) => p.start < ev.endMin && ev.startMin < p.end);
+    col.style.setProperty('grid-template-columns', n > 2 ? `repeat(${n}, minmax(0, 1fr))` : '');
     for (const { ev, lane } of placed) {
       const el = eventEl(ev);
-      // Une séance seule sur son créneau prend toute la largeur.
+      // Une séance seule sur son créneau prend toute la largeur ; la dernière piste va jusqu'au bord.
       const overlaps = placed.some((o) => o.ev !== ev && o.ev.startMin < ev.endMin && ev.startMin < o.ev.endMin);
-      // Dernière piste, sans événement du BDE à cette heure : elle prend aussi la place du couloir
-      // (resté vide à droite du repas ou du cours, sur téléphone un tiers de la colonne).
-      if (n > 1 && overlaps) el.style.setProperty('grid-column', lane === n - 1 && !crossed(lanePs, ev) && !crossed(shareParts, ev) ? `${lane + 1} / -1` : String(lane + 1));
-      // Repas partagé avec le BDE : ses pistes seulement.
-      else if (ev.lunch && crossed(shareParts, ev)) el.style.setProperty('grid-column', `1 / ${n + 1}`);
-      // Croisé par un événement du BDE dans le couloir : le laisse libre.
-      else if (crossed(lanePs, ev)) el.style.setProperty('grid-column', '1 / -2');
-      // Repas à la même heure qu'un événement du BDE : son badge seul, sans l'heure (app.css).
-      if (ev.lunch && (crossed(shareParts, ev) || crossed(lanePs, ev))) el.classList.add('is-shared');
+      if (n > 1 && overlaps) el.style.setProperty('grid-column', lane === n - 1 ? `${lane + 1} / -1` : String(lane + 1));
       col.append(el);
     }
-    for (const { e, part, kind } of inGrid) {
-      const el = bdeEl(e, part, kind);
-      if (kind === 'share') el.style.setProperty('grid-column', `${n + 1} / -1`);
-      col.append(el);
-    }
-    // Le vendredi, les événements du week-end (la grille s'arrête au vendredi) : en lignes du soir,
-    // avec leur jour (« Sam. 20 h »).
-    const weekend = D.weekday(day) === 4 && bde ? [...bde.on(D.addDays(day, 1)), ...bde.on(D.addDays(day, 2))] : [];
-    const evening = [...extra.filter(B.inEvening), ...weekend];
-    col.classList.toggle('has-evening', evening.length > 0);
-    col.style.setProperty('grid-template-rows', evening.length ? `repeat(${gridRows()}, var(--slot)) repeat(${evening.length}, auto)` : '');
-    evening.forEach((e, i) => col.append(bdeEveningEl(e, gridRows() + 1 + i, e.day !== day)));
   }
 
   // Dans la tuile, l'heure d'un événement du BDE s'écrit comme celle des cours et du repas
   // (« 09:00 – 10:00 », pas « 9 h – 10 h ») : une seule façon de lire l'heure dans la journée.
   const clock = (e) => `${D.hhmm(B.toMin(e.start))} – ${D.hhmm(B.toMin(e.end))}`;
-
-  /**
-   * Événement du BDE dans la grille. `kind` : « lane » (couloir à droite, il croise un cours),
-   * « share » (à côté du Resto U'), « full » (créneau libre). Ce qui s'affiche dépend de la place du
-   * bloc (app.css, @container bde) : le tag et le titre toujours, sur deux lignes s'il est étroit,
-   * l'heure et le lieu s'il est assez haut ; dans un couloir trop fin, « BDE » à la verticale.
-   */
-  function bdeEl(e, part, kind = 'full') {
-    const label = `${e.title}, ${B.rangeLabel(e)}${e.place ? `, ${e.place}` : ''} : événement du BDE`;
-    const el = h(
-      'button.ev.ev--bde',
-      { type: 'button', class: `is-${kind}`, title: `${e.title} · ${B.rangeLabel(e)}`, data: { start: part.start, end: part.end, bde: e.id }, attrs: { 'aria-label': label }, on: { click: () => bde.open(e) } },
-      h('span.bde-v', { text: 'BDE', attrs: { 'aria-hidden': 'true' } }),
-      h('span.bde-t', {}, h('span.bde-tag', { text: 'BDE', attrs: { 'aria-hidden': 'true' } }), e.title),
-      // L'heure à part : un bloc étroit (app.css, @container bde) la garde entière et laisse le lieu à la fiche.
-      h('span.bde-m', {}, h('span.bde-m-h', { text: clock(e) }), e.place ? h('span.bde-m-p', { text: ` · ${e.place}` }) : null),
-    );
-    el.style.setProperty('grid-row', `${rowOf(part.start)} / ${rowOf(part.end)}`);
-    if (kind === 'lane') el.style.setProperty('grid-column', '-2 / -1');
-    return el;
-  }
-
-  /** Événement du BDE le soir : une ligne sous la grille (« → 21 h … (suite) » s'il a commencé avant 19 h). */
-  function bdeEveningEl(e, row, otherDay = false) {
-    const goesOn = !otherDay && B.continues(e);
-    const dayTag = otherDay ? `${D.DAYS[D.weekday(e.day)].slice(0, 3).replace(/^./, (c) => c.toUpperCase())}. ` : '';
-    const el = h(
-      'button.ev.ev--bde-eve',
-      { type: 'button', data: { start: B.toMin(e.start), end: B.toMin(e.end), bde: e.id }, attrs: { 'aria-label': `${e.title}, ${B.rangeLabel(e)}${e.place ? `, ${e.place}` : ''} : événement du BDE, le soir` }, on: { click: () => bde.open(e) } },
-      h('span.bde-tag', { text: 'BDE', attrs: { 'aria-hidden': 'true' } }),
-      h('span.bde-eve-h', { text: goesOn ? `→ ${D.hhmm(B.toMin(e.end))}` : `${dayTag}${D.hhmm(B.toMin(e.start))}` }),
-      h('span.bde-eve-t', { text: goesOn ? `${e.title} (suite)` : e.title }),
-    );
-    el.style.setProperty('grid-row', String(row));
-    return el;
-  }
 
   // Rien à l'écran (journée libre, jours affichés sans cours, semaine sans cours à l'école) : la
   // grille des heures disparaît et il ne reste que la carte, au lieu d'une grille vide de 8 h à 19 h
@@ -370,31 +298,64 @@ export function createSchedule({ app, matcher, onData, onOpen, onLunch, bde }) {
     // Semaine lue (pas seulement demandée : un bloc en cours de lecture n'a encore aucun cours, et la
     // tuile restait vide, sans grille ni roue, tout le temps du chargement).
     tile.classList.toggle('is-free', fetchedAt.has(chunkOf(monday)) && empty);
-    // Sans cours, plus de grille : les événements du BDE des jours affichés passent en liste sous la carte.
+    // Jours affichés : la semaine en vue semaine, sinon ceux de la fenêtre (1 à 3), le week-end avec le vendredi.
     const days = cols.map((c, i) => (!shown || c.classList.contains(shown) ? D.addDays(monday, i) : null)).filter(Boolean);
-    if (days.includes(D.addDays(monday, 4))) days.push(D.addDays(monday, 5), D.addDays(monday, 6)); // le week-end avec le vendredi
+    if (days.includes(D.addDays(monday, 4))) days.push(D.addDays(monday, 5), D.addDays(monday, 6));
     const free = tile.classList.contains('is-free');
-    // Sans cours : les événements sont déjà listés sous la carte, pas de bandeau « Ce soir » en plus.
     bde?.setFree(free);
-    const list = free && bde ? days.flatMap((d) => bde.on(d)) : [];
-    bdeFree.hidden = !list.length;
-    // Une ligne par événement : la date en pastille (comme dans l'Espace BDE), le titre en entier
-    // d'abord, puis l'heure et le lieu.
-    bdeFree.replaceChildren(
-      ...(list.length
-        ? [
-            h('p.bde-free-h', { text: 'Au BDE' }),
-            ...list.map((e) =>
-              h('button.bde-free-row', { type: 'button', attrs: { 'aria-label': `${D.dayTitle(e.day)}, ${B.rangeLabel(e)} : ${e.title}${e.place ? `, ${e.place}` : ''}` }, on: { click: () => bde.open(e) } },
-                h('span.bde-free-date', { attrs: { 'aria-hidden': 'true' } }, h('b', { text: String(D.dayNumber(e.day)) }), h('small', { text: D.MONTHS_SHORT[Number(e.day.slice(5, 7)) - 1] })),
-                h('span.bde-free-txt', {},
-                  h('b', { text: e.title }),
-                  h('small', { text: [clock(e), e.place].filter(Boolean).join(' · ') }), // le jour est dans la pastille
-                ),
-              ),
-            ),
-          ]
-        : []),
+    paintBde(days, free);
+  }
+
+  /**
+   * Le BDE sous la grille : un point sous chaque jour qui a un événement, et une ligne repliable
+   * (« BDE · 2 événements aujourd'hui ») qui déplie la liste ; un tap ouvre la fiche de l'événement.
+   * Le soir, la tuile passée au lendemain garde les événements de ce soir (« Ce soir »).
+   */
+  function paintBde(days, free) {
+    cols.forEach((c, i) => {
+      const has = Boolean(bde?.on(D.addDays(monday, i)).length);
+      dayBtns[i].classList.toggle('has-bde', has);
+      heads[i].classList.toggle('has-bde', has);
+    });
+    const { key: today, minutes } = D.paris(new Date());
+    const tonight = bde && atHome && !days.includes(today) ? B.tonight(bde.on(today), today, minutes) : [];
+    const list = bde ? [...tonight, ...days.flatMap((d) => bde.on(d))] : [];
+    bdeLine.hidden = !list.length;
+    if (!list.length) return bdeList.replaceChildren();
+    const n = list.length;
+    const week = tile.dataset.view === 'week';
+    const one = days.filter((d) => D.weekday(d) < 5);
+    const when = week
+      ? 'cette semaine'
+      : one.length === 1 && one[0] === today
+        ? 'aujourd’hui'
+        : one.length === 1 && one[0] === D.addDays(today, 1)
+          ? tonight.length ? 'ce soir et demain' : 'demain'
+          : one.length === 1
+            ? `${D.dayTitle(one[0]).toLowerCase().replace(/ \d{4}$/, '')}`
+            : 'ces jours-ci';
+    bdeSum.replaceChildren(
+      h('span.bde-line-dot', { attrs: { 'aria-hidden': 'true' } }),
+      h('span.bde-line-t', { text: `BDE · ${n} événement${n > 1 ? 's' : ''} ${when}` }),
+      icon('chevDown', 'ic ic--sm bde-line-chev'),
+    );
+    // Sans cours, la ligne est le seul contenu de la tuile : dépliée ; sinon, le choix de l'étudiant.
+    bdeLine.open = free || prefs.get('bde-line-open', false) === true;
+    // Une ligne par événement : la date en pastille (« Ce soir » pour la soirée du jour), le titre en
+    // entier d'abord, puis l'heure et le lieu.
+    bdeList.replaceChildren(
+      ...list.map((e) => {
+        const isTonight = tonight.includes(e);
+        return h(
+          'button.bde-free-row',
+          { type: 'button', attrs: { 'aria-label': `${isTonight ? 'Ce soir' : D.dayTitle(e.day)}, ${B.rangeLabel(e)} : ${e.title}${e.place ? `, ${e.place}` : ''}` }, on: { click: () => bde.open(e) } },
+          h('span.bde-free-date', { class: isTonight ? 'is-tonight' : '', attrs: { 'aria-hidden': 'true' } },
+            isTonight ? h('small', { text: 'ce soir' }) : h('b', { text: String(D.dayNumber(e.day)) }),
+            isTonight ? null : h('small', { text: D.MONTHS_SHORT[Number(e.day.slice(5, 7)) - 1] }),
+          ),
+          h('span.bde-free-txt', {}, h('b', { text: e.title }), h('small', { text: [clock(e), e.place].filter(Boolean).join(' · ') })),
+        );
+      }),
     );
   }
 

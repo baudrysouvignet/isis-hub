@@ -70,6 +70,8 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   let pendingAttempt = 0; // essai reporté parce que la page était cachée (0 = aucun)
   let failed = false; // tous les essais ont échoué : « Réessayer » affiché
   let quietError = false; // dernière mise à jour discrète en échec : la pastille dit « Indisponible »
+  let quietTry = 0; // nouveaux essais discrets après un échec passager (refreshQuietly)
+  let quietTimer = null;
   let lastResume = 0;
   let moreFailures = 0;
   let currentText = '';
@@ -118,6 +120,9 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
     retryTimer = null;
     clearTimeout(alertTimer); // alertes Moodle : plus relues (elles remettaient la pastille « 4 »)
     alertTimer = 0;
+    clearTimeout(quietTimer);
+    quietTimer = null;
+    quietTry = 0;
     pendingAttempt = 0;
     failed = false;
     quietError = false;
@@ -582,10 +587,16 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
   // la dernière lecture date de plus de 4 minutes. Rien pendant la lecture d'un mail ou une
   // sélection : on attend qu'ils soient finis.
   const AUTO_REFRESH = 4 * 60_000;
+  // Retour dans l'appli (téléphone déverrouillé, appli rouverte) : la page reprend avant le réseau,
+  // et la première lecture échoue souvent. Avant d'afficher « Indisponible », nouvel essai discret
+  // après ces délais ; la pastille dit « Reconnexion… » en attendant.
+  const QUIET_RETRY = [1500, 4000, 10_000];
   let quiet = false;
   async function refreshQuietly() {
     if (quiet || !list || !reader.hidden || selecting() || retryTimer || pendingAttempt || failed) return;
     if (sync.classList.contains('is-busy') || document.visibilityState !== 'visible') return;
+    clearTimeout(quietTimer);
+    quietTimer = null;
     quiet = true;
     const gen = generation;
     sync.classList.add('is-busy');
@@ -618,13 +629,38 @@ export function createMails({ app, onSessionLost, onLogin, onReply, onExpand, on
       if (mails.length >= ids.length) endOfList();
       lastRefresh = Date.now();
       quietError = false;
+      quietTry = 0;
     } catch (error) {
       if (gen === generation && error instanceof NotSignedIn) onSessionLost('mail');
-      // autre échec : rien n'est effacé, nouvel essai au tour suivant ; la pastille le dit
-      else if (gen === generation) quietError = true;
+      else if (gen === generation && transient(error) && quietTry < QUIET_RETRY.length) {
+        // Échec passager (réseau pas encore revenu, relais à rouvrir) : nouvel essai, sans rouge.
+        const delay = QUIET_RETRY[quietTry++];
+        quietTimer = setTimeout(() => {
+          quietTimer = null;
+          if (gen !== generation) return;
+          sync.classList.remove('is-busy');
+          // Page cachée entre-temps : l'essai reprend au retour (resume), depuis le début.
+          if (document.visibilityState !== 'visible') {
+            quietTry = 0;
+            renderSync();
+          } else refreshQuietly();
+        }, delay);
+      }
+      // Échecs répétés, ou refus de la messagerie : rien n'est effacé, la pastille le dit.
+      else if (gen === generation) {
+        quietError = true;
+        quietTry = 0;
+      }
     } finally {
       quiet = false;
-      if (gen === generation && !retryTimer) renderSync();
+      if (gen === generation && !retryTimer) {
+        if (quietTimer) {
+          sync.classList.add('is-busy');
+          sync.replaceChildren(icon('retry', 'ic ic--xs'), 'Reconnexion…');
+          sync.title = 'La messagerie ne répond pas encore : nouvel essai dans un instant';
+          sync.setAttribute('aria-label', sync.title);
+        } else renderSync();
+      }
     }
   }
   setInterval(() => lastRefresh && Date.now() - lastRefresh >= AUTO_REFRESH && refreshQuietly(), 20_000);

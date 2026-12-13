@@ -18,6 +18,21 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.10',
+    date: '2026-12-13',
+    title: 'Emploi du temps plus simple, BDE sur une ligne',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      'Emploi du temps : la grille ne montre plus que les cours ; le BDE tient sur une ligne à déplier, sous la grille.',
+      'Mails : en revenant dans l’appli, plus de « Indisponible » en rouge pour un réseau qui revient une seconde après.',
+    ],
+    details: [
+      'Emploi du temps : les événements du BDE quittent la grille (plus de couloir, plus de repas partagé, plus de bande du soir ni de bandeau « Ce soir »). Un point rose sous un jour dit qu’il y a un événement ; sous la grille, une seule ligne (« BDE · 2 événements aujourd’hui », « cette semaine » en vue semaine) se déplie pour voir la liste, et un tap ouvre la fiche de l’événement. Repliée par défaut, ton choix est gardé ; dépliée quand la semaine n’a pas de cours.',
+      'Le soir, quand l’emploi du temps est déjà passé au lendemain, la soirée du jour reste dans la liste (« ce soir »).',
+      'Mails : au retour dans l’appli, le téléphone met parfois une seconde à retrouver le réseau. La pastille dit « Reconnexion… » et réessaie d’elle-même (après 1,5 s, 4 s, puis 10 s) ; « Indisponible » ne s’affiche qu’après ces essais.',
+    ],
+  },
+  {
     version: '4.3.9',
     date: '2026-12-11',
     title: 'Emploi du temps : la vraie heure de fin des cours',

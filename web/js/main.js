@@ -396,7 +396,7 @@ function setupDashboard() {
       courses?.refresh();
     },
   });
-  bde.mountBanner($('.tile--edt .cal'));
+  // Plus de bandeau « Ce soir » au-dessus de la grille : la ligne « BDE » sous la grille le remplace (schedule.js).
   bde.load();
   composer = createComposer({ app, onSessionLost: sessionLost, onDrafts: () => mails?.refreshDrafts() });
   mails = createMails({

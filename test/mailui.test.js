@@ -229,3 +229,11 @@ test('restes de l’audit : envoi refusé puis renvoyé, jamais deux copies dans
   assert.match(cmp, /replace: context\.outboxCopy \}\);/);
   assert.match(cmp, /if \(err && 'copy' in err\) context\.outboxCopy = err\.copy;/);
 });
+
+test('mails : au retour dans l’appli, un échec passager réessaie avant « Indisponible »', () => {
+  const src = read('js/ui/mails.js');
+  assert.match(src, /const QUIET_RETRY = \[1500, 4000, 10_000\];/, 'trois essais discrets');
+  assert.match(src, /transient\(error\) && quietTry < QUIET_RETRY\.length/, 'seulement pour une erreur passagère');
+  assert.match(src, /'Reconnexion…'\);\s*\n\s*sync\.title = 'La messagerie ne répond pas encore/, 'la pastille dit « Reconnexion… », pas rouge');
+  assert.match(src, /quietError = true;\s*\n\s*quietTry = 0;/, 'rouge seulement après les essais');
+});

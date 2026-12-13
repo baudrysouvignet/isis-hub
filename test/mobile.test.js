@@ -81,8 +81,15 @@ test('emploi du temps, téléphone : rien ne déborde, rien n’est dit deux foi
   const js = read('js/ui/schedule.js');
   assert.match(js, /bde\?\.setFree\(free\);/, 'sans cours : pas de bandeau en double');
   assert.match(js, /noteNext = mon && mon !== D\.addDays\(monday, 7\) \? mon : null;/, '« Aller au 11 janvier » quand le retour est loin');
-  assert.match(js, /kind: B\.crossesCourse\(x\.part, classes\) \? 'lane' : B\.crossesCourse\(x\.part, meals\) \? 'share' : 'full'/, 'trois cas : couloir, à côté du repas, créneau libre');
-  assert.match(js, /shareParts\.length \? 'minmax\(50px, 24%\)' : 'minmax\(0, 1fr\)'/, 'repas réduit à son badge, l’événement prend le reste');
+  // Proposition B (4.3.10) : plus rien du BDE dans la grille, une ligne repliable sous la grille.
+  assert.doesNotMatch(js, /bdeEl\(|bdeEveningEl\(|B\.gridPart|crossesCourse/, 'la grille ne montre que les cours et le repas');
+  assert.match(js, /const bdeLine = h\('details\.bde-line', \{ hidden: true \}, bdeSum, bdeList\);/, 'une seule ligne, repliable');
+  assert.match(js, /cal\.after\(bdeLine\);/, 'sous la grille, hors de la zone qui défile');
+  assert.match(js, /`BDE · \$\{n\} événement\$\{n > 1 \? 's' : ''\} \$\{when\}`/, '« BDE · 2 événements aujourd’hui »');
+  assert.match(js, /bdeLine\.open = free \|\| prefs\.get\('bde-line-open', false\) === true;/, 'repliée par défaut ; dépliée sans cours');
+  assert.match(js, /dayBtns\[i\]\.classList\.toggle\('has-bde', has\);/, 'un point sous les jours qui ont un événement');
+  assert.match(js, /B\.tonight\(bde\.on\(today\), today, minutes\)/, 'la tuile passée au lendemain garde la soirée du jour');
+  assert.doesNotMatch(read('js/main.js'), /bde\.mountBanner\(/, 'plus de bandeau « Ce soir » au-dessus de la grille');
   assert.match(phoneRules, /\.tile--edt\.is-free \.week-note \{[^}]*grid-template-columns: 40px minmax\(0, 1fr\)/, 'carte « Pas de cours » compacte');
 });
 
@@ -124,15 +131,10 @@ test('emploi du temps (4.3.3) : la vue suit la place, le BDE au second plan et p
   assert.match(read('assets/hub.css'), /\.moodle-list \.course-list \{ overflow-x: hidden; overflow-y: auto;/, 'Moodle : jamais de défilement horizontal');
 });
 
-test('emploi du temps : BDE et Resto U’ à la même heure, chaque cas lisible', () => {
-  const js = read('js/ui/schedule.js');
-  assert.match(js, /if \(ev\.lunch && \(crossed\(shareParts, ev\) \|\| crossed\(lanePs, ev\)\)\) el\.classList\.add\('is-shared'\);/, 'même heure que le BDE : le repas sans son heure');
-  assert.match(js, /if \(kind === 'share'\) el\.style\.setProperty\('grid-column', `\$\{n \+ 1\} \/ -1`\);/, 'tout le reste, couloir compris, même s’il sert ailleurs dans la journée');
-  assert.match(css, /\.ev--crous\.is-shared \.crous-when, \.ev--crous\.is-shared \.ev-title \{ display: none; \}/);
+test('emploi du temps : le Resto U’ toujours lisible (le BDE n’est plus dans la grille)', () => {
   assert.match(css, /\.crous-when \{ white-space: nowrap; \}/, 'jamais l’heure du repas sur trois lignes');
   assert.match(css, /\.ev--crous \.ev-top \{ display: flex; flex-wrap: wrap;/, 'dessous, d’un bloc, quand la colonne est étroite');
-  assert.match(css, /\.ev--bde \{ container: bde \/ size;/, 'le bloc du BDE s’adapte à sa place');
-  assert.match(css, /@container bde \(max-width: 39\.98px\) \{[\s\S]{0,300}\.bde-v \{ display: block; writing-mode: vertical-rl;/, 'couloir fin : « BDE » à la verticale, pas une case vide');
+  assert.match(css, /\.bde-line-s \{[^}]*min-height: 44px;/, 'ligne du BDE : une cible tactile de 44 px');
 });
 
 test('choix de la classe (4.3.4) : un tableau, les options en clair, un bouton qui dit ce qui manque', () => {
@@ -153,7 +155,7 @@ test('emploi du temps, audit 4.3.5 : chevauchements, cours courts, chargement, p
   const js = read('js/ui/schedule.js');
   const hub = read('assets/hub.css');
   // Trois cours ou plus en même temps : autant de pistes (la 3e et la 4e étaient larges de 0 px).
-  assert.match(js, /col\.style\.setProperty\('grid-template-columns', cols\.length > 1 \|\| n > 2 \? cols\.join\(' '\) : ''\);/);
+  assert.match(js, /col\.style\.setProperty\('grid-template-columns', n > 2 \? `repeat\(\$\{n\}, minmax\(0, 1fr\)\)` : ''\);/, 'trois cours ou plus : autant de pistes');
   // Cours de 15 à 45 min : une ligne lisible, sans le fondu du bas qui l'effaçait.
   assert.match(hub, /@container ev \(max-height: 44px\) \{\s*\.ev \.ev-in \{[^}]*mask-image: none;/);
   assert.match(hub, /\.ev \.room > span, \.next-up \.room > span \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; \}/, 'salle au nom long coupée proprement');
@@ -172,8 +174,8 @@ test('emploi du temps, audit 4.3.5 : chevauchements, cours courts, chargement, p
   assert.match(js, /layer = openLayer\(\(\) => \{\s*layer = null;\s*collapse\(\);/);
   // Fiche d'un cours : la pastille « En cours » (sa règle avait disparu) et « 15 min » plutôt que « 0 h 15 ».
   assert.match(hub, /\.cs-when \.live \{\s*flex: none; display: inline-flex;/);
-  // Dernière piste sans événement du BDE : elle prend aussi le couloir (resté vide à droite du repas).
-  assert.match(js, /lane === n - 1 && !crossed\(lanePs, ev\) && !crossed\(shareParts, ev\) \? `\$\{lane \+ 1\} \/ -1` : String\(lane \+ 1\)/);
+  // Dernière piste : elle va jusqu'au bord de la colonne.
+  assert.match(js, /lane === n - 1 \? `\$\{lane \+ 1\} \/ -1` : String\(lane \+ 1\)/);
   // Onglet gardé ouvert : la semaine affichée, lue il y a plus d'une heure, est relue d'elle-même.
   assert.match(js, /Date\.now\(\) - at < 60 \* 60_000 \|\| Date\.now\(\) - autoAt < 5 \* 60_000/);
   assert.match(js, /document\.addEventListener\('visibilitychange', refreshIfOld\);/);
