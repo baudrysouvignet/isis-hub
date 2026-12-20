@@ -18,6 +18,21 @@
 
 export const CHANGELOG = [
   {
+    version: '4.3.11',
+    date: '2026-12-20',
+    title: 'Sécurité : composants à jour',
+    quiet: true, // au journal seulement, sans pop-up
+    short: [
+      'Sécurité : le serveur passe à Go 1.27.5 et à la dernière version de sa seule dépendance (golang.org/x/text).',
+    ],
+    details: [
+      'Le serveur est compilé avec Go 1.27.5, qui corrige plusieurs failles de déni de service dans net/http (noms d’hôte, en-têtes Content-Type et Content-Disposition, trailers).',
+      'golang.org/x/text passe de la v0.21.0 à la v0.45.0 : deux failles de déni de service corrigées (texte UTF-8 invalide, noms trop longs).',
+      'Vérifié avec govulncheck, l’outil officiel de Go : aucune faille connue dans le code ni dans ses dépendances.',
+      'Rien ne change à l’usage.',
+    ],
+  },
+  {
     version: '4.3.10',
     date: '2026-12-13',
     title: 'Emploi du temps plus simple, BDE sur une ligne',
